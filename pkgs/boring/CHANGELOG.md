@@ -11,6 +11,11 @@
   tree-shaken library of `package:webcrypto` about 19% smaller, and P-256
   operations about 2x slower.
 - Update BoringSSL to [a0035907](https://boringssl.googlesource.com/boringssl/+/a003590712db258f80de823b660ee788589c98cf).
+- On Linux, the `fetch` build mode checks that the machine has glibc 2.34 or
+  later, which the prebuilt libraries require, and otherwise fails with a hint
+  to use `buildMode: checkout`, instead of bundling a library that fails to
+  load. This includes distributions with another C library, such as musl on
+  Alpine Linux. The README now lists the requirement.
 
 ## 0.5.0
 
