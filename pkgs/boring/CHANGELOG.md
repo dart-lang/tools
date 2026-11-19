@@ -11,6 +11,10 @@
   tree-shaken library of `package:webcrypto` about 19% smaller, and P-256
   operations about 2x slower.
 - Update BoringSSL to [a0035907](https://boringssl.googlesource.com/boringssl/+/a003590712db258f80de823b660ee788589c98cf).
+- When the Dart runtime uses a sanitizer (`asan`, `msan`, or `tsan`), the
+  `fetch` and `checkout` build modes compile BoringSSL with it, using Clang.
+  The prebuilt libraries aren't instrumented, so `fetch` builds from source.
+- The `checkout` build mode rebuilds when BoringSSL's `.inc` files change.
 
 ## 0.5.0
 
