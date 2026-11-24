@@ -217,7 +217,7 @@ void main() {
       final editor2 = YamlEditor('[a: 1]\n');
       editor2.remove([0, 'a']);
       expect(editor2.toString(), '[{}]\n');
-      expect(editor2.parseAt([]).value, [<Object?, Object?>{}]);
+      expect(editor2.parseAt([]).value, [{}]);
     });
 
     test('inserting alphabetically into anchored block map works', () {
