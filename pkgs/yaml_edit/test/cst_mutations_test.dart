@@ -625,6 +625,74 @@ void main() {
       expect(oneBlank.toString(), 'updates:\n  - k: v\n\n  - b: 2\n');
     });
 
+    test(
+        'replacing block map with trailing spaces in block seq leaves no '
+        'whitespace-only line or double blank line', () {
+      final trailingSpace =
+          YamlEditor('options:\n  - label: hello \ndescription: x\n');
+      trailingSpace.update(['options', 0], 'updated');
+      expect(
+        trailingSpace.toString(),
+        'options:\n  - updated\n\ndescription: x\n',
+      );
+
+      final alreadyBlank =
+          YamlEditor('steps:\n  - name: a\n    depth: 0   \n\n  - name: b\n');
+      alreadyBlank.update(['steps', 0], 'updated');
+      expect(
+        alreadyBlank.toString(),
+        'steps:\n  - updated\n\n  - name: b\n',
+      );
+
+      final atEof = YamlEditor('stages:\n  - group:\n      dart: [3.0] \n');
+      atEof.update(['stages', 0], null);
+      expect(atEof.toString(), 'stages:\n  - null\n');
+    });
+
+    test('removing last block entry preceded by blank line avoids double blank',
+        () {
+      final nested = YamlEditor(
+        'analyzer:\n'
+        '  language:\n'
+        '    strict-casts: true\n'
+        '\n'
+        '  exclude:\n'
+        '    - var/**\n'
+        '\n'
+        'linter:\n'
+        '  rules:\n'
+        '    - lint\n',
+      );
+      nested.remove(['analyzer', 'exclude']);
+      expect(
+        nested.toString(),
+        'analyzer:\n'
+        '  language:\n'
+        '    strict-casts: true\n'
+        '\n'
+        'linter:\n'
+        '  rules:\n'
+        '    - lint\n',
+      );
+
+      final eofSection = YamlEditor(
+        'dev_dependencies:\n'
+        '  test: ^1.0.0\n'
+        '\n'
+        'dependency_overrides:\n'
+        '  yaml:\n'
+        '    path: ../yaml\n'
+        '\n',
+      );
+      eofSection.remove(['dependency_overrides']);
+      expect(
+        eofSection.toString(),
+        'dev_dependencies:\n'
+        '  test: ^1.0.0\n'
+        '\n',
+      );
+    });
+
     test('literal fallback to double-quoted keeps trailing comment spacing',
         () {
       final editor = YamlEditor('a: 1   # c\n');

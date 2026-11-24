@@ -239,10 +239,16 @@ _MutationEdit _buildUpdate(
 
 /// Extracts any inline comment associated with [oldNode] that would otherwise
 /// be lost by replacing [oldNode], and returns the replacement end offset.
+///
+/// When [consumeTrailingLineWhitespace] is `true` and no inline comment follows
+/// [oldNode] on its last line, trailing horizontal whitespace before that
+/// line's terminator is included in `replaceEnd` so a replacement ending with a
+/// line break does not orphan those spaces onto a whitespace-only line.
 ({String? commentToAttach, int replaceEnd}) _extractNodeComment(
   CstDocument document,
   CstNode oldNode, {
   required bool newIsBlockScalar,
+  bool consumeTrailingLineWhitespace = false,
 }) {
   // If oldNode is a block scalar with a header comment inside its span:
   if (oldNode is CstScalar) {
@@ -273,10 +279,11 @@ _MutationEdit _buildUpdate(
   }
 
   var replaceEnd = oldNode.contentEnd;
-  if (newIsBlockScalar &&
+  if ((newIsBlockScalar || consumeTrailingLineWhitespace) &&
       oldNode.contentEnd > document.lineStartOf(oldNode.contentEnd)) {
     final lineContentEnd = document.lineContentEndOf(oldNode.contentEnd);
-    if (lineContentEnd > replaceEnd) {
+    if (lineContentEnd > replaceEnd &&
+        document.isWhitespaceRange(replaceEnd, lineContentEnd)) {
       replaceEnd = lineContentEnd;
     }
   }
@@ -317,6 +324,15 @@ String _preserveTrailingBreak(
     return '$replacement$lineEnding';
   }
   return replacement;
+}
+
+bool _followedByBlankLineOrEof(CstDocument document, int offset) {
+  final nextLineStart = document.hasLineBreakBefore(offset)
+      ? offset
+      : document.lineBreakEndOf(offset);
+  if (nextLineStart >= document.source.length) return true;
+  final nextLineContentEnd = document.lineContentEndOf(nextLineStart);
+  return document.isWhitespaceRange(nextLineStart, nextLineContentEnd);
 }
 
 _MutationEdit _replaceRoot(
@@ -391,12 +407,14 @@ _MutationEdit _replaceBlockSeqValue(
   }
   final encoded = encodeAfterDash(value, style, dashColumn: dashColumn);
   var encodedText = encoded.text;
+  final oldIsBlockCollection =
+      entry.value is CstBlockSeq || entry.value is CstBlockMap;
   // Preserve legacy blank-line spacing when replacing a block collection in a
   // block sequence with a non-block-collection value (e.g. a scalar, matching
-  // `test/update_test.dart` nested (5)-(7)), without injecting a blank line when
-  // replacing a block collection with another block collection.
-  if ((entry.value is CstBlockSeq || entry.value is CstBlockMap) &&
-      !_spansOwnLines(value)) {
+  // `test/update_test.dart` nested (5)-(7)), without injecting an extra blank
+  // line when replacing with another block collection or when already followed
+  // by a blank line or EOF.
+  if (oldIsBlockCollection && !_spansOwnLines(value)) {
     final hasTrailingComment =
         !document.hasLineBreakBefore(entry.value.contentEnd) &&
             document.commentInRange(
@@ -406,7 +424,8 @@ _MutationEdit _replaceBlockSeqValue(
                 null;
     if (!hasTrailingComment &&
         encodedText.isNotEmpty &&
-        !encodedText.endsWith(style.lineEnding)) {
+        !encodedText.endsWith(style.lineEnding) &&
+        !_followedByBlankLineOrEof(document, entry.value.contentEnd)) {
       encodedText += style.lineEnding;
     }
   }
@@ -417,6 +436,8 @@ _MutationEdit _replaceBlockSeqValue(
     document,
     entry.value,
     newIsBlockScalar: isBlockScalar,
+    consumeTrailingLineWhitespace:
+        oldIsBlockCollection || encodedText.endsWith(style.lineEnding),
   );
   final textToInsert = _preserveTrailingBreak(
     document,
