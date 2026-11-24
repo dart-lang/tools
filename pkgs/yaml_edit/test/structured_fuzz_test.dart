@@ -673,11 +673,12 @@ final class _StructuredYamlGenerator {
   }
 }
 
-/// Collects all paths in [editor] pointing to scalar values, lists, or maps.
-List<List<Object?>> _collectPaths(YamlEditor editor) {
-  final paths = <List<Object?>>[];
+/// Collects all `(path, node)` pairs in [editor] pointing to scalar values,
+/// lists, or maps.
+List<({List<Object?> path, YamlNode node})> _collectPaths(YamlEditor editor) {
+  final entries = <({List<Object?> path, YamlNode node})>[];
   void walk(YamlNode node, List<Object?> current) {
-    paths.add(current);
+    entries.add((path: current, node: node));
     if (node is YamlMap) {
       for (final key in node.keys) {
         if (node.nodes[key] case final childNode?) {
@@ -692,7 +693,7 @@ List<List<Object?>> _collectPaths(YamlEditor editor) {
   }
 
   walk(editor.parseAt([]), []);
-  return paths;
+  return entries;
 }
 
 /// Checks whether two paths are structurally disjoint (neither is a prefix of
@@ -727,8 +728,8 @@ void main() {
         _assertTaggedCommentsInOrder(yaml, generator.emittedComments);
 
         final editor = YamlEditor(yaml);
-        final paths = _collectPaths(editor);
-        final path = paths[generator.random.nextInt(paths.length)];
+        final entries = _collectPaths(editor);
+        final path = entries[generator.random.nextInt(entries.length)].path;
         final newValue = generator.generateRandomValue();
 
         editor.update(path, newValue);
@@ -755,10 +756,10 @@ void main() {
         final emittedTags = List<String>.of(generator.emittedComments);
 
         final editor = YamlEditor(yaml);
-        final scalarPaths = _collectPaths(editor)
-            .where(
-                (path) => path.isNotEmpty && editor.parseAt(path) is YamlScalar)
-            .toList();
+        final scalarPaths = [
+          for (final entry in _collectPaths(editor))
+            if (entry.path.isNotEmpty && entry.node is YamlScalar) entry.path,
+        ];
         if (scalarPaths.isEmpty) continue;
 
         for (var step = 0; step < 3; step++) {
@@ -800,9 +801,7 @@ void main() {
         final emittedTags = List<String>.of(generator.emittedComments);
 
         final editor = YamlEditor(yaml);
-        final paths = _collectPaths(editor);
-        for (final path in paths) {
-          final node = editor.parseAt(path);
+        for (final (:path, :node) in _collectPaths(editor)) {
           if (node is YamlList) {
             final op = round % 3;
             final val = generator.generateRandomValue(allowCollections: false);
@@ -906,8 +905,10 @@ items: [
         );
         final yaml = generator.generateDocument(maxDepth: 2);
         final baseEditor = YamlEditor(yaml);
-        final paths =
-            _collectPaths(baseEditor).where((path) => path.isNotEmpty).toList();
+        final paths = [
+          for (final entry in _collectPaths(baseEditor))
+            if (entry.path.isNotEmpty) entry.path,
+        ];
 
         for (final path in paths) {
           totalRemovals++;
@@ -946,9 +947,8 @@ items: [
         final random = generator.random;
 
         for (var step = 0; step < 12; step++) {
-          final paths = _collectPaths(editor);
-          final path = paths[random.nextInt(paths.length)];
-          final node = editor.parseAt(path);
+          final entries = _collectPaths(editor);
+          final (:path, :node) = entries[random.nextInt(entries.length)];
 
           try {
             if (path.isEmpty && random.nextInt(5) == 0) {
@@ -1074,14 +1074,14 @@ items: [
         final emittedTags = List<String>.of(generator.emittedComments);
         final doc = CstDocument.parse(yaml);
         final editor = YamlEditor(yaml);
-        final scalarPaths = _collectPaths(editor)
-            .where(
-                (path) => path.isNotEmpty && editor.parseAt(path) is YamlScalar)
-            .toList();
-        if (scalarPaths.isEmpty) continue;
+        final scalarEntries = [
+          for (final entry in _collectPaths(editor))
+            if (entry.path.isNotEmpty && entry.node is YamlScalar)
+              (path: entry.path, node: entry.node as YamlScalar),
+        ];
+        if (scalarEntries.isEmpty) continue;
 
-        for (final path in scalarPaths) {
-          final originalNode = editor.parseAt(path) as YamlScalar;
+        for (final (path: path, node: originalNode) in scalarEntries) {
           final cstNode = findNode(doc, path);
           final isSingleLinePlain = originalNode.style == ScalarStyle.PLAIN &&
               !originalNode.span.text.contains('\n') &&
@@ -1111,7 +1111,8 @@ items: [
           }
         }
 
-        final path = scalarPaths[generator.random.nextInt(scalarPaths.length)];
+        final path =
+            scalarEntries[generator.random.nextInt(scalarEntries.length)].path;
         final blockIntermediate = YamlScalar.wrap(
           'intermediate_line_1\nintermediate_line_2',
           style: ScalarStyle.LITERAL,
@@ -1191,19 +1192,22 @@ items: [
         final emittedTags = List<String>.of(generator.emittedComments);
         final doc = CstDocument.parse(yaml);
         final editor = YamlEditor(yaml);
-        final allPaths = _collectPaths(editor);
-        final listPaths =
-            allPaths.where((path) => editor.parseAt(path) is YamlList).toList();
-        final mapPaths =
-            allPaths.where((path) => editor.parseAt(path) is YamlMap).toList();
+        final listEntries = <({List<Object?> path, YamlList node})>[];
+        final mapPaths = <List<Object?>>[];
+        for (final (:path, :node) in _collectPaths(editor)) {
+          if (node is YamlList) {
+            listEntries.add((path: path, node: node));
+          } else if (node is YamlMap) {
+            mapPaths.add(path);
+          }
+        }
 
         final initialComments = _extractComments(yaml);
         final initialTree = editor.parseAt([]);
 
-        if (listPaths.isNotEmpty) {
-          final listPath =
-              listPaths[generator.random.nextInt(listPaths.length)];
-          final listNode = editor.parseAt(listPath) as YamlList;
+        if (listEntries.isNotEmpty) {
+          final (path: listPath, node: listNode) =
+              listEntries[generator.random.nextInt(listEntries.length)];
           final cstList = findNode(doc, listPath);
           final index = generator.random.nextInt(listNode.length + 1);
 
@@ -1305,10 +1309,10 @@ items: [
         final yaml = generator.generateDocument(maxDepth: 2);
         final emittedTags = List<String>.of(generator.emittedComments);
         final editor = YamlEditor(yaml);
-        final scalarPaths = _collectPaths(editor)
-            .where(
-                (path) => path.isNotEmpty && editor.parseAt(path) is YamlScalar)
-            .toList();
+        final scalarPaths = [
+          for (final entry in _collectPaths(editor))
+            if (entry.path.isNotEmpty && entry.node is YamlScalar) entry.path,
+        ];
         if (scalarPaths.length < 2) continue;
 
         final disjointPairs = <(List<Object?>, List<Object?>)>[];
