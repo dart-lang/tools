@@ -153,9 +153,14 @@ SourceEdit _removeBlockEntry(
     };
 
     // Preserve section-separating blank lines after a removed last entry
-    // unless the preceding entry ends with a keep-chomped block scalar (`|+`
-    // or `>+`), which would otherwise absorb those blank lines.
+    // unless:
+    // - a blank line already precedes the removed entry (otherwise keeping the
+    //   trailing blank line too would concatenate two consecutive blank lines
+    //   or add extra blank lines at EOF), or
+    // - the preceding entry ends with a keep-chomped block scalar (`|+` or
+    //   `>+`), which would otherwise absorb those blank lines.
     final preserveTrailingBlankLines = nextEntryContentStart == null &&
+        !_precededByBlankLine(document, startOffset) &&
         switch (collection) {
           CstBlockSeq() => !_endsWithKeepBlockScalar(
               document,
@@ -176,6 +181,14 @@ SourceEdit _removeBlockEntry(
   }
 
   return SourceEdit(startOffset, endOffset - startOffset, '');
+}
+
+bool _precededByBlankLine(CstDocument document, int lineStartOffset) {
+  final breakLength = document.lineBreakLengthBefore(lineStartOffset);
+  if (breakLength == 0) return false;
+  final prevLineEnd = lineStartOffset - breakLength;
+  final prevLineStart = document.lineStartOf(prevLineEnd);
+  return document.isWhitespaceRange(prevLineStart, prevLineEnd);
 }
 
 bool _endsWithKeepBlockScalar(CstDocument document, CstNode node) =>
