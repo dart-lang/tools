@@ -172,10 +172,7 @@ void main() {
       });
     }
   }
-  for (var (name, startWith) in <(String, Stream<int> Function(Stream<int>))>[
-    ('startWith', (s) => s.startWith(1)),
-    ('startWithMany', (s) => s.startWithMany([1])),
-  ]) {
+  void testBroadcast(String name, Stream<int> Function(Stream<int>) startWith) {
     group('$name on a broadcast stream', () {
       late StreamController<int> source;
       late Stream<int> transformed;
@@ -258,6 +255,9 @@ void main() {
       });
     });
   }
+
+  testBroadcast('startWith', (s) => s.startWith(1));
+  testBroadcast('startWithMany', (s) => s.startWithMany([1]));
 
   group('startWithMany on a broadcast stream', () {
     test('emits every initial value ahead of source events', () async {
