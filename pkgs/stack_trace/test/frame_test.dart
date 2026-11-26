@@ -526,6 +526,57 @@ baz@https://pub.dev/buz.js:56355:55
       expect(frame.column, isNull);
       expect(frame.member, equals('(anonymous function).dart.fn'));
     });
+
+    group('with a Windows absolute path', () {
+      // These strings are parsed the same way on every host, as the drive
+      // letter or the double backslash decides the path style.
+      test('parses a path with backslashes', () {
+        var frame = Frame.parseFriendly(r'D:\src\app\bin\a.dart 3:5  main');
+        expect(frame.uri, equals(Uri.parse('file:///D:/src/app/bin/a.dart')));
+        expect(frame.line, equals(3));
+        expect(frame.column, equals(5));
+        expect(frame.member, equals('main'));
+      });
+
+      test('parses a path with forward slashes', () {
+        var frame = Frame.parseFriendly('c:/src/a.dart 3:5  main');
+        expect(frame.uri, equals(Uri.parse('file:///c:/src/a.dart')));
+        expect(frame.line, equals(3));
+        expect(frame.column, equals(5));
+        expect(frame.member, equals('main'));
+      });
+
+      test('parses a UNC path', () {
+        var frame = Frame.parseFriendly(r'\\server\share\a.dart 3:5  main');
+        expect(frame.uri, equals(Uri.parse('file://server/share/a.dart')));
+        expect(frame.line, equals(3));
+        expect(frame.column, equals(5));
+        expect(frame.member, equals('main'));
+      });
+
+      test('parses a path through Trace.parseFriendly', () {
+        var trace = Trace.parseFriendly(r'D:\src\a.dart 3:5  main');
+        expect(trace.frames.single.uri,
+            equals(Uri.parse('file:///D:/src/a.dart')));
+      });
+
+      test('does not throw for a character Uri.file rejects', () {
+        // Uri.file throws an ArgumentError for `<` in a Windows path. The
+        // frame is read as it was before, with the location as a plain URI.
+        var frame = Frame.parseFriendly(r'C:\a\b<c>.dart 3:5  main');
+        expect(frame, isNot(isA<UnparsedFrame>()));
+        expect(frame.line, equals(3));
+        expect(frame.column, equals(5));
+        expect(frame.member, equals('main'));
+      });
+
+      test('does not throw for a column glued to the path', () {
+        // Uri.file throws an ArgumentError for the second `:`.
+        var trace = Trace.parse(r'C:\a\b.dart:3:5 main');
+        expect(trace.frames.single, isNot(isA<UnparsedFrame>()));
+        expect(trace.frames.single.member, equals('main'));
+      });
+    });
   });
 
   test('only considers dart URIs to be core', () {

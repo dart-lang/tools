@@ -1,3 +1,10 @@
+## 1.12.3-wip
+
+* Fix `Frame.parseFriendly` (and so `Trace.parseFriendly` and `Chain.parse`)
+  reading the drive letter of a Windows absolute path such as
+  `D:\src\a.dart 3:5  main` as a URI scheme. The frame now has the URI
+  `file:///D:/src/a.dart`.
+
 ## 1.12.2
 
 * Relax parsing of V8 traces to allow a missing initial description.
