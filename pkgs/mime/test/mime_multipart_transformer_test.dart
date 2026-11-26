@@ -468,6 +468,86 @@ Trailing epilogue line 2\r\n''';
   // Empty multipart message with trailing epilogue bytes.
   message = '--xxx--\r\nTrailing epilogue\r\n';
   _testParse(message, 'xxx', [], []);
+
+  // Folded header values. Unfolding removes only the CRLF and keeps the
+  // whitespace after it (RFC 5322 section 2.2.3).
+  message = '''
+--xxx\r
+Content-Disposition: form-data;\r
+ name="field"\r
+\r
+Body 1\r
+--xxx--\r\n''';
+  _testParse(
+    message,
+    'xxx',
+    [
+      {'content-disposition': 'form-data; name="field"'},
+    ],
+    ['Body 1'],
+  );
+
+  group('folded header values', () {
+    // Parses a part with the given header block, delivering the message in
+    // two chunks split at every position and one byte at a time.
+    Future<void> expectHeaders(
+      String headerBlock,
+      Map<String, String> expected,
+    ) async {
+      final bytes =
+          ascii.encode('--xxx\r\n$headerBlock\r\n\r\nv\r\n--xxx--\r\n');
+      final splits = <List<List<int>>>[
+        [bytes],
+        for (var i = 1; i < bytes.length; i++)
+          [bytes.sublist(0, i), bytes.sublist(i)],
+        [
+          for (final b in bytes) [b]
+        ],
+      ];
+      for (final chunks in splits) {
+        final headers = await Stream<List<int>>.fromIterable(chunks)
+            .transform(MimeMultipartTransformer('xxx'))
+            .asyncMap((part) async {
+          await utf8.decodeStream(part);
+          return part.headers;
+        }).toList();
+        expect(headers, [expected], reason: 'chunks: $chunks');
+      }
+    }
+
+    test('fold with a space', () async {
+      await expectHeaders(
+        'Content-Disposition: form-data;\r\n name="field"',
+        {'content-disposition': 'form-data; name="field"'},
+      );
+    });
+
+    test('fold with a tab becomes one space', () async {
+      await expectHeaders('X-Long: one\r\n\ttwo', {'x-long': 'one two'});
+    });
+
+    test('fold with several whitespace characters becomes one space', () async {
+      await expectHeaders(
+        'X-Long: one\r\n \t two',
+        {'x-long': 'one two'},
+      );
+    });
+
+    test('several folds give single spaces', () async {
+      await expectHeaders(
+        'X-Long: one\r\n two\r\n\tthree\r\nX-Other: x',
+        {'x-long': 'one two three', 'x-other': 'x'},
+      );
+    });
+
+    test('fold after an empty first line', () async {
+      await expectHeaders('X-Long:\r\n one', {'x-long': 'one'});
+    });
+
+    test('whitespace after the colon is still skipped', () async {
+      await expectHeaders('X-Long:  \t one', {'x-long': 'one'});
+    });
+  });
 }
 
 void _testParseInvalid() {
