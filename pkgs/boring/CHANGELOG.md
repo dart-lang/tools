@@ -3,7 +3,7 @@
 - BoringSSL is compiled with `OPENSSL_SMALL`, which for example makes the
   tree-shaken library of `package:webcrypto` about 19% smaller, and P-256
   operations about 2x slower.
-- Update BoringSSL to [289645a4](https://boringssl.googlesource.com/boringssl/+/289645a450721a7210bf9c69d42bf40a0f1ee730).
+- Update BoringSSL to [a0035907](https://boringssl.googlesource.com/boringssl/+/a003590712db258f80de823b660ee788589c98cf).
 
 ## 0.5.0
 
