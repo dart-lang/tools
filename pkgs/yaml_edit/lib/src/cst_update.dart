@@ -664,14 +664,8 @@ SourceEdit _replaceFlowMapValue(
         ': $text$suffix',
       );
     }
-    final prevChar = entry.value.start > 0
-        ? document.source.codeUnitAt(entry.value.start - 1)
-        : 0;
-    final separated = prevChar == 0x20 ||
-        prevChar == 0x09 ||
-        prevChar == 0x0A ||
-        prevChar == 0x0D;
-    final prefix = separated ? ': ' : ' : ';
+    final prefix =
+        document.hasWhitespaceBefore(entry.value.start) ? ': ' : ' : ';
     return SourceEdit(
       entry.value.start,
       entry.value.end - entry.value.start,
