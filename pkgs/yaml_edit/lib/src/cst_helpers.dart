@@ -94,10 +94,7 @@ extension CstDocumentTextHelpers on CstDocument {
   /// document BOM `\uFEFF`) on its line.
   bool startsOwnLine(int offset) {
     var lineStart = lineStartOf(offset);
-    if (lineStart == 0 &&
-        offset > 0 &&
-        source.isNotEmpty &&
-        source.codeUnitAt(0) == 0xFEFF) {
+    if (lineStart == 0 && offset > 0 && source.codeUnitAt(0) == 0xFEFF) {
       lineStart = 1;
     }
     return isWhitespaceRange(lineStart, offset);

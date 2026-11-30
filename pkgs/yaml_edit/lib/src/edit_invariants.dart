@@ -20,7 +20,7 @@
 ///    inline vs. own-line placement preserved.
 library;
 
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:yaml/tokens.dart';
 import 'package:yaml/yaml.dart';
@@ -186,9 +186,13 @@ void _checkEditBounds({
       context: '$operation at $path',
     );
     // Pure insertions must not delete existing text; the only exception is a
-    // block insertion rewriting trailing comments or whitespace-only lines past
-    // the collection end to prevent a block scalar from swallowing them.
+    // block-scalar insertion rewriting trailing comments or whitespace-only
+    // lines past the collection end to prevent the block scalar from swallowing
+    // them.
+    final hasBlockScalarReplacement =
+        edit.replacement.contains('|') || edit.replacement.contains('>');
     final rewritesBlockScalarHazard = bounds.allowTrailingTrivia &&
+        hasBlockScalarReplacement &&
         (initialDocument.commentsInRange(editStart, editEnd).isNotEmpty ||
             (editStart >= bounds.end &&
                 !_isOnlyLineBreaks(
@@ -596,28 +600,43 @@ void _checkFormattingHygiene({
 
   // 4. No newly introduced consecutive blank lines outside scalars.
   final editOldEnd = edit.offset + edit.length;
-  final oldWinStart = _stepLinesBackward(
-    initialDocument,
-    initialDocument.lineStartOf(editStart),
-    2,
-  );
+  final oldWinStart = _stepLinesBackward(initialDocument, editStart, 2);
   final oldWinEnd = _stepLinesForward(
     initialDocument,
     initialDocument.lineBreakEndOf(editOldEnd),
     2,
   );
-  final newWinStart = _stepLinesBackward(
-    updatedDocument,
-    updatedDocument.lineStartOf(editStart),
-    2,
-  );
+  final newWinStart = _stepLinesBackward(updatedDocument, editStart, 2);
   final newWinEnd = _stepLinesForward(
     updatedDocument,
     updatedDocument.lineBreakEndOf(editNewEnd),
     2,
   );
-  final oldBlankPairs =
-      _countAdjacentBlankPairs(initialDocument, oldWinStart, oldWinEnd);
+  final bounds = _slotBounds(initialDocument, operation, path, target);
+  final isPureInsert = operation == EditOperation.insert ||
+      (operation == EditOperation.update &&
+          path.isNotEmpty &&
+          target.index == null);
+  final deletedEnd = min(editOldEnd, bounds?.end ?? editOldEnd);
+  final int oldBlankPairs;
+  if (!isPureInsert && deletedEnd > editStart) {
+    final afterDeletedStart = initialDocument.hasLineBreakBefore(deletedEnd)
+        ? deletedEnd
+        : initialDocument.lineBreakEndOf(deletedEnd);
+    oldBlankPairs = _countAdjacentBlankPairs(
+          initialDocument,
+          oldWinStart,
+          initialDocument.lineStartOf(editStart),
+        ) +
+        _countAdjacentBlankPairs(
+          initialDocument,
+          afterDeletedStart,
+          oldWinEnd,
+        );
+  } else {
+    oldBlankPairs =
+        _countAdjacentBlankPairs(initialDocument, oldWinStart, oldWinEnd);
+  }
   final newBlankPairs =
       _countAdjacentBlankPairs(updatedDocument, newWinStart, newWinEnd);
   if (newBlankPairs > oldBlankPairs) {
