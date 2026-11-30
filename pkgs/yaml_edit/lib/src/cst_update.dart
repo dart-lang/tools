@@ -213,10 +213,7 @@ _MutationEdit _buildUpdate(
       if (findEntryIndex(parent, step) == null) {
         final keyText = yamlEncodeFlow(wrapAsYamlNode(step));
         final valueText = yamlEncodeFlow(value);
-        final trimmed = document.trimmedEnd(parent.contentStart, parent.end);
-        final pairEnd = document.hasLineBreakInRange(trimmed, parent.end)
-            ? trimmed
-            : parent.end;
+        final pairEnd = _flowPairSyntacticEnd(document, parent);
         final existingText =
             document.source.substring(parent.contentStart, pairEnd);
         final replacement = '{$existingText, $keyText: $valueText}';
@@ -727,4 +724,23 @@ SourceEdit _replaceFlowPairValue(
     return SourceEdit(pair.pairValue.start, 0, '$prefix$text');
   }
   return _replaceFlowValue(document, pair.pairValue, value);
+}
+
+/// Returns the end offset of the last non-empty syntactic token of [pair],
+/// stopping before any trailing trivia or comments that belong to an empty
+/// `pairValue` or `key` span.
+int _flowPairSyntacticEnd(CstDocument document, CstFlowPair pair) {
+  if (pair.pairValue is! CstEmpty) {
+    return document.trimmedEnd(pair.pairValue.start, pair.pairValue.end);
+  }
+  if (pair.colon case final colon?) {
+    return colon + 1;
+  }
+  if (pair.key is! CstEmpty) {
+    return document.trimmedEnd(pair.key.start, pair.key.end);
+  }
+  if (pair.questionMark case final questionMark?) {
+    return questionMark + 1;
+  }
+  return pair.contentStart;
 }
