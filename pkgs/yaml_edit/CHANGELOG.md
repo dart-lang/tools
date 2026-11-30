@@ -10,6 +10,8 @@
   in collections that contain aliases or anchors, while still throwing
   `AliasException` when traversing through an alias/referenced anchor or
   overwriting a referenced anchor.
+* Indent literal (`|`) and folded (`>`) block-scalar bodies in block mappings
+  by 2 spaces past the mapping key column instead of 4.
 * Require Dart `^3.4.0` and `package:yaml` `^3.2.0`.
 * Fix `YamlEditor.appendToList` and map updates when adding to flow collections
   with a trailing comma.

@@ -213,10 +213,10 @@ c:
 strings:
   plain: string
   folded: >-
-      string
+    string
   single-quoted: 'string'
   literal: |-
-      string
+    string
   double-quoted: "string"'''));
         expectYamlBuilderValue(doc, {
           'strings': {
