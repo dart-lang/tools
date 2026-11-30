@@ -483,6 +483,102 @@ void main() {
       );
     });
 
+    test('rejects introducing consecutive blank lines outside scalars', () {
+      // Removing a middle/last block entry while keeping blank lines on both
+      // sides (`strict-casts: true\n\n\nlinter:`).
+      const removeYaml = 'a:\n  x: 1\n\n  y: 2\n\nb: 3\n';
+      final yStart = removeYaml.indexOf('  y: 2');
+      final yEnd = removeYaml.indexOf('\nb: 3');
+      _expectInvariantFailure(
+        removeYaml,
+        SourceEdit(yStart, yEnd - yStart, ''),
+        operation: EditOperation.remove,
+        path: ['a', 'y'],
+        messageContains: 'consecutive blank lines',
+      );
+
+      // Update injecting a double blank line (LF and CRLF).
+      const lfSeq = 'a:\n  - x: 1\n\n  - y: 2\n';
+      _expectInvariantFailure(
+        lfSeq,
+        SourceEdit(lfSeq.indexOf('x: 1'), 4, 'false\n'),
+        operation: EditOperation.update,
+        path: ['a', 0],
+        messageContains: 'consecutive blank lines',
+      );
+      const crlfSeq = 'a:\r\n  - x: 1\r\n\r\n  - y: 2\r\n';
+      _expectInvariantFailure(
+        crlfSeq,
+        SourceEdit(crlfSeq.indexOf('x: 1'), 4, 'false\r\n'),
+        operation: EditOperation.update,
+        path: ['a', 0],
+        messageContains: 'consecutive blank lines',
+      );
+    });
+
+    test('allows pre-existing consecutive blank lines and scalar blank lines',
+        () {
+      // Pre-existing double blank line preserved.
+      _expectInvariantsPass(
+        'a: 1\n\n\nb: 2\n',
+        SourceEdit(3, 1, '9'),
+        operation: EditOperation.update,
+        path: ['a'],
+      );
+
+      // Stripping spaces from two pre-existing whitespace-only blank lines to
+      // prevent block-scalar swallowing (`'  \n  \n'` -> `'\n\n'`).
+      _expectInvariantsPass(
+        'a: 1\n  \n  \nb: 2\n',
+        SourceEdit(3, 8, '|-\n  x\n\n\n'),
+        operation: EditOperation.update,
+        path: ['a'],
+      );
+
+      // Consecutive blank lines inside a quoted scalar are user content.
+      _expectInvariantsPass(
+        'a: 1\nb: 2\n',
+        SourceEdit(3, 1, '"p1\n\n\np2"'),
+        operation: EditOperation.update,
+        path: ['a'],
+      );
+    });
+
+    test('rejects fabricating trailing blank lines at EOF', () {
+      // Appending an extra blank line at EOF during update.
+      _expectInvariantFailure(
+        'stages:\n  - a: 1\n',
+        SourceEdit(11, 5, ' null\n'),
+        operation: EditOperation.update,
+        path: ['stages', 0],
+        messageContains: 'trailing blank line',
+      );
+
+      // Keeping both surrounding blank lines when removing an EOF section.
+      const pubspecYaml = 'deps:\n  a: 1\n\noverrides:\n  b: 2\n\n';
+      final ovStart = pubspecYaml.indexOf('overrides:');
+      final ovEnd = pubspecYaml.length - 1;
+      _expectInvariantFailure(
+        pubspecYaml,
+        SourceEdit(ovStart, ovEnd - ovStart, ''),
+        operation: EditOperation.remove,
+        path: ['overrides'],
+        messageContains: 'consecutive blank lines',
+      );
+    });
+
+    test('allows pre-existing preceding blank line when removing EOF entry',
+        () {
+      const pubspecYaml = 'deps:\n  a: 1\n\noverrides:\n  b: 2\n';
+      final ovStart = pubspecYaml.indexOf('overrides:');
+      _expectInvariantsPass(
+        pubspecYaml,
+        SourceEdit(ovStart, pubspecYaml.length - ovStart, ''),
+        operation: EditOperation.remove,
+        path: ['overrides'],
+      );
+    });
+
     test('allows pre-existing trailing whitespace-only line on block append',
         () {
       _expectInvariantsPass(

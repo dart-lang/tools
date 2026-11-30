@@ -12,12 +12,15 @@
 /// 2. **Layout preservation** (`_checkLayoutPreservation`): untouched siblings
 ///    and flow closing delimiters keep their line and column alignment.
 /// 3. **Formatting hygiene** (`_checkFormattingHygiene`): trailing-comma style
-///    is preserved, uniform line endings are not mixed, and no new
-///    whitespace-only lines are introduced outside scalars.
+///    is preserved, uniform line endings are not mixed, and outside scalar
+///    content no new whitespace-only lines, consecutive blank lines, or
+///    fabricated trailing EOF blank lines are introduced.
 /// 4. **Comment conservation** (`_checkCommentConservation`): every comment
 ///    outside the CST-derived droppable range survives verbatim with its
 ///    inline vs. own-line placement preserved.
 library;
+
+import 'dart:math' show max;
 
 import 'package:yaml/tokens.dart';
 import 'package:yaml/yaml.dart';
@@ -60,7 +63,8 @@ typedef _EditTarget = ({
 ///   comment outside the operation's CST-derived droppable range;
 /// - breaks trailing-comma style when removing the last flow entry;
 /// - mixes line endings in a uniform-EOL document; or
-/// - introduces a non-empty whitespace-only line outside scalar content.
+/// - introduces a non-empty whitespace-only line, consecutive blank lines, or
+///   fabricated trailing EOF blank lines outside scalar content.
 bool checkEditInvariants({
   required CstDocument initialDocument,
   required CstDocument updatedDocument,
@@ -585,6 +589,138 @@ void _checkFormattingHygiene({
     if (breakEnd <= cursor) break;
     cursor = breakEnd;
   }
+
+  // 4. No newly introduced consecutive blank lines outside scalars.
+  final editOldEnd = edit.offset + edit.length;
+  final oldWinStart = _stepLinesBackward(
+    initialDocument,
+    initialDocument.lineStartOf(editStart),
+    2,
+  );
+  final oldWinEnd = _stepLinesForward(
+    initialDocument,
+    initialDocument.lineBreakEndOf(editOldEnd),
+    2,
+  );
+  final newWinStart = _stepLinesBackward(
+    updatedDocument,
+    updatedDocument.lineStartOf(editStart),
+    2,
+  );
+  final newWinEnd = _stepLinesForward(
+    updatedDocument,
+    updatedDocument.lineBreakEndOf(editNewEnd),
+    2,
+  );
+  final oldBlankPairs =
+      _countAdjacentBlankPairs(initialDocument, oldWinStart, oldWinEnd);
+  final newBlankPairs =
+      _countAdjacentBlankPairs(updatedDocument, newWinStart, newWinEnd);
+  if (newBlankPairs > oldBlankPairs) {
+    throw createAssertionError(
+      'Edit introduced consecutive blank lines outside scalars '
+      '($oldBlankPairs -> $newBlankPairs adjacent blank-line pairs) for '
+      '$operation at $path.',
+      initial,
+      updated,
+    );
+  }
+
+  // 5. No newly fabricated trailing blank lines at EOF.
+  if (newWinEnd == updated.length && updated.isNotEmpty) {
+    final initialTrailing = _trailingBlankLines(initialDocument);
+    final preEditBlanks =
+        (operation == EditOperation.remove && editOldEnd == initial.length)
+            ? _precedingBlankLines(
+                initialDocument,
+                initialDocument.lineStartOf(editStart),
+              )
+            : 0;
+    final allowedTrailing = max(initialTrailing, preEditBlanks);
+    final updatedTrailing = _trailingBlankLines(updatedDocument);
+    if (updatedTrailing > allowedTrailing) {
+      throw createAssertionError(
+        'Edit introduced trailing blank line(s) at EOF '
+        '($allowedTrailing -> $updatedTrailing) for $operation at $path.',
+        initial,
+        updated,
+      );
+    }
+  }
+}
+
+bool _isNonScalarBlankLine(CstDocument document, int lineStart) {
+  final breakEnd = document.lineBreakEndOf(lineStart);
+  if (breakEnd <= lineStart) return false;
+  final contentEnd = document.lineContentEndOf(lineStart);
+  return document.isWhitespaceRange(lineStart, contentEnd) &&
+      !_isInsideScalar(document, lineStart, contentEnd);
+}
+
+int _stepLinesBackward(CstDocument document, int offset, int count) {
+  var cursor = document.lineStartOf(offset);
+  for (var i = 0; i < count; i++) {
+    final breakLen = document.lineBreakLengthBefore(cursor);
+    if (breakLen == 0) break;
+    cursor = document.lineStartOf(cursor - breakLen);
+  }
+  return cursor;
+}
+
+int _stepLinesForward(CstDocument document, int offset, int count) {
+  var cursor = offset;
+  for (var i = 0; i < count; i++) {
+    final next = document.lineBreakEndOf(cursor);
+    if (next <= cursor) break;
+    cursor = next;
+  }
+  return cursor;
+}
+
+int _countAdjacentBlankPairs(
+  CstDocument document,
+  int windowStart,
+  int windowEnd,
+) {
+  var pairs = 0;
+  var prevWasBlank = false;
+  var cursor = document.lineStartOf(windowStart);
+  while (cursor < windowEnd) {
+    final breakEnd = document.lineBreakEndOf(cursor);
+    if (breakEnd <= cursor) break;
+    final isBlank = _isNonScalarBlankLine(document, cursor);
+    if (isBlank && prevWasBlank) {
+      pairs++;
+    }
+    prevWasBlank = isBlank;
+    cursor = breakEnd;
+  }
+  return pairs;
+}
+
+int _precedingBlankLines(CstDocument document, int lineStart) {
+  var count = 0;
+  var cursor = lineStart;
+  while (cursor > 0) {
+    final breakLen = document.lineBreakLengthBefore(cursor);
+    if (breakLen == 0) break;
+    final prevStart = document.lineStartOf(cursor - breakLen);
+    if (!_isNonScalarBlankLine(document, prevStart)) break;
+    count++;
+    cursor = prevStart;
+  }
+  return count;
+}
+
+int _trailingBlankLines(CstDocument document) {
+  final length = document.source.length;
+  if (length == 0) return 0;
+  final lastLineStart = document.lineStartOf(length);
+  final tailBlank =
+      (length > lastLineStart && _isNonScalarBlankLine(document, lastLineStart))
+          ? 1
+          : 0;
+  return tailBlank + _precedingBlankLines(document, lastLineStart);
 }
 
 bool _containsBareLf(String text) {
