@@ -207,17 +207,17 @@ final class _ApiBuilder {
 
     final libraries = _libraryBuilders.values.map((e) => e.build()).toList();
 
-    final referencedDependencies = {
-      for (final MapEntry(:key, :value) in _dependencies.entries)
-        if (_referencedExternalPackages.contains(key)) key: value,
-    };
+    final referencedDependencies = _customizer.omitDependencyConstraints
+        ? const <String, String>{}
+        : {
+            for (final MapEntry(:key, :value) in _dependencies.entries)
+              if (_referencedExternalPackages.contains(key)) key: value,
+          };
 
     return ApiSummary(
       name: _pkgName,
       environment: _environment,
-      dependencies: _customizer.omitDependencyConstraints
-          ? const {}
-          : referencedDependencies,
+      dependencies: referencedDependencies,
       executables: _executables,
       libraries: libraries,
     );
@@ -265,6 +265,9 @@ final class _ApiBuilder {
   }
 
   void _recordReferencedExternalElement(Element element) {
+    // Referenced packages only feed dependency constraints; skip the
+    // import/export traversal below when those are omitted.
+    if (_customizer.omitDependencyConstraints) return;
     final pkg = element.library?.uri.packageName;
     if (pkg == null || pkg == _pkgName) return;
     if (_dependencies.containsKey(pkg)) {
