@@ -613,26 +613,38 @@ void _checkFormattingHygiene({
     2,
   );
   final bounds = _slotBounds(initialDocument, operation, path, target);
-  final isPureInsert = operation == EditOperation.insert ||
-      (operation == EditOperation.update &&
-          path.isNotEmpty &&
-          target.index == null);
-  final deletedEnd = min(editOldEnd, bounds?.end ?? editOldEnd);
+  final isPureInsert = bounds?.forbidSyntaxOverlap ?? false;
   final int oldBlankPairs;
-  if (!isPureInsert && deletedEnd > editStart) {
-    final afterDeletedStart = initialDocument.hasLineBreakBefore(deletedEnd)
-        ? deletedEnd
-        : initialDocument.lineBreakEndOf(deletedEnd);
-    oldBlankPairs = _countAdjacentBlankPairs(
-          initialDocument,
-          oldWinStart,
-          initialDocument.lineStartOf(editStart),
-        ) +
-        _countAdjacentBlankPairs(
-          initialDocument,
-          afterDeletedStart,
-          oldWinEnd,
-        );
+  if (!isPureInsert && editOldEnd > editStart) {
+    final beforeStart = initialDocument.lineStartOf(editStart);
+    final afterDeletedStart = initialDocument.hasLineBreakBefore(editOldEnd)
+        ? editOldEnd
+        : initialDocument.lineBreakEndOf(editOldEnd);
+    final deletedPairs = _countAdjacentBlankPairs(
+      initialDocument,
+      beforeStart,
+      afterDeletedStart,
+    );
+    final carriedPairs = editNewEnd > editStart
+        ? min(
+            deletedPairs,
+            _countAdjacentBlankPairs(
+              updatedDocument,
+              updatedDocument.lineStartOf(editStart),
+              updatedDocument.hasLineBreakBefore(editNewEnd)
+                  ? editNewEnd
+                  : updatedDocument.lineBreakEndOf(editNewEnd),
+            ),
+          )
+        : 0;
+    oldBlankPairs =
+        _countAdjacentBlankPairs(initialDocument, oldWinStart, beforeStart) +
+            _countAdjacentBlankPairs(
+              initialDocument,
+              afterDeletedStart,
+              oldWinEnd,
+            ) +
+            carriedPairs;
   } else {
     oldBlankPairs =
         _countAdjacentBlankPairs(initialDocument, oldWinStart, oldWinEnd);

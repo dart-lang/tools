@@ -514,14 +514,23 @@ void main() {
         messageContains: 'consecutive blank lines',
       );
 
-      // A pre-existing blank-line pair inside a deleted subtree must not mask a
-      // newly joined consecutive blank-line pair outside it.
+      // A pre-existing blank-line pair inside a deleted subtree or its trailing
+      // trivia must not mask a newly joined consecutive blank-line pair.
       const maskedRemove = 'a: 1\n\nb:\n  x: 1\n\n\n  y: 2\n\nc: 3\n';
       final bStart = maskedRemove.indexOf('b:');
       final bEnd = maskedRemove.indexOf('\nc: 3');
       _expectInvariantFailure(
         maskedRemove,
         SourceEdit(bStart, bEnd - bStart, ''),
+        operation: EditOperation.remove,
+        path: ['b'],
+        messageContains: 'consecutive blank lines',
+      );
+
+      const maskedTrailingTrivia = 'a: 1\n\nb:\n  x: 1\n\n\n\nc: 3\n';
+      _expectInvariantFailure(
+        maskedTrailingTrivia,
+        SourceEdit(6, maskedTrailingTrivia.indexOf('\nc: 3') - 6, ''),
         operation: EditOperation.remove,
         path: ['b'],
         messageContains: 'consecutive blank lines',
@@ -565,6 +574,16 @@ void main() {
         SourceEdit(3, 1, '"p1\n\n\np2"'),
         operation: EditOperation.update,
         path: ['a'],
+      );
+
+      // Flow sequence removal carrying over pre-comma comments that already
+      // contained a consecutive blank-line pair.
+      const flowCarried = 'x: [a\n  # c1\n\n\n  # c2\n  , b]\n';
+      _expectInvariantsPass(
+        flowCarried,
+        SourceEdit(4, 22, '\n  # c1\n\n\n  # c2\n  '),
+        operation: EditOperation.remove,
+        path: ['x', 0],
       );
     });
 
