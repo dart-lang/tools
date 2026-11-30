@@ -184,7 +184,11 @@ class YamlEditor {
   ///
   /// Throws a [ArgumentError] if [path] is invalid.
   ///
-  /// Throws an [AliasException] if a node on [path] is an alias or anchor.
+  /// Throws an [AliasException] if an ancestor along [path] is an alias or
+  /// referenced anchor, or if the replaced node at [path] contains an anchor
+  /// referenced by an alias elsewhere in the document. Replacing an alias
+  /// reference itself (or modifying a sibling entry next to an alias or anchor)
+  /// is allowed.
   ///
   /// **Example:** (using [update])
   /// ```dart
