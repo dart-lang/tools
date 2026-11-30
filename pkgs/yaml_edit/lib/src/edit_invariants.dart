@@ -186,10 +186,14 @@ void _checkEditBounds({
       context: '$operation at $path',
     );
     // Pure insertions must not delete existing text; the only exception is a
-    // block insertion extending past trailing comments to prevent a block
-    // scalar from swallowing them.
-    if (!bounds.allowTrailingTrivia ||
-        initialDocument.commentsInRange(editStart, editEnd).isEmpty) {
+    // block insertion rewriting trailing comments or whitespace-only lines past
+    // the collection end to prevent a block scalar from swallowing them.
+    final rewritesBlockScalarHazard = bounds.allowTrailingTrivia &&
+        (initialDocument.commentsInRange(editStart, editEnd).isNotEmpty ||
+            (editStart >= bounds.end &&
+                !_isOnlyLineBreaks(
+                    initialDocument.source, editStart, editEnd)));
+    if (!rewritesBlockScalarHazard) {
       throw createAssertionError(
         'Pure insertion ($operation at $path) unexpectedly deleted '
         '${edit.length} bytes at offset $editStart.',
@@ -716,11 +720,19 @@ int _trailingBlankLines(CstDocument document) {
   final length = document.source.length;
   if (length == 0) return 0;
   final lastLineStart = document.lineStartOf(length);
-  final tailBlank =
-      (length > lastLineStart && _isNonScalarBlankLine(document, lastLineStart))
-          ? 1
-          : 0;
-  return tailBlank + _precedingBlankLines(document, lastLineStart);
+  if (length > lastLineStart) {
+    if (!_isNonScalarBlankLine(document, lastLineStart)) return 0;
+    return 1 + _precedingBlankLines(document, lastLineStart);
+  }
+  return _precedingBlankLines(document, lastLineStart);
+}
+
+bool _isOnlyLineBreaks(String text, int start, int end) {
+  for (var i = start; i < end; i++) {
+    final c = text.codeUnitAt(i);
+    if (c != 0x0A && c != 0x0D) return false;
+  }
+  return true;
 }
 
 bool _containsBareLf(String text) {

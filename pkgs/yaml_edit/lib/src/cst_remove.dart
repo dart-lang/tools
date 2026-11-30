@@ -44,6 +44,7 @@ SourceEdit buildRemove(CstDocument document, List<Object?> path) {
         document,
         style,
         entryCount: parent.entries.length,
+        lineStart: entry.lineStart,
         contentStart: entry.dashStart,
         end: entry.end,
         collection: parent,
@@ -64,6 +65,7 @@ SourceEdit buildRemove(CstDocument document, List<Object?> path) {
         document,
         style,
         entryCount: parent.entries.length,
+        lineStart: entry.lineStart,
         contentStart: entry.keyStart,
         end: entry.end,
         collection: parent,
@@ -108,6 +110,7 @@ SourceEdit _removeBlockEntry(
   CstDocument document,
   LayoutStyle style, {
   required int entryCount,
+  required int lineStart,
   required int contentStart,
   required int end,
   required CstNode collection,
@@ -141,7 +144,7 @@ SourceEdit _removeBlockEntry(
     startOffset = contentStart;
     endOffset = isImmediatelyNextLine ? end + nextIndentLength : end;
   } else {
-    startOffset = document.lineStartOf(contentStart);
+    startOffset = lineStart;
     endOffset = end;
 
     // Extend endOffset past any trailing blank lines and comments indented more
@@ -178,6 +181,16 @@ SourceEdit _removeBlockEntry(
       collectionIndent,
       preserveTrailingBlankLines: preserveTrailingBlankLines,
     );
+
+    // When the removed first entry sat right after a leading document BOM,
+    // the BOM remains on the resulting line and supplies `bomPrefix` columns,
+    // so consume matching leading spaces from the displaced line.
+    final bomPrefix = startOffset - document.lineStartOf(startOffset);
+    if (bomPrefix > 0 &&
+        endOffset + bomPrefix <= document.source.length &&
+        document.isWhitespaceRange(endOffset, endOffset + bomPrefix)) {
+      endOffset += bomPrefix;
+    }
   }
 
   return SourceEdit(startOffset, endOffset - startOffset, '');
