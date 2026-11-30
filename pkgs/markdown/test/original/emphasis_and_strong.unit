@@ -81,3 +81,33 @@ a_b_ a__b__ a*b* a**b**
 _a_b c_d_ __a__b c__d__ *a*b c*d* **a**b c**d**
 <<<
 <p><em>a_b c_d</em> <strong>a__b c__d</strong> <em>a</em>b c<em>d</em> <strong>a</strong>b c<strong>d</strong></p>
+>>> rule of 3 uses the original length of the delimiter runs
+***a* b****c
+
+<<<
+<p><strong><em>a</em> b</strong>**c</p>
+>>> rule of 3 uses the original length of the delimiter runs, strong inside
+***a** b*****c
+
+<<<
+<p><em><strong>a</strong> b</em>****c</p>
+>>> an opener refused by a closer that cannot open can match one that can
+**a*b*c*.
+
+<<<
+<p>*<em>a<em>b</em>c</em>.</p>
+>>> an opener refused by a closer that cannot open can match one that can, at the end
+**foo*bar*baz*
+
+<<<
+<p>*<em>foo<em>bar</em>baz</em></p>
+>>> an opener skipped for an intraword closer still matches a later closer
+a***b* c*
+
+<<<
+<p>a*<em><em>b</em> c</em></p>
+>>> a later strong after a strong nested in an intraword emphasis
+*a**b**c* then **d**.
+
+<<<
+<p><em>a<strong>b</strong>c</em> then <strong>d</strong>.</p>

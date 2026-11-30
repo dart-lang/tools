@@ -1,5 +1,10 @@
 ## 7.4.1-wip
 
+* Match emphasis like the CommonMark "process emphasis" procedure: apply the
+  rule of 3 to the original lengths of the delimiter runs, and key the lower
+  bound for openers by whether the closer can also open. For example,
+  `***a* b****c` now gives `<strong><em>a</em> b</strong>**c` and `**a*b*c*.`
+  gives `*<em>a<em>b</em>c</em>.`, as in commonmark.js and cmark.
 * Split a fenced code block info string at the first space or tab, so a
   tab no longer ends up inside the `language-` class (matching cmark and
   commonmark.js).
