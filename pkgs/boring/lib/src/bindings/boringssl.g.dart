@@ -23024,6 +23024,9 @@ external void X509_ATTRIBUTE_free(
 /// type does not match. `attrtype` is one of the type values in `ASN1_TYPE`. On
 /// match, the return value uses the same representation as `ASN1_TYPE_set0`. See
 /// `ASN1_TYPE` for details.
+///
+/// TODO(crbug.com/442860745): This function should take and return a const
+/// pointer. Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ffi.Void> Function(
@@ -23041,6 +23044,9 @@ external ffi.Pointer<ffi.Void> X509_ATTRIBUTE_get0_data(
 );
 
 /// X509_ATTRIBUTE_get0_object returns the type of `attr`.
+///
+/// TODO(crbug.com/442860745): This function should take and return a const
+/// pointer. Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_OBJECT> Function(ffi.Pointer<X509_ATTRIBUTE>)>(
   symbol: 'bssl_dart_X509_ATTRIBUTE_get0_object',
@@ -23051,6 +23057,9 @@ external ffi.Pointer<ASN1_OBJECT> X509_ATTRIBUTE_get0_object(
 
 /// X509_ATTRIBUTE_get0_type returns the `idx`th value in `attr`, or NULL if out
 /// of bounds. Note this function returns one of `attr`'s values, not the type.
+///
+/// TODO(crbug.com/442860745): This function should take and return a const
+/// pointer. Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ASN1_TYPE> Function(ffi.Pointer<X509_ATTRIBUTE>, ffi.Int)
@@ -23360,9 +23369,9 @@ external void X509_CRL_get0_signature(
 /// X509_CRL_get_REVOKED returns the list of revoked certificates in `crl`, or
 /// NULL if `crl` omits it.
 ///
-/// TODO(davidben): This function was originally a macro, without clear const
-/// semantics. It should take a const input and give const output, but the latter
-/// would break existing callers. For now, we match upstream.
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<stack_st_X509_REVOKED> Function(ffi.Pointer<X509_CRL>)>(
   symbol: 'bssl_dart_X509_CRL_get_REVOKED',
@@ -23372,8 +23381,11 @@ external ffi.Pointer<stack_st_X509_REVOKED> X509_CRL_get_REVOKED(
 );
 
 /// X509_CRL_get_ext returns the extension in `x` at index `loc`, or NULL if
-/// `loc` is out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// `loc` is out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x`.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<X509_EXTENSION> Function(ffi.Pointer<X509_CRL>, ffi.Int)
@@ -23767,9 +23779,11 @@ external int X509_EXTENSION_get_critical(
   ffi.Pointer<X509_EXTENSION> ex,
 );
 
-/// X509_EXTENSION_get_data returns `ne`'s extension value. This function returns
-/// a non-const pointer for OpenSSL compatibility, but callers should not mutate
-/// the result.
+/// X509_EXTENSION_get_data returns `ne`'s extension value.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ASN1_OCTET_STRING> Function(ffi.Pointer<X509_EXTENSION>)
@@ -23778,9 +23792,11 @@ external ffi.Pointer<ASN1_OCTET_STRING> X509_EXTENSION_get_data(
   ffi.Pointer<X509_EXTENSION> ne,
 );
 
-/// X509_EXTENSION_get_object returns `ex`'s extension type. This function
-/// returns a non-const pointer for OpenSSL compatibility, but callers should not
-/// mutate the result.
+/// X509_EXTENSION_get_object returns `ex`'s extension type.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_OBJECT> Function(ffi.Pointer<X509_EXTENSION>)>(
   symbol: 'bssl_dart_X509_EXTENSION_get_object',
@@ -24041,9 +24057,7 @@ external void X509_NAME_ENTRY_free(
 
 /// X509_NAME_ENTRY_get_data returns `entry`'s attribute value, represented as an
 /// `ASN1_STRING`. This value may have any ASN.1 type, so callers must check the
-/// type before interpreting the contents. This function returns a non-const
-/// pointer for OpenSSL compatibility, but callers should not mutate the result.
-/// Doing so will break internal invariants in the library.
+/// type before interpreting the contents.
 ///
 /// See `ASN1_STRING` for how values are represented in this library. Where a
 /// specific `ASN1_STRING` representation exists, that representation is used.
@@ -24051,6 +24065,10 @@ external void X509_NAME_ENTRY_free(
 /// IDENTIFIER, and BOOLEAN attribute values are represented as `V_ASN1_OTHER`,
 /// because their usual representation in this library is not
 /// `ASN1_STRING`-compatible.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_STRING> Function(ffi.Pointer<X509_NAME_ENTRY>)>(
   symbol: 'bssl_dart_X509_NAME_ENTRY_get_data',
@@ -24059,9 +24077,11 @@ external ffi.Pointer<ASN1_STRING> X509_NAME_ENTRY_get_data(
   ffi.Pointer<X509_NAME_ENTRY> entry,
 );
 
-/// X509_NAME_ENTRY_get_object returns `entry`'s attribute type. This function
-/// returns a non-const pointer for OpenSSL compatibility, but callers should not
-/// mutate the result. Doing so will break internal invariants in the library.
+/// X509_NAME_ENTRY_get_object returns `entry`'s attribute type.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_OBJECT> Function(ffi.Pointer<X509_NAME_ENTRY>)>(
   symbol: 'bssl_dart_X509_NAME_ENTRY_get_object',
@@ -24644,8 +24664,8 @@ external ffi.Pointer<EVP_PKEY> X509_PUBKEY_get0(
 /// If `out_alg` is not NULL, it sets `*out_alg` to the AlgorithmIdentifier.
 ///
 /// All pointers outputted by this function are internal to `pub` and must not be
-/// freed by the caller. Additionally, although some outputs are non-const,
-/// callers must not mutate the resulting objects.
+/// freed by the caller. Additionally, although some outputs are non-const for
+/// historical reasons, callers must not mutate the resulting objects.
 ///
 /// Note: X.509 SubjectPublicKeyInfo structures store the encoded public key as a
 /// BIT STRING. `*out_key` and `*out_key_len` will silently pad the key with zero
@@ -25088,8 +25108,10 @@ external int X509_REQ_get_signature_nid(
   ffi.Pointer<X509_REQ> req,
 );
 
-/// X509_REQ_get_subject_name returns `req`'s subject name. Note this function is
-/// not const-correct for legacy reasons.
+/// X509_REQ_get_subject_name returns `req`'s subject name.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_NAME> Function(ffi.Pointer<X509_REQ>)>(
   symbol: 'bssl_dart_X509_REQ_get_subject_name',
@@ -25379,8 +25401,11 @@ external ffi.Pointer<ASN1_INTEGER> X509_REVOKED_get0_serialNumber(
 );
 
 /// X509_REVOKED_get_ext returns the extension in `x` at index `loc`, or NULL if
-/// `loc` is out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// `loc` is out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x`.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<X509_EXTENSION> Function(ffi.Pointer<X509_REVOKED>, ffi.Int)
@@ -27305,9 +27330,9 @@ external ffi.Pointer<EVP_PKEY> X509_get0_pubkey(
 /// X509_get0_pubkey_bitstr returns the BIT STRING portion of `x509`'s public
 /// key. Note this does not contain the AlgorithmIdentifier portion.
 ///
-/// WARNING: This function returns a non-const pointer for OpenSSL compatibility,
-/// but the caller must not modify the resulting object. Doing so will break
-/// internal invariants in `x509`.
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x509`.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_BIT_STRING> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get0_pubkey_bitstr',
@@ -27426,9 +27451,11 @@ external ffi.Pointer<stack_st_OPENSSL_STRING> X509_get1_ocsp(
   ffi.Pointer<X509> x509,
 );
 
-/// X509_get_X509_PUBKEY returns the public key of `x509`. Note this function is
-/// not const-correct for legacy reasons. Callers should not modify the returned
-/// object.
+/// X509_get_X509_PUBKEY returns the public key of `x509`.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Use `X509_set_issuer_name` to
+/// modify the issuer name.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_PUBKEY> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get_X509_PUBKEY',
@@ -27515,8 +27542,11 @@ external int X509_get_ex_new_index(
 );
 
 /// X509_get_ext returns the extension in `x` at index `loc`, or NULL if `loc` is
-/// out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x`.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_EXTENSION> Function(ffi.Pointer<X509>, ffi.Int)>(
   symbol: 'bssl_dart_X509_get_ext',
@@ -27622,6 +27652,10 @@ external int X509_get_extension_flags(
 );
 
 /// X509_get_issuer_name returns `x509`'s issuer.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Use `X509_set_issuer_name` to
+/// modify the issuer name.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_NAME> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get_issuer_name',
@@ -27722,6 +27756,10 @@ external int X509_get_signature_nid(
 );
 
 /// X509_get_subject_name returns `x509`'s subject.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Use `X509_set_subject_name` to
+/// modify the subject name.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_NAME> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get_subject_name',
@@ -28428,8 +28466,10 @@ external ffi.Pointer<X509_EXTENSION> X509v3_delete_ext(
 );
 
 /// X509v3_get_ext returns the extension in `x` at index `loc`, or NULL if `loc`
-/// is out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// is out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<X509_EXTENSION> Function(
