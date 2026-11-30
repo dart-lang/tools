@@ -708,6 +708,30 @@ void main() {
       expect(seqEditor.toString(), '\uFEFF- b\n');
     });
 
+    test(
+        'replacing empty block scalar with header comment neither duplicates '
+        'nor swallows the header comment', () {
+      final toPlain = YamlEditor('a: |- # hdr\nb: 2\n');
+      toPlain.update(['a'], 'u_val');
+      expect(toPlain.toString(), 'a: u_val # hdr\nb: 2\n');
+
+      final toLiteral = YamlEditor('a: |- # hdr\nb: 2\n');
+      toLiteral.update(
+        ['a'],
+        wrapAsYamlNode('line1\nline2', scalarStyle: ScalarStyle.LITERAL),
+      );
+      expect(toLiteral.toString(), 'a: |- # hdr\n  line1\n  line2\nb: 2\n');
+      expect(toLiteral.parseAt(['a']).value, 'line1\nline2');
+
+      final inSeq = YamlEditor('- | # hdr\n\n');
+      inSeq.update(
+        [0],
+        wrapAsYamlNode('line1\nline2', scalarStyle: ScalarStyle.LITERAL),
+      );
+      expect(inSeq.toString(), '- |- # hdr\n    line1\n    line2\n\n');
+      expect(inSeq.parseAt([0]).value, 'line1\nline2');
+    });
+
     test('literal fallback to double-quoted keeps trailing comment spacing',
         () {
       final editor = YamlEditor('a: 1   # c\n');
