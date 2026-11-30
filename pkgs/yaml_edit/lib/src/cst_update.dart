@@ -648,13 +648,38 @@ SourceEdit _replaceFlowMapValue(
   }
   final text = yamlEncodeFlow(value);
   if (entry.colon == null) {
+    final key = entry.key;
+    if (key != null && key is! CstEmpty) {
+      final trimmed = document.trimmedEnd(key.contentStart, key.end);
+      final replaceEnd = document.hasLineBreakInRange(trimmed, entry.value.end)
+          ? trimmed
+          : entry.value.end;
+      return SourceEdit(trimmed, replaceEnd - trimmed, ': $text');
+    }
     final atOwnLineClose = entry.value.start == map.closeStart &&
         document.startsOwnLine(map.closeStart);
-    final suffix = atOwnLineClose
-        ? '${document.lineEnding}${' ' * document.columnOf(map.closeStart)}'
-        : '';
-    return SourceEdit(entry.value.start, entry.value.end - entry.value.start,
-        ': $text$suffix');
+    if (atOwnLineClose) {
+      final suffix =
+          '${document.lineEnding}${' ' * document.columnOf(map.closeStart)}';
+      return SourceEdit(
+        entry.value.start,
+        entry.value.end - entry.value.start,
+        ': $text$suffix',
+      );
+    }
+    final prevChar = entry.value.start > 0
+        ? document.source.codeUnitAt(entry.value.start - 1)
+        : 0;
+    final separated = prevChar == 0x20 ||
+        prevChar == 0x09 ||
+        prevChar == 0x0A ||
+        prevChar == 0x0D;
+    final prefix = separated ? ': ' : ' : ';
+    return SourceEdit(
+      entry.value.start,
+      entry.value.end - entry.value.start,
+      '$prefix$text',
+    );
   }
   if (entry.value is CstEmpty) {
     final trailingEnd = entry.comma ?? map.closeStart;
@@ -680,10 +705,20 @@ SourceEdit _replaceFlowPairValue(
   }
   final text = yamlEncodeFlow(value);
   if (pair.colon == null) {
+    if (pair.key is! CstEmpty) {
+      final trimmed = document.trimmedEnd(pair.key.contentStart, pair.key.end);
+      final replaceEnd =
+          document.hasLineBreakInRange(trimmed, pair.pairValue.end)
+              ? trimmed
+              : pair.pairValue.end;
+      return SourceEdit(trimmed, replaceEnd - trimmed, ': $text');
+    }
+    final prefix =
+        document.hasWhitespaceBefore(pair.pairValue.start) ? ': ' : ' : ';
     return SourceEdit(
       pair.pairValue.start,
       pair.pairValue.end - pair.pairValue.start,
-      ': $text',
+      '$prefix$text',
     );
   }
   if (pair.pairValue is CstEmpty) {
