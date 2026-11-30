@@ -375,7 +375,7 @@ String yamlEncodeBlock(
 
       final encoded = yamlEncodeBlockWithInfo(
         value,
-        newIndentation,
+        isCollection(value) ? newIndentation : indentation,
         lineEnding,
       );
       final formattedValue = encoded.text;

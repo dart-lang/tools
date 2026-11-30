@@ -851,6 +851,18 @@ void main() {
         8,
       );
 
+      final mapWithBlockScalar = wrapAsYamlNode({'a': literal});
+      final encodedMapScalar =
+          yamlEncodeBlockWithInfo(mapWithBlockScalar, 2, '\n');
+      expect(encodedMapScalar.text, '  a: |-\n    a\n    b');
+      expect(encodedMapScalar.trailingBlockScalarBodyIndent, 4);
+
+      final viaMap = YamlEditor('strings: old\n')
+        ..update(['strings'], {'literal': literal});
+      final viaEntry = YamlEditor('strings:\n  literal: old\n')
+        ..update(['strings', 'literal'], literal);
+      expect(viaMap.toString(), viaEntry.toString());
+
       final trailingEmptyList = wrapAsYamlNode([literal, <Object?>[]]);
       expect(
         yamlEncodeBlockWithInfo(trailingEmptyList, 0, '\n')
