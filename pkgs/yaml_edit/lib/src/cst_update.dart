@@ -250,9 +250,12 @@ _MutationEdit _buildUpdate(
   required bool newIsBlockScalar,
   bool consumeTrailingLineWhitespace = false,
 }) {
-  // If oldNode is a block scalar with a header comment inside its span:
+  // If oldNode is a non-empty block scalar with a header comment inside its
+  // span (for empty block scalars, `contentEnd` ends at the indicator before
+  // `headerComment`, so the trailing-inline-comment branch below handles it):
   if (oldNode is CstScalar) {
-    if (oldNode.headerComment case final headerComment?) {
+    if (oldNode.headerComment case final headerComment?
+        when headerComment.span.start.offset < oldNode.contentEnd) {
       final commentText = headerComment.span.text.trimRight();
       return (
         commentToAttach: ' $commentText',
