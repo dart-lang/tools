@@ -514,6 +514,31 @@ void main() {
         path: ['a', 0],
         messageContains: 'consecutive blank lines',
       );
+
+      // A pre-existing blank-line pair inside a deleted subtree must not mask a
+      // newly joined consecutive blank-line pair outside it.
+      const maskedRemove = 'a: 1\n\nb:\n  x: 1\n\n\n  y: 2\n\nc: 3\n';
+      final bStart = maskedRemove.indexOf('b:');
+      final bEnd = maskedRemove.indexOf('\nc: 3');
+      _expectInvariantFailure(
+        maskedRemove,
+        SourceEdit(bStart, bEnd - bStart, ''),
+        operation: EditOperation.remove,
+        path: ['b'],
+        messageContains: 'consecutive blank lines',
+      );
+
+      // Keeping both surrounding blank lines when removing an EOF section.
+      const pubspecYaml = 'deps:\n  a: 1\n\noverrides:\n  b: 2\n\n';
+      final ovStart = pubspecYaml.indexOf('overrides:');
+      final ovEnd = pubspecYaml.length - 1;
+      _expectInvariantFailure(
+        pubspecYaml,
+        SourceEdit(ovStart, ovEnd - ovStart, ''),
+        operation: EditOperation.remove,
+        path: ['overrides'],
+        messageContains: 'consecutive blank lines',
+      );
     });
 
     test('allows pre-existing consecutive blank lines and scalar blank lines',
@@ -554,16 +579,36 @@ void main() {
         messageContains: 'trailing blank line',
       );
 
-      // Keeping both surrounding blank lines when removing an EOF section.
-      const pubspecYaml = 'deps:\n  a: 1\n\noverrides:\n  b: 2\n\n';
-      final ovStart = pubspecYaml.indexOf('overrides:');
-      final ovEnd = pubspecYaml.length - 1;
+      // Removal fabricating a single trailing blank line at EOF where none
+      // preceded the removed entry or existed at EOF.
       _expectInvariantFailure(
-        pubspecYaml,
-        SourceEdit(ovStart, ovEnd - ovStart, ''),
+        'a: 1\nb: 2\n',
+        SourceEdit(5, 5, '\n'),
         operation: EditOperation.remove,
-        path: ['overrides'],
-        messageContains: 'consecutive blank lines',
+        path: ['b'],
+        messageContains: 'trailing blank line',
+      );
+
+      // Non-block-scalar insertion deleting a trailing whitespace-only line is
+      // still rejected as a pure insertion deleting bytes.
+      _expectInvariantFailure(
+        'k1:\n  ',
+        SourceEdit(4, 2, 'zz_z: plain\n'),
+        operation: EditOperation.update,
+        path: ['zz_z'],
+        messageContains: 'Pure insertion',
+      );
+    });
+
+    test('recognizes own-line sibling shifted onto BOM line 0', () {
+      // Removing `a: 1\n ` from `\uFEFFa: 1\n b: 2\n` leaves `\uFEFFb: 2\n`,
+      // where `b` sits right after the BOM at column 1 on its own line.
+      const bomYaml = '\uFEFFa: 1\n b: 2\n';
+      _expectInvariantsPass(
+        bomYaml,
+        SourceEdit(1, 6, ''),
+        operation: EditOperation.remove,
+        path: ['a'],
       );
     });
 
