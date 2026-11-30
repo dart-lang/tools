@@ -2,10 +2,13 @@
 
 - Fix `startWith` and `startWithMany` dropping events emitted by a broadcast
   stream between listening to the result and delivery of the initial values.
-  On a broadcast stream the result is now a broadcast stream where every
-  listener receives the initial values followed by the source's events from the
-  time it listened. A listener which cancels and listens again receives the
-  initial values again. `startWithStream` and `followedBy` are unchanged.
+  On a broadcast stream the result can still be listened to multiple times and
+  still reports `isBroadcast`, but every listener now receives the initial
+  values followed by the source's events from the time it listened. This is a
+  behavior change: a listener which cancels and listens again receives the
+  initial values again, which a plain broadcast stream would not do.
+  `startWithStream` and `followedBy` are unchanged, and
+  `startWithStream(Stream.value(initial))` keeps the previous behavior.
 
 ## 2.1.2
 
