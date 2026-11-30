@@ -2,7 +2,6 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:analyzer/dart/element/element.dart';
 import 'package:collection/collection.dart';
 
 import 'api_declaration.dart';
@@ -112,26 +111,4 @@ final class MemberSortKey implements Comparable<MemberSortKey> {
     }
     return (isSetter ? 1 : 0).compareTo(other.isSetter ? 1 : 0);
   }
-
-  static MemberCategory computeCategory(Element element) => switch (element) {
-    ConstructorElement() => MemberCategory.constructor,
-    PropertyAccessorElement() => MemberCategory.propertyAccessor,
-    TopLevelFunctionElement() => MemberCategory.topLevelFunctionOrMethod,
-    MethodElement() => MemberCategory.topLevelFunctionOrMethod,
-    InterfaceElement() => MemberCategory.interface,
-    ExtensionElement() => MemberCategory.extension,
-    TypeAliasElement() => MemberCategory.typeAlias,
-    dynamic(:final runtimeType) => throw UnimplementedError(
-      'Unexpected element: $runtimeType',
-    ),
-  };
-
-  static bool computeIsInstanceMember(Element element) =>
-      element.enclosingElement is InstanceElement &&
-      switch (element) {
-        ExecutableElement(:final isStatic) => !isStatic,
-        dynamic(:final runtimeType) => throw UnimplementedError(
-          'Unexpected element: $runtimeType',
-        ),
-      };
 }

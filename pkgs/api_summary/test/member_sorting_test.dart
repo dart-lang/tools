@@ -5,7 +5,7 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer/dart/element/element.dart';
-import 'package:api_summary/src/extensions.dart';
+import 'package:api_summary/src/analyzer_extensions.dart';
 import 'package:api_summary/src/member_sorting.dart';
 import 'package:collection/collection.dart';
 import 'package:test/test.dart';
@@ -183,8 +183,8 @@ typedef Z3 = int;
     required List<String> expectedOrder,
   }) {
     MemberSortKey createKey(Element e) => MemberSortKey(
-      isInstanceMember: MemberSortKey.computeIsInstanceMember(e),
-      category: MemberSortKey.computeCategory(e),
+      isInstanceMember: e.isInstanceMember,
+      category: e.memberCategory,
       name: e.displayName,
       isSetter: e is SetterElement,
     );
@@ -214,4 +214,26 @@ extension on Element {
   /// level variables that induce them.
   List<Element> get childrenExcludingPropertyInducingElements =>
       children.whereNot((e) => e is PropertyInducingElement).toList();
+
+  MemberCategory get memberCategory => switch (this) {
+    ConstructorElement() => MemberCategory.constructor,
+    PropertyAccessorElement() => MemberCategory.propertyAccessor,
+    TopLevelFunctionElement() => MemberCategory.topLevelFunctionOrMethod,
+    MethodElement() => MemberCategory.topLevelFunctionOrMethod,
+    InterfaceElement() => MemberCategory.interface,
+    ExtensionElement() => MemberCategory.extension,
+    TypeAliasElement() => MemberCategory.typeAlias,
+    dynamic(:final runtimeType) => throw UnimplementedError(
+      'Unexpected element: $runtimeType',
+    ),
+  };
+
+  bool get isInstanceMember =>
+      enclosingElement is InstanceElement &&
+      switch (this) {
+        ExecutableElement(:final isStatic) => !isStatic,
+        dynamic(:final runtimeType) => throw UnimplementedError(
+          'Unexpected element: $runtimeType',
+        ),
+      };
 }
