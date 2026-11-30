@@ -227,7 +227,7 @@ _MutationEdit _buildUpdate(
         );
       }
       return (
-        edit: _replaceFlowValue(document, parent.pairValue, value),
+        edit: _replaceFlowPairValue(document, parent, value),
         trailingBlockScalarBodyIndent: null,
       );
 
@@ -666,4 +666,30 @@ SourceEdit _replaceFlowMapValue(
     return SourceEdit(entry.value.start, 0, ' $text');
   }
   return _replaceFlowValue(document, entry.value, value);
+}
+
+/// Replaces the value of a single-pair flow mapping (`[a: 1]`, `[a:]`, or
+/// `[? a]`).
+SourceEdit _replaceFlowPairValue(
+  CstDocument document,
+  CstFlowPair pair,
+  YamlNode value,
+) {
+  if (pair.pairValue is CstEmpty && value.value == null) {
+    return SourceEdit(pair.pairValue.start, 0, '');
+  }
+  final text = yamlEncodeFlow(value);
+  if (pair.colon == null) {
+    return SourceEdit(
+      pair.pairValue.start,
+      pair.pairValue.end - pair.pairValue.start,
+      ': $text',
+    );
+  }
+  if (pair.pairValue is CstEmpty) {
+    final prefix =
+        document.hasWhitespaceBefore(pair.pairValue.start) ? '' : ' ';
+    return SourceEdit(pair.pairValue.start, 0, '$prefix$text');
+  }
+  return _replaceFlowValue(document, pair.pairValue, value);
 }

@@ -732,6 +732,24 @@ void main() {
       expect(inSeq.parseAt([0]).value, 'line1\nline2');
     });
 
+    test('updating implicit-null and explicit-key flow pairs inserts separator',
+        () {
+      final implicitNull = YamlEditor('[a:, b:]\n');
+      implicitNull.update([0, 'a'], 'u_val');
+      expect(implicitNull.toString(), '[a: u_val, b:]\n');
+      expect(implicitNull.parseAt([]).value, [
+        {'a': 'u_val'},
+        {'b': null},
+      ]);
+
+      final explicitBare = YamlEditor('[? a]\n');
+      explicitBare.update([0, 'a'], 1);
+      expect(explicitBare.toString(), '[? a: 1]\n');
+      expect(explicitBare.parseAt([]).value, [
+        {'a': 1},
+      ]);
+    });
+
     test('literal fallback to double-quoted keeps trailing comment spacing',
         () {
       final editor = YamlEditor('a: 1   # c\n');
