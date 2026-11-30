@@ -4,26 +4,19 @@
 
 /// Deterministic small-scope exhaustive verification of `YamlEditor`.
 ///
-/// Enumerates canonical <=4-line YAML layouts across CST node kinds, indicator
-/// combinations, comment positions, blank lines, trailing spaces/tabs, BOM,
-/// document markers, and LF/CRLF line endings, applying every supported
-/// mutation (`update`, `remove`, `insertIntoList`, `prependToList`,
-/// `appendToList`, `spliceList`, and 2-step stateful chains) with
-/// `CstDocument.parse` tiling and `checkEditInvariants` active.
+/// Enumerates canonical small-scope YAML layouts across CST node kinds,
+/// indicator combinations, comment positions, blank lines, trailing spaces and
+/// tabs, BOM, document markers, and LF/CRLF line endings, applying every
+/// supported mutation (`update`, `remove`, `insertIntoList`, `prependToList`,
+/// `appendToList`, `spliceList`, and 2-step stateful chains) against an
+/// independent plain-Dart semantic oracle with `CstDocument.parse` tiling and
+/// `checkEditInvariants` active.
 library;
 
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/src/equality.dart';
 import 'package:yaml_edit/yaml_edit.dart';
-
-String _applyEdits(String initial, List<SourceEdit> edits) {
-  var current = initial;
-  for (final edit in edits) {
-    current = edit.apply(current);
-  }
-  return current;
-}
 
 List<({List<Object?> path, YamlNode node})> _collectPaths(
   YamlNode node, [
@@ -50,6 +43,83 @@ List<({List<Object?> path, YamlNode node})> _collectPaths(
   return entries;
 }
 
+/// Deep-clones [node] into plain mutable Dart maps, lists, and scalars so test
+/// assertions compare `YamlEditor`'s output against an independent model.
+Object? _clonePlain(YamlNode node) {
+  if (node is YamlMap) {
+    return <Object?, Object?>{
+      for (final entry in node.nodes.entries)
+        (entry.key as YamlNode).value: _clonePlain(entry.value),
+    };
+  }
+  if (node is YamlList) {
+    return <Object?>[for (final item in node.nodes) _clonePlain(item)];
+  }
+  return node.value;
+}
+
+Object? _navigatePlain(Object? root, List<Object?> path) {
+  var current = root;
+  for (final step in path) {
+    current = switch (current) {
+      final Map<Object?, Object?> m => m[step],
+      final List<Object?> l => l[step as int],
+      _ => throw StateError('Cannot navigate $step in $current'),
+    };
+  }
+  return current;
+}
+
+Object? _expectedUpdate(
+  YamlNode root,
+  List<Object?> path,
+  YamlNode payload,
+) {
+  final plainPayload = _clonePlain(payload);
+  if (path.isEmpty) return plainPayload;
+  final model = _clonePlain(root);
+  final parent = _navigatePlain(model, path.sublist(0, path.length - 1));
+  final last = path.last;
+  switch (parent) {
+    case final Map<Object?, Object?> m:
+      m[last] = plainPayload;
+    case final List<Object?> l:
+      l[last as int] = plainPayload;
+    default:
+      throw StateError('Unexpected parent $parent');
+  }
+  return model;
+}
+
+Object? _expectedRemove(YamlNode root, List<Object?> path) {
+  if (path.isEmpty) return null;
+  final model = _clonePlain(root);
+  final parent = _navigatePlain(model, path.sublist(0, path.length - 1));
+  final last = path.last;
+  switch (parent) {
+    case final Map<Object?, Object?> m:
+      m.remove(last);
+    case final List<Object?> l:
+      l.removeAt(last as int);
+    default:
+      throw StateError('Unexpected parent $parent');
+  }
+  return model;
+}
+
+Object? _expectedListSplice(
+  YamlNode root,
+  List<Object?> path,
+  int index,
+  int deleteCount,
+  List<YamlNode> values,
+) {
+  final model = _clonePlain(root);
+  final list = _navigatePlain(model, path) as List<Object?>;
+  list.replaceRange(index, index + deleteCount, values.map(_clonePlain));
+  return model;
+}
+
 final List<YamlNode> _payloads = [
   wrapAsYamlNode('u_val'),
   wrapAsYamlNode(null),
@@ -61,36 +131,32 @@ final List<YamlNode> _payloads = [
   wrapAsYamlNode(['na', 'nb']),
 ];
 
-final YamlNode _literalPayload =
-    wrapAsYamlNode('line1\nline2', scalarStyle: ScalarStyle.LITERAL);
-
 /// Exhaustively applies all supported mutations to every valid path in
-/// [documents] and returns the number of verified mutation operations.
+/// [documents] and returns the number of verified non-throwing operations.
+///
+/// Every generated input document in [documents] must be valid YAML; invalid
+/// generator output fails the test immediately rather than being skipped.
 int _verifyAllMutations(Iterable<String> documents) {
+  final literalPayload = _payloads[3];
   var verifiedOperations = 0;
 
   void checkOperation(
     String yaml,
     String description,
+    Object? Function() computeExpected,
     void Function(YamlEditor editor) mutate,
   ) {
-    verifiedOperations++;
+    final expected = wrapAsYamlNode(computeExpected());
     try {
       final editor = YamlEditor(yaml);
       mutate(editor);
-      final output = editor.toString();
-      final replayed = _applyEdits(yaml, editor.edits);
+      final reparsed = loadYamlNode(editor.toString());
       expect(
-        replayed,
-        equals(output),
-        reason: 'SourceEdit replay mismatch on $description for:\n$yaml',
-      );
-      final reparsed = loadYamlNode(output);
-      expect(
-        deepEquals(reparsed, editor.parseAt([])),
+        deepEquals(reparsed, expected),
         isTrue,
-        reason: 'Reparse semantic mismatch on $description for:\n$yaml',
+        reason: 'Independent oracle mismatch on $description for:\n$yaml',
       );
+      verifiedOperations++;
     } on AliasException {
       // Expected when mutating or removing an active anchor/alias target.
     }
@@ -100,12 +166,17 @@ int _verifyAllMutations(Iterable<String> documents) {
     final YamlNode root;
     try {
       root = loadYamlNode(yaml);
-    } on YamlException {
-      continue;
+    } on YamlException catch (error) {
+      fail('Generator produced invalid YAML:\n$yaml\nError: $error');
     }
 
     for (final (:path, :node) in _collectPaths(root)) {
-      checkOperation(yaml, 'remove($path)', (editor) => editor.remove(path));
+      checkOperation(
+        yaml,
+        'remove($path)',
+        () => _expectedRemove(root, path),
+        (editor) => editor.remove(path),
+      );
 
       final candidatePayloads = path.isEmpty ? _payloads.take(5) : _payloads;
       var payloadIndex = 0;
@@ -114,68 +185,98 @@ int _verifyAllMutations(Iterable<String> documents) {
         checkOperation(
           yaml,
           'update($path, #$currentIndex)',
+          () => _expectedUpdate(root, path, payload),
           (editor) => editor.update(path, payload),
         );
       }
 
       if (node is YamlMap) {
         if (!node.containsKey('00_a')) {
+          final value = wrapAsYamlNode('first_v');
           checkOperation(
             yaml,
             'add_first($path)',
-            (editor) => editor.update([...path, '00_a'], 'first_v'),
+            () => _expectedUpdate(root, [...path, '00_a'], value),
+            (editor) => editor.update([...path, '00_a'], value),
           );
         }
         if (!node.containsKey('mm_m')) {
+          final value = wrapAsYamlNode('mid_v');
           checkOperation(
             yaml,
             'add_mid($path)',
-            (editor) => editor.update([...path, 'mm_m'], 'mid_v'),
+            () => _expectedUpdate(root, [...path, 'mm_m'], value),
+            (editor) => editor.update([...path, 'mm_m'], value),
           );
         }
         if (!node.containsKey('zz_z')) {
           checkOperation(
             yaml,
             'add_last_lit($path)',
-            (editor) => editor.update([...path, 'zz_z'], _literalPayload),
+            () => _expectedUpdate(root, [...path, 'zz_z'], literalPayload),
+            (editor) => editor.update([...path, 'zz_z'], literalPayload),
           );
-          checkOperation(yaml, 'chain_map_add_remove($path)', (editor) {
-            editor.update([...path, 'zz_z'], 'temp');
-            editor.remove([...path, 'zz_z']);
-          });
+          checkOperation(
+            yaml,
+            'chain_map_add_remove($path)',
+            () => _clonePlain(root),
+            (editor) {
+              editor.update([...path, 'zz_z'], 'temp');
+              editor.remove([...path, 'zz_z']);
+            },
+          );
         }
       }
 
       if (node is YamlList) {
+        final prepValue = wrapAsYamlNode('prep');
         checkOperation(
           yaml,
           'prepend($path)',
-          (editor) => editor.prependToList(path, 'prep'),
+          () => _expectedListSplice(root, path, 0, 0, [prepValue]),
+          (editor) => editor.prependToList(path, prepValue),
         );
         checkOperation(
           yaml,
           'append_lit($path)',
-          (editor) => editor.appendToList(path, _literalPayload),
+          () => _expectedListSplice(
+            root,
+            path,
+            node.length,
+            0,
+            [literalPayload],
+          ),
+          (editor) => editor.appendToList(path, literalPayload),
         );
         if (node.length >= 2) {
+          final midValue = wrapAsYamlNode('mid');
           checkOperation(
             yaml,
             'insert_mid($path)',
-            (editor) => editor.insertIntoList(path, 1, 'mid'),
+            () => _expectedListSplice(root, path, 1, 0, [midValue]),
+            (editor) => editor.insertIntoList(path, 1, midValue),
           );
         }
         if (node.isNotEmpty) {
+          final sp1 = wrapAsYamlNode('sp1');
+          final sp2 = wrapAsYamlNode('sp2');
           checkOperation(
             yaml,
             'splice($path)',
-            (editor) => editor.spliceList(path, 0, 1, ['sp1', 'sp2']),
+            () => _expectedListSplice(root, path, 0, 1, [sp1, sp2]),
+            (editor) => editor.spliceList(path, 0, 1, [sp1, sp2]),
           );
         }
-        checkOperation(yaml, 'chain_list_append_remove($path)', (editor) {
-          final length = (editor.parseAt(path) as YamlList).length;
-          editor.appendToList(path, 'temp_item');
-          editor.remove([...path, length]);
-        });
+        checkOperation(
+          yaml,
+          'chain_list_append_remove($path)',
+          () => _clonePlain(root),
+          (editor) {
+            final length = (editor.parseAt(path) as YamlList).length;
+            editor.appendToList(path, 'temp_item');
+            editor.remove([...path, length]);
+          },
+        );
       }
     }
   }
@@ -190,7 +291,7 @@ Set<String> _withSelectedCrlf(Iterable<String> lfDocs) {
     result.add(doc);
     // Include CRLF for every 4th layout to keep browser/Node CI fast while
     // covering every structural family under CRLF.
-    if (index.isEven && index % 4 == 0) {
+    if (index % 4 == 0) {
       result.add(doc.replaceAll('\n', '\r\n'));
     }
     index++;
@@ -232,7 +333,9 @@ void main() {
             docs.add('$pre${b1('k1', '')}$post');
           }
         }
-        docs.add('\uFEFF${b1('k1', '')}\n');
+        // `package:yaml` counts a leading BOM at offset 0 as column 1, so
+        // continuation lines of a BOM-line entry align at indent `' '`.
+        docs.add('\uFEFF${b1('k1', ' ').substring(1)}\n');
       }
       docs.addAll([
         '\uFEFFk1: 1\n k2: 2\n',
@@ -326,15 +429,19 @@ void main() {
           for (final comma in ['', ',']) {
             docs.add('[${open}a$comma$close]\n');
             docs.add('[${open}k: 1$comma$close]\n');
+            docs.add('[$open? k$comma$close]\n');
+            docs.add('[$open?$comma$close]\n');
             docs.add('{${open}a: 1$comma$close}\n');
             docs.add('{${open}a:$comma$close}\n');
+            docs.add('{$open? k$comma$close}\n');
+            docs.add('{$open?$comma$close}\n');
           }
           for (final sep in separators) {
             for (final comma in ['', ',']) {
               docs.add('[${open}a${sep}b: 2$comma$close]\n');
               docs.add('{${open}a: 1${sep}b:$comma$close}\n');
-              docs.add('[${open}a$sep${sep == ', ' ? '' : 'b'}$sep'
-                  'c$comma$close]\n');
+              docs.add('[${open}a${sep}b${sep}c$comma$close]\n');
+              docs.add('[${open}a:${sep}b:${sep}c:$comma$close]\n');
               docs.add('{${open}a: 1${sep}b: 2${sep}c: 3$comma$close}\n');
             }
           }
