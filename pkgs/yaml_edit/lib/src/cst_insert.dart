@@ -30,17 +30,10 @@ _MutationEdit _appendBlockMapEntry(
   final entryText = '${' ' * column}$keyText:$joiner${encoded.text}';
 
   if (index < map.entries.length) {
-    // Insert above the entry it should precede, at [before.lineStart] (past
-    // any leading document BOM) so that any comment written above it stays with
-    // it and a document BOM stays at offset 0.
     final before = map.entries[index];
-    final bomPrefix = before.lineStart - document.lineStartOf(before.lineStart);
-    final insertedText = bomPrefix > 0
-        ? '${entryText.substring(bomPrefix)}${style.lineEnding}'
-            '${' ' * bomPrefix}'
-        : '$entryText${style.lineEnding}';
     return (
-      edit: SourceEdit(before.lineStart, 0, insertedText),
+      edit: _insertLineBeforeBlockEntry(
+          document, style, before.lineStart, entryText),
       trailingBlockScalarBodyIndent: encoded.trailingBlockScalarBodyIndent,
     );
   }
@@ -49,6 +42,21 @@ _MutationEdit _appendBlockMapEntry(
         document, style, map.entries.last.end, entryText),
     trailingBlockScalarBodyIndent: encoded.trailingBlockScalarBodyIndent,
   );
+}
+
+/// Inserts [text] on a new line immediately before a block entry at
+/// [entryLineStart] (past any leading document BOM `\uFEFF` at offset `0`).
+SourceEdit _insertLineBeforeBlockEntry(
+  CstDocument document,
+  LayoutStyle style,
+  int entryLineStart,
+  String text,
+) {
+  final bomPrefix = entryLineStart - document.lineStartOf(entryLineStart);
+  final insertedText = bomPrefix > 0
+      ? '${text.substring(bomPrefix)}${style.lineEnding}${' ' * bomPrefix}'
+      : '$text${style.lineEnding}';
+  return SourceEdit(entryLineStart, 0, insertedText);
 }
 
 /// Appends [text] as a new line of a block collection whose last entry ends at
@@ -171,13 +179,9 @@ _MutationEdit _insertIntoBlockSeq(
         trailingBlockScalarBodyIndent: null,
       );
     }
-    final bomPrefix = before.lineStart - document.lineStartOf(before.lineStart);
-    final insertedText = bomPrefix > 0
-        ? '${text.substring(bomPrefix)}${style.lineEnding}'
-            '${' ' * bomPrefix}'
-        : '$text${style.lineEnding}';
     return (
-      edit: SourceEdit(before.lineStart, 0, insertedText),
+      edit:
+          _insertLineBeforeBlockEntry(document, style, before.lineStart, text),
       trailingBlockScalarBodyIndent: encoded.trailingBlockScalarBodyIndent,
     );
   }
