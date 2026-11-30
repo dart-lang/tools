@@ -693,6 +693,21 @@ void main() {
       );
     });
 
+    test('BOM-prefixed block maps and sequences support prepend and remove(0)',
+        () {
+      final mapEditor = YamlEditor('\uFEFFk1: # comment\n');
+      mapEditor.update(['00_a'], 'first');
+      expect(mapEditor.toString(), '\uFEFF00_a: first\n k1: # comment\n');
+      mapEditor.remove(['00_a']);
+      expect(mapEditor.toString(), '\uFEFFk1: # comment\n');
+
+      final seqEditor = YamlEditor('\uFEFF- b\n');
+      seqEditor.prependToList([], 'a');
+      expect(seqEditor.toString(), '\uFEFF- a\n - b\n');
+      seqEditor.remove([0]);
+      expect(seqEditor.toString(), '\uFEFF- b\n');
+    });
+
     test('literal fallback to double-quoted keeps trailing comment spacing',
         () {
       final editor = YamlEditor('a: 1   # c\n');

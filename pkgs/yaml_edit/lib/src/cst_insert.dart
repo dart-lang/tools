@@ -30,12 +30,17 @@ _MutationEdit _appendBlockMapEntry(
   final entryText = '${' ' * column}$keyText:$joiner${encoded.text}';
 
   if (index < map.entries.length) {
-    // Insert above the entry it should precede, at the start of the line it is
-    // written on so that any comment written above it stays with it.
+    // Insert above the entry it should precede, at [before.lineStart] (past
+    // any leading document BOM) so that any comment written above it stays with
+    // it and a document BOM stays at offset 0.
     final before = map.entries[index];
-    final lineStart = document.lineStartOf(before.keyStart);
+    final bomPrefix = before.lineStart - document.lineStartOf(before.lineStart);
+    final insertedText = bomPrefix > 0
+        ? '${entryText.substring(bomPrefix)}${style.lineEnding}'
+            '${' ' * bomPrefix}'
+        : '$entryText${style.lineEnding}';
     return (
-      edit: SourceEdit(lineStart, 0, '$entryText${style.lineEnding}'),
+      edit: SourceEdit(before.lineStart, 0, insertedText),
       trailingBlockScalarBodyIndent: encoded.trailingBlockScalarBodyIndent,
     );
   }
@@ -166,8 +171,13 @@ _MutationEdit _insertIntoBlockSeq(
         trailingBlockScalarBodyIndent: null,
       );
     }
+    final bomPrefix = before.lineStart - document.lineStartOf(before.lineStart);
+    final insertedText = bomPrefix > 0
+        ? '${text.substring(bomPrefix)}${style.lineEnding}'
+            '${' ' * bomPrefix}'
+        : '$text${style.lineEnding}';
     return (
-      edit: SourceEdit(before.lineStart, 0, '$text${style.lineEnding}'),
+      edit: SourceEdit(before.lineStart, 0, insertedText),
       trailingBlockScalarBodyIndent: encoded.trailingBlockScalarBodyIndent,
     );
   }
