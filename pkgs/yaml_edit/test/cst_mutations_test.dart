@@ -786,6 +786,29 @@ void main() {
       expect(extendEmptyValCommented.parseAt([]).value, [
         {'k': null, 'b': 2},
       ]);
+
+      final extendExplicitKeyCommented = YamlEditor('[? k # cc\n]\n');
+      extendExplicitKeyCommented.update([0, 'b'], 2);
+      expect(extendExplicitKeyCommented.toString(), '[{? k, b: 2} # cc\n]\n');
+      expect(extendExplicitKeyCommented.parseAt([]).value, [
+        {'k': null, 'b': 2},
+      ]);
+
+      final bareImplicitMapMultiline = YamlEditor('{a\n}\n');
+      bareImplicitMapMultiline.update(['a'], 1);
+      expect(bareImplicitMapMultiline.toString(), '{a: 1\n}\n');
+      expect(bareImplicitMapMultiline.parseAt([]).value, {'a': 1});
+
+      final flowRemoveCarriedBlanks =
+          YamlEditor('x: [a\n  # c1\n\n\n  # c2\n  , b]\n');
+      flowRemoveCarriedBlanks.remove(['x', 0]);
+      expect(
+        flowRemoveCarriedBlanks.toString(),
+        'x: [\n  # c1\n\n\n  # c2\n  b]\n',
+      );
+      expect(flowRemoveCarriedBlanks.parseAt([]).value, {
+        'x': ['b'],
+      });
     });
 
     test('literal fallback to double-quoted keeps trailing comment spacing',
