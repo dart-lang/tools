@@ -120,11 +120,14 @@ Object? _expectedListSplice(
   return model;
 }
 
+final YamlNode _literalPayload =
+    wrapAsYamlNode('line1\nline2', scalarStyle: ScalarStyle.LITERAL);
+
 final List<YamlNode> _payloads = [
   wrapAsYamlNode('u_val'),
   wrapAsYamlNode(null),
   wrapAsYamlNode('has: special # chars'),
-  wrapAsYamlNode('line1\nline2', scalarStyle: ScalarStyle.LITERAL),
+  _literalPayload,
   wrapAsYamlNode(' sp\nline2', scalarStyle: ScalarStyle.LITERAL),
   wrapAsYamlNode({'nk': 'nv'}),
   wrapAsYamlNode(<String, Object?>{}),
@@ -137,7 +140,6 @@ final List<YamlNode> _payloads = [
 /// Every generated input document in [documents] must be valid YAML; invalid
 /// generator output fails the test immediately rather than being skipped.
 int _verifyAllMutations(Iterable<String> documents) {
-  final literalPayload = _payloads[3];
   var verifiedOperations = 0;
 
   void checkOperation(
@@ -213,8 +215,8 @@ int _verifyAllMutations(Iterable<String> documents) {
           checkOperation(
             yaml,
             'add_last_lit($path)',
-            () => _expectedUpdate(root, [...path, 'zz_z'], literalPayload),
-            (editor) => editor.update([...path, 'zz_z'], literalPayload),
+            () => _expectedUpdate(root, [...path, 'zz_z'], _literalPayload),
+            (editor) => editor.update([...path, 'zz_z'], _literalPayload),
           );
           checkOperation(
             yaml,
@@ -244,9 +246,9 @@ int _verifyAllMutations(Iterable<String> documents) {
             path,
             node.length,
             0,
-            [literalPayload],
+            [_literalPayload],
           ),
-          (editor) => editor.appendToList(path, literalPayload),
+          (editor) => editor.appendToList(path, _literalPayload),
         );
         if (node.length >= 2) {
           final midValue = wrapAsYamlNode('mid');
