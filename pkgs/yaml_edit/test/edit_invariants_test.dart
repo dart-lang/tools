@@ -576,6 +576,24 @@ void main() {
         operation: EditOperation.remove,
         path: ['overrides'],
       );
+
+      // Leading blank line in a document without a final newline is not a
+      // trailing blank line at EOF.
+      _expectInvariantsPass(
+        '\n? k1\n: v1',
+        SourceEdit(1, 9, 'u_val'),
+        operation: EditOperation.update,
+        path: [],
+      );
+
+      // Block-scalar insertion stripping a trailing whitespace-only line past
+      // the collection end is allowed.
+      _expectInvariantsPass(
+        'k1:\n  ',
+        SourceEdit(4, 2, 'zz_z: |-\n  line1\n  line2\n'),
+        operation: EditOperation.update,
+        path: ['zz_z'],
+      );
     });
 
     test('allows pre-existing trailing whitespace-only line on block append',
