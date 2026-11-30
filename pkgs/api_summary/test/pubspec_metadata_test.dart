@@ -536,6 +536,43 @@ dependency_overrides:
       );
     });
 
+    test('omits dependency constraints when omitDependencyConstraints is '
+        'true', () async {
+      await withTempPkg(
+        '''
+name: sample_pkg
+environment:
+  sdk: ^3.12.0
+dependencies:
+  a_pkg: ^1.0.0
+  z_pkg: ^2.0.0
+''',
+        referencedPackages: ['a_pkg'],
+        reexportedPackages: ['z_pkg'],
+        (pkgPath) async {
+          final summary = await apiSummary(
+            pkgPath,
+            customizer: const ApiSummaryCustomizer(
+              omitDependencyConstraints: true,
+            ),
+          );
+          expect(summary.dependencies, isEmpty);
+          expect(summary.toJson().containsKey('dependencies'), isFalse);
+          final rendered = summary.toString();
+          expect(rendered, isNot(contains('dependencies:\n')));
+          expect(
+            rendered,
+            contains(
+              'package:a_pkg/a_pkg.dart:\n'
+              '  Dep_a_pkg (referenced)\n'
+              'package:z_pkg/z_pkg.dart:\n'
+              '  Dep_z_pkg (see above)\n',
+            ),
+          );
+        },
+      );
+    });
+
     test('normalizes equivalent version constraints in environment '
         'and dependencies', () async {
       await withTempPkg(

@@ -215,7 +215,9 @@ final class _ApiBuilder {
     return ApiSummary(
       name: _pkgName,
       environment: _environment,
-      dependencies: referencedDependencies,
+      dependencies: _customizer.omitDependencyConstraints
+          ? const {}
+          : referencedDependencies,
       executables: _executables,
       libraries: libraries,
     );
@@ -711,10 +713,12 @@ final class _ApiBuilder {
           .toList(),
       isStatic: element.isStatic,
       isConst: isConst,
-      constantValue: extractGetterConstantValue(
-        element,
-        isPublicElement: _isPublicElement,
-      ),
+      constantValue: _customizer.omitConstantValues
+          ? null
+          : extractGetterConstantValue(
+              element,
+              isPublicElement: _isPublicElement,
+            ),
       isDeprecated: _isDeprecated(element),
       isEnumConstant: isEnumConstant,
       facets: _extractFacets(element),

@@ -63,10 +63,29 @@ base class ApiSummaryCustomizer {
   /// expose non-public or secondary-entrypoint types.
   final bool allowNonPublicTypes;
 
+  /// Whether to omit the values of public constants (such as
+  /// `const version = '1.2.3'`), leaving [ApiExecutable.constantValue] null.
+  ///
+  /// Useful for packages whose constant values change routinely without an
+  /// API change, for example a version string kept in sync with
+  /// `pubspec.yaml` by release tooling.
+  final bool omitConstantValues;
+
+  /// Whether to omit the `pubspec.yaml` constraints of dependencies referenced
+  /// in the public API, leaving [ApiSummary.dependencies] empty.
+  ///
+  /// Useful for packages whose dependency constraints change routinely without
+  /// an API change, for example sibling packages in a monorepo whose
+  /// constraints are bumped by release tooling. Referenced external libraries
+  /// are still listed; only their constraints are omitted.
+  final bool omitDependencyConstraints;
+
   const ApiSummaryCustomizer({
     this.includeImplicitNonPublicMembers = false,
     this.includeReferencedTypes = false,
     this.allowNonPublicTypes = false,
+    this.omitConstantValues = false,
+    this.omitDependencyConstraints = false,
   });
 
   /// Called after [ApiSummaryContext.packageName] and

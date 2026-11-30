@@ -2209,6 +2209,20 @@ libraries:
                   libraryUri: dart:core
                 isNamed: true
                 defaultValue: "false"
+              - name: omitConstantValues
+                type:
+                  kind: interface
+                  name: bool
+                  libraryUri: dart:core
+                isNamed: true
+                defaultValue: "false"
+              - name: omitDependencyConstraints
+                type:
+                  kind: interface
+                  name: bool
+                  libraryUri: dart:core
+                isNamed: true
+                defaultValue: "false"
             isConst: true
         methods:
           - name: allowNonPublicTypes
@@ -2226,6 +2240,20 @@ libraries:
               name: bool
               libraryUri: dart:core
           - name: includeReferencedTypes
+            locationUri: package:api_summary/src/api_summary_customizer.dart
+            kind: getter
+            returnType:
+              kind: interface
+              name: bool
+              libraryUri: dart:core
+          - name: omitConstantValues
+            locationUri: package:api_summary/src/api_summary_customizer.dart
+            kind: getter
+            returnType:
+              kind: interface
+              name: bool
+              libraryUri: dart:core
+          - name: omitDependencyConstraints
             locationUri: package:api_summary/src/api_summary_customizer.dart
             kind: getter
             returnType:

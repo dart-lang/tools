@@ -146,6 +146,69 @@ void main() {
     );
   });
 
+  test(
+    '--omit-constant-values omits constant values, and expectApiSummaryClean '
+    'suggests the matching command',
+    () async {
+      final samplePkgDir = await _createSandboxPackage(
+        libFiles: {'sample_pkg.dart': "const version = '1.2.3';\n"},
+      );
+      const customizer = ApiSummaryCustomizer(omitConstantValues: true);
+
+      final writeRes = await runCli([
+        '-p',
+        samplePkgDir,
+        '--write',
+        '--omit-constant-values',
+      ]);
+      expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+      final apiTxt = File(p.join(samplePkgDir, 'api.txt'));
+      expect(
+        apiTxt.readAsStringSync(),
+        contains('version (static const getter: String)\n'),
+      );
+
+      final checkRes = await runCli([
+        '-p',
+        samplePkgDir,
+        '--check',
+        '--omit-constant-values',
+      ]);
+      expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+      await expectApiSummaryClean(
+        packagePath: samplePkgDir,
+        customizer: customizer,
+      );
+
+      // The value changes, but the golden still matches.
+      File(
+        p.join(samplePkgDir, 'lib', 'sample_pkg.dart'),
+      ).writeAsStringSync("const version = '1.2.4';\n");
+      await expectApiSummaryClean(
+        packagePath: samplePkgDir,
+        customizer: customizer,
+      );
+
+      // A real API change fails, and the suggested command keeps the flag.
+      File(
+        p.join(samplePkgDir, 'lib', 'sample_pkg.dart'),
+      ).writeAsStringSync("const version = '1.2.4';\nvoid added() {}\n");
+      await expectLater(
+        expectApiSummaryClean(
+          packagePath: samplePkgDir,
+          customizer: customizer,
+        ),
+        throwsA(
+          isA<ApiSummaryVerificationException>().having(
+            (e) => e.message,
+            'message',
+            contains('dart run api_summary --omit-constant-values --write'),
+          ),
+        ),
+      );
+    },
+  );
+
   test('expectApiSummaryClean and --check fail on lib/src/ non-public types '
       'unless allowNonPublicTypes is true', () async {
     final samplePkgDir = await _createSandboxPackage(
