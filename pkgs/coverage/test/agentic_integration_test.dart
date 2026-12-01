@@ -336,14 +336,18 @@ void main() {
     final result = await _run(['run', _agenticPath, '--help']);
     expect(result.exitCode, 0);
     expect(result.stdout, contains('Usage:'));
-    expect(
-      result.stdout,
-      contains(
-        'Tip: After writing new tests, run `dart test` on them first to verify '
-        'they pass\n'
-        'before re-running `coverage:agentic`, as plain `dart test` is faster.',
-      ),
-    );
+    expect(result.stdout, contains('Options:'));
+    expect(result.stdout, contains('--package'));
+    expect(result.stdout, contains('--scope-output'));
+    expect(result.stdout, contains('Output:'));
+    expect(result.stdout, contains('uncovered_ranges'));
+    expect(result.stdout, contains('test_failed'));
+    expect(result.stdout, contains('Workflow:'));
+    expect(result.stdout, contains('dart test'));
+    expect(result.stdout, contains('Ignoring lines:'));
+    expect(result.stdout, contains('// coverage:ignore-line'));
+    expect(result.stdout, contains('// coverage:ignore-start'));
+    expect(result.stdout, contains('// coverage:ignore-file'));
   });
 
   test(

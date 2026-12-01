@@ -14,7 +14,7 @@ import 'package:path/path.dart' as p;
 
 const _jsonEncoder = JsonEncoder.withIndent('  ');
 
-ArgParser _createArgParser() => ArgParser()
+ArgParser _createArgParser() => ArgParser(usageLineLength: 80)
   ..addOption(
     'package',
     defaultsTo: '.',
@@ -42,17 +42,43 @@ class _Flags {
 
 String _usageText(ArgParser parser) =>
     '''
-Runs tests with line coverage and prints a structured JSON coverage summary and
+Runs tests with line coverage and prints a compact JSON coverage summary with
 per-file uncovered line ranges.
 
 Usage: dart run coverage:agentic [OPTIONS...] [-- <command...>]
 
-Trailing arguments after `--` are passed to `dart run` (default: `test`).
+Run from the workspace root with `--package <pkg_dir>` (omit `--package` in a
+single-package repo). Trailing arguments after `--` are passed to `dart run`
+(default: `test`).
 
-Tip: After writing new tests, run `dart test` on them first to verify they pass
-before re-running `coverage:agentic`, as plain `dart test` is faster.
-
+Options:
 ${parser.usage}
+
+Output:
+  Prints JSON with overall `coverage` (`percent`, `uncovered_lines`,
+  `total_lines`) and `files` sorted by `uncovered_lines` descending, each with
+  `uncovered_ranges` (100%-covered and ignored files are omitted). On test
+  failure, exits non-zero and prints `status: "test_failed"`, `exit_code`, and
+  `test_output`. Do not use `lcov`, `format_coverage`, or scratch scripts.
+
+Workflow:
+  1. Run `coverage:agentic` once to get the baseline JSON report. When
+     delegating to subagents, pass the baseline JSON directly so they do not
+     re-run baseline coverage.
+  2. Inspect `lib/` code at `uncovered_ranges` and batch new tests by file or
+     feature.
+  3. Iterate on test failures, `dart format`, and `dart analyze --fatal-infos`
+     using plain `dart test` first, as it is faster.
+  4. Re-run `coverage:agentic` sequentially only after tests pass (never in
+     parallel with `dart test`, and skip re-running coverage after lint-only or
+     formatting edits to test files). Repeat until `files` is empty or the
+     target coverage is met.
+
+Ignoring lines:
+  For genuinely unreachable or untestable code, coverage respects:
+    // coverage:ignore-line
+    // coverage:ignore-start ... // coverage:ignore-end
+    // coverage:ignore-file
 ''';
 
 _Flags _parseArgs(List<String> arguments) {
