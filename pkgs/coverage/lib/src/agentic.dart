@@ -103,26 +103,44 @@ Map<String, Object?> buildAgenticReport({
   required Map<String, HitMap> hitMaps,
   required List<String>? Function(String file) readLines,
   required String nextCommand,
-  required Random random,
   required int contextLines,
   required int limit,
-  double? targetPercent,
 }) {
   assert(contextLines >= 0);
   assert(limit >= 0);
   final coverage = calculateCoveragePercentage(hitMaps);
-  final blocks = extractUncoveredBlocks(hitMaps);
+  final blocks = extractUncoveredBlocks(hitMaps)
+    ..sort((a, b) {
+      final lengthCmp = b.uncoveredLines.length.compareTo(
+        a.uncoveredLines.length,
+      );
+      if (lengthCmp != 0) return lengthCmp;
+      final fileCmp = a.file.compareTo(b.file);
+      if (fileCmp != 0) return fileCmp;
+      return a.startLine.compareTo(b.startLine);
+    });
+  final fileSummaries =
+      [
+        for (final MapEntry(key: file, value: hitMap) in hitMaps.entries)
+          if (hitMap.lineHits.isNotEmpty)
+            (file: file, coverage: calculateCoveragePercentage({file: hitMap})),
+      ].where((e) => _uncoveredLines(e.coverage) > 0).toList()..sort((a, b) {
+        final uncoveredCmp = _uncoveredLines(
+          b.coverage,
+        ).compareTo(_uncoveredLines(a.coverage));
+        return uncoveredCmp != 0 ? uncoveredCmp : a.file.compareTo(b.file);
+      });
+  final uncoveredFilesJson = {
+    for (final entry in fileSummaries)
+      entry.file: _coverageSummaryJson(entry.coverage),
+  };
   final coverageJson = {
-    'percent': coverage.percentage,
-    'covered_lines': coverage.coveredLines,
-    'total_lines': coverage.totalLines,
+    'uncovered_files': uncoveredFilesJson,
+    ..._coverageSummaryJson(coverage),
     'uncovered_blocks': blocks.length,
   };
 
-  final isComplete =
-      blocks.isEmpty ||
-      (targetPercent != null && coverage.percentage >= targetPercent);
-  if (isComplete) {
+  if (blocks.isEmpty) {
     return {
       'status': 'complete',
       'coverage': coverageJson,
@@ -132,7 +150,7 @@ Map<String, Object?> buildAgenticReport({
 
   final selectedBlocks = limit == 0 || limit >= blocks.length
       ? blocks
-      : (blocks.toList()..shuffle(random)).sublist(0, limit);
+      : blocks.take(limit);
   final linesCache = <String, List<String>>{};
   final targets = [
     for (final block in selectedBlocks)
@@ -160,6 +178,14 @@ Map<String, Object?> buildAgenticReport({
     'next_command': nextCommand,
   };
 }
+
+int _uncoveredLines(CoverageResult coverage) =>
+    coverage.totalLines - coverage.coveredLines;
+
+Map<String, Object> _coverageSummaryJson(CoverageResult coverage) => {
+  'percent': (coverage.percentage * 100).round() / 100,
+  'uncovered_lines': _uncoveredLines(coverage),
+};
 
 /// Builds the JSON-encodable report when the test command fails.
 Map<String, Object?> buildTestFailedReport({

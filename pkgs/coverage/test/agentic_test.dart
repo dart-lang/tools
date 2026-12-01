@@ -2,8 +2,6 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:math';
-
 import 'package:coverage/src/agentic.dart';
 import 'package:coverage/src/hitmap.dart';
 import 'package:test/test.dart';
@@ -151,17 +149,27 @@ void main() {
         hitMaps: hitMaps,
         readLines: (_) => ['l1', 'l2', 'l3', 'l4'],
         nextCommand: 'dart run coverage:agentic',
-        random: Random(0),
         contextLines: 1,
         limit: 5,
       );
 
       expect(report['status'], 'next_targets');
       expect(report['next_command'], 'dart run coverage:agentic');
-      expect(report['coverage'], {
+      final coverage = report['coverage'] as Map<String, Object?>;
+      expect(coverage.keys.toList(), [
+        'uncovered_files',
+        'percent',
+        'uncovered_lines',
+        'uncovered_blocks',
+      ]);
+      expect(coverage.containsKey('covered_lines'), isFalse);
+      expect(coverage.containsKey('total_lines'), isFalse);
+      expect(coverage, {
+        'uncovered_files': {
+          'lib/a.dart': {'percent': 50.0, 'uncovered_lines': 2},
+        },
         'percent': 50.0,
-        'covered_lines': 2,
-        'total_lines': 4,
+        'uncovered_lines': 2,
         'uncovered_blocks': 1,
       });
       expect(report['targets'], [
@@ -181,122 +189,86 @@ void main() {
       expect(report.containsKey('target'), isFalse);
     });
 
-    test('limit == 1 selects a single block uniformly across files', () {
-      final hitMaps = {
-        'lib/a.dart': HitMap({1: 0, 2: 1, 3: 0}),
-        'lib/b.dart': HitMap({1: 0}),
-      };
-      final seen = <String>{};
-      for (var seed = 0; seed < 50; seed++) {
-        final report = buildAgenticReport(
-          hitMaps: hitMaps,
-          readLines: (_) => ['l1', 'l2', 'l3'],
-          nextCommand: 'dart run coverage:agentic',
-          random: Random(seed),
-          contextLines: 5,
-          limit: 1,
-        );
-        final targets = report['targets'] as List<Object?>;
-        expect(targets, hasLength(1));
-        final target = targets.single as Map<String, Object?>;
-        seen.add('${target['file']}:${target['start_line']}');
-      }
-      expect(seen, {'lib/a.dart:1', 'lib/a.dart:3', 'lib/b.dart:1'});
-    });
-
-    test('selects limit distinct blocks uniformly when limit < blocks', () {
-      final hitMaps = {
-        'lib/a.dart': HitMap({1: 0, 2: 1, 3: 0, 4: 1, 5: 0}),
-        'lib/b.dart': HitMap({1: 0, 2: 1, 3: 0}),
-      };
-      final seen = <String>{};
-      for (var seed = 0; seed < 50; seed++) {
-        final report = buildAgenticReport(
-          hitMaps: hitMaps,
-          readLines: (_) => ['l1', 'l2', 'l3', 'l4', 'l5'],
-          nextCommand: 'dart run coverage:agentic',
-          random: Random(seed),
-          contextLines: 1,
-          limit: 2,
-        );
-        final targets = (report['targets'] as List<Object?>)
-            .cast<Map<String, Object?>>();
-        expect(targets, hasLength(2));
-        final keys = [
-          for (final t in targets) '${t['file']}:${t['start_line']}',
+    test(
+      'sorts targets by block size descending with deterministic tie-breaks',
+      () {
+        final hitMaps = {
+          'lib/b.dart': HitMap({
+            1: 0,
+            2: 0,
+            3: 1,
+            4: 0,
+            5: 0,
+            6: 0,
+            7: 1,
+            8: 0,
+          }),
+          'lib/a.dart': HitMap({1: 0, 2: 1, 3: 0, 4: 0, 5: 1, 6: 0, 7: 0}),
+        };
+        // Expected sorted order:
+        // 1. lib/b.dart:4 (size 3)
+        // 2. lib/a.dart:3 (size 2)
+        // 3. lib/a.dart:6 (size 2)
+        // 4. lib/b.dart:1 (size 2)
+        // 5. lib/a.dart:1 (size 1)
+        // 6. lib/b.dart:8 (size 1)
+        const expectedAll = [
+          'lib/b.dart:4',
+          'lib/a.dart:3',
+          'lib/a.dart:6',
+          'lib/b.dart:1',
+          'lib/a.dart:1',
+          'lib/b.dart:8',
         ];
-        expect(keys.toSet(), hasLength(2));
-        seen.addAll(keys);
-      }
-      expect(seen, {
-        'lib/a.dart:1',
-        'lib/a.dart:3',
-        'lib/a.dart:5',
-        'lib/b.dart:1',
-        'lib/b.dart:3',
-      });
-    });
+        List<String> targetKeys(int limit) {
+          final report = buildAgenticReport(
+            hitMaps: hitMaps,
+            readLines: (_) => [for (var i = 1; i <= 8; i++) 'l$i'],
+            nextCommand: 'dart run coverage:agentic',
+            contextLines: 0,
+            limit: limit,
+          );
+          final targets = (report['targets'] as List<Object?>)
+              .cast<Map<String, Object?>>();
+          return [for (final t in targets) '${t['file']}:${t['start_line']}'];
+        }
 
-    test('limit == 0 returns all blocks in deterministic sorted order', () {
-      final hitMaps = {
-        'lib/z.dart': HitMap({1: 0, 2: 1, 3: 0}),
-        'lib/a.dart': HitMap({1: 0, 2: 1, 3: 0}),
-      };
-      final report = buildAgenticReport(
-        hitMaps: hitMaps,
-        readLines: (_) => ['l1', 'l2', 'l3'],
-        nextCommand: 'dart run coverage:agentic --limit=0',
-        random: Random(0),
-        contextLines: 0,
-        limit: 0,
-      );
-      final targets = (report['targets'] as List<Object?>)
-          .cast<Map<String, Object?>>();
-      expect(
-        [for (final t in targets) '${t['file']}:${t['start_line']}'],
-        ['lib/a.dart:1', 'lib/a.dart:3', 'lib/z.dart:1', 'lib/z.dart:3'],
-      );
-    });
-
-    test('limit > blocks.length returns all blocks in sorted order', () {
-      final hitMaps = {
-        'lib/b.dart': HitMap({2: 0}),
-        'lib/a.dart': HitMap({1: 0, 2: 1, 3: 0}),
-      };
-      final report = buildAgenticReport(
-        hitMaps: hitMaps,
-        readLines: (_) => ['l1', 'l2', 'l3'],
-        nextCommand: 'dart run coverage:agentic',
-        random: Random(0),
-        contextLines: 0,
-        limit: 10,
-      );
-      final targets = (report['targets'] as List<Object?>)
-          .cast<Map<String, Object?>>();
-      expect(
-        [for (final t in targets) '${t['file']}:${t['start_line']}'],
-        ['lib/a.dart:1', 'lib/a.dart:3', 'lib/b.dart:2'],
-      );
-    });
+        expect(targetKeys(1), expectedAll.sublist(0, 1));
+        expect(targetKeys(3), expectedAll.sublist(0, 3));
+        expect(targetKeys(0), expectedAll);
+        expect(targetKeys(10), expectedAll);
+      },
+    );
 
     test('returns complete without targets when 100% covered', () {
       final hitMaps = {
+        'lib/b.dart': HitMap({1: 2}),
         'lib/a.dart': HitMap({1: 1, 2: 3}),
       };
       final report = buildAgenticReport(
         hitMaps: hitMaps,
         readLines: (_) => ['l1', 'l2'],
         nextCommand: 'dart run coverage:agentic',
-        random: Random(0),
         contextLines: 5,
         limit: 5,
       );
+      final coverage = report['coverage'] as Map<String, Object?>;
+      expect(coverage.keys.toList(), [
+        'uncovered_files',
+        'percent',
+        'uncovered_lines',
+        'uncovered_blocks',
+      ]);
+      expect(coverage.containsKey('covered_lines'), isFalse);
+      expect(coverage.containsKey('total_lines'), isFalse);
+      final files = coverage['uncovered_files'] as Map<String, Object?>;
+      expect(files, isEmpty);
       expect(report, {
         'status': 'complete',
         'coverage': {
+          'uncovered_files': <String, Object?>{},
           'percent': 100.0,
-          'covered_lines': 2,
-          'total_lines': 2,
+          'uncovered_lines': 0,
           'uncovered_blocks': 0,
         },
         'next_command': 'dart run coverage:agentic',
@@ -304,58 +276,108 @@ void main() {
       expect(report.containsKey('targets'), isFalse);
     });
 
-    test('returns complete when coverage meets or exceeds targetPercent', () {
-      final hitMaps = {
-        'lib/a.dart': HitMap({1: 1, 2: 0}),
-      };
-      final atBoundary = buildAgenticReport(
-        hitMaps: hitMaps,
-        readLines: (_) => ['l1', 'l2'],
-        nextCommand: 'dart run coverage:agentic --target=50',
-        random: Random(0),
-        contextLines: 5,
-        limit: 5,
-        targetPercent: 50.0,
-      );
-      expect(atBoundary['status'], 'complete');
-      expect(atBoundary.containsKey('targets'), isFalse);
-      expect(
-        (atBoundary['coverage'] as Map<String, Object?>)['uncovered_blocks'],
-        1,
-      );
+    test(
+      'sorts files by uncovered_lines descending with alphabetical tie-breaks '
+      'and omits fully covered and empty files',
+      () {
+        final hitMaps = {
+          'lib/a_covered.dart': HitMap({1: 1, 2: 1}),
+          'lib/ignored.dart': HitMap({}),
+          'lib/c_two.dart': HitMap({1: 0, 2: 0, 3: 1, 4: 1}),
+          'lib/b_two.dart': HitMap({1: 0, 2: 0}),
+          'lib/z_most.dart': HitMap({1: 0, 2: 0, 3: 0, 4: 1}),
+          'lib/d_covered.dart': HitMap({1: 1}),
+        };
+        final report = buildAgenticReport(
+          hitMaps: hitMaps,
+          readLines: (_) => ['l1', 'l2', 'l3', 'l4'],
+          nextCommand: 'dart run coverage:agentic',
+          contextLines: 1,
+          limit: 5,
+        );
 
-      final belowTarget = buildAgenticReport(
-        hitMaps: hitMaps,
-        readLines: (_) => ['l1', 'l2'],
-        nextCommand: 'dart run coverage:agentic --target=50.1',
-        random: Random(0),
-        contextLines: 5,
+        expect(report['status'], 'next_targets');
+        final coverage = report['coverage'] as Map<String, Object?>;
+        expect(coverage.keys.toList(), [
+          'uncovered_files',
+          'percent',
+          'uncovered_lines',
+          'uncovered_blocks',
+        ]);
+        expect(coverage.containsKey('covered_lines'), isFalse);
+        expect(coverage.containsKey('total_lines'), isFalse);
+        final files = coverage['uncovered_files'] as Map<String, Object?>;
+        expect(files.keys.toList(), [
+          'lib/z_most.dart',
+          'lib/b_two.dart',
+          'lib/c_two.dart',
+        ]);
+        expect(files.containsKey('lib/ignored.dart'), isFalse);
+        expect(files.containsKey('lib/a_covered.dart'), isFalse);
+        expect(files.containsKey('lib/d_covered.dart'), isFalse);
+        expect(files, {
+          'lib/z_most.dart': {'percent': 25.0, 'uncovered_lines': 3},
+          'lib/b_two.dart': {'percent': 0.0, 'uncovered_lines': 2},
+          'lib/c_two.dart': {'percent': 50.0, 'uncovered_lines': 2},
+        });
+        expect(coverage['percent'], 46.15);
+        expect(coverage['uncovered_lines'], 7);
+        expect(coverage['uncovered_blocks'], 3);
+      },
+    );
+
+    test('rounds per-file and overall percent to at most 2 decimal places', () {
+      final report = buildAgenticReport(
+        hitMaps: {
+          'lib/one_third.dart': HitMap({1: 1, 2: 0, 3: 0}),
+          'lib/two_thirds.dart': HitMap({1: 1, 2: 1, 3: 0}),
+          'lib/covered.dart': HitMap({1: 1}),
+        },
+        readLines: (_) => ['l1', 'l2', 'l3'],
+        nextCommand: 'dart run coverage:agentic',
+        contextLines: 0,
         limit: 5,
-        targetPercent: 50.1,
       );
-      expect(belowTarget['status'], 'next_targets');
-      expect(belowTarget.containsKey('targets'), isTrue);
+      final coverage = report['coverage'] as Map<String, Object?>;
+      expect(coverage['percent'], 57.14);
+      expect(coverage['uncovered_files'], {
+        'lib/one_third.dart': {'percent': 33.33, 'uncovered_lines': 2},
+        'lib/two_thirds.dart': {'percent': 66.67, 'uncovered_lines': 1},
+      });
     });
 
-    test('handles empty hitmap as complete', () {
-      final report = buildAgenticReport(
-        hitMaps: {},
-        readLines: (_) => null,
-        nextCommand: 'dart run coverage:agentic',
-        random: Random(0),
-        contextLines: 5,
-        limit: 5,
-      );
-      expect(report, {
-        'status': 'complete',
-        'coverage': {
-          'percent': 0.0,
-          'covered_lines': 0,
-          'total_lines': 0,
-          'uncovered_blocks': 0,
-        },
-        'next_command': 'dart run coverage:agentic',
-      });
+    test('handles empty hitmap and all-ignored hitmap as complete', () {
+      for (final hitMaps in [
+        <String, HitMap>{},
+        {'lib/ignored.dart': HitMap({})},
+      ]) {
+        final report = buildAgenticReport(
+          hitMaps: hitMaps,
+          readLines: (_) => null,
+          nextCommand: 'dart run coverage:agentic',
+          contextLines: 5,
+          limit: 5,
+        );
+        final coverage = report['coverage'] as Map<String, Object?>;
+        expect(coverage.keys.toList(), [
+          'uncovered_files',
+          'percent',
+          'uncovered_lines',
+          'uncovered_blocks',
+        ]);
+        expect(coverage.containsKey('covered_lines'), isFalse);
+        expect(coverage.containsKey('total_lines'), isFalse);
+        expect(report, {
+          'status': 'complete',
+          'coverage': {
+            'uncovered_files': <String, Object?>{},
+            'percent': 0.0,
+            'uncovered_lines': 0,
+            'uncovered_blocks': 0,
+          },
+          'next_command': 'dart run coverage:agentic',
+        });
+      }
     });
 
     test('handles null readLines gracefully with empty snippet', () {
@@ -365,7 +387,6 @@ void main() {
         },
         readLines: (_) => null,
         nextCommand: 'dart run coverage:agentic',
-        random: Random(0),
         contextLines: 5,
         limit: 5,
       );
@@ -401,7 +422,7 @@ void main() {
     test('preserves flags and trailing command arguments', () {
       expect(
         formatNextCommand(const [
-          '--target=80',
+          '--context-lines=3',
           '--limit',
           '0',
           '--',
@@ -409,7 +430,7 @@ void main() {
           '-N',
           'sum',
         ]),
-        'dart run coverage:agentic --target=80 --limit 0 -- test -N sum',
+        'dart run coverage:agentic --context-lines=3 --limit 0 -- test -N sum',
       );
       expect(
         formatNextCommand(const ['--limit=2']),

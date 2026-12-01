@@ -5,7 +5,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:args/args.dart';
 import 'package:coverage/src/agentic.dart';
@@ -29,12 +28,6 @@ ArgParser _createArgParser() => ArgParser()
         'workspace subpackages.',
   )
   ..addOption(
-    'target',
-    help:
-        'Optional target line coverage percentage (0-100). Reports complete '
-        'once met.',
-  )
-  ..addOption(
     'context-lines',
     defaultsTo: '5',
     help: 'Number of context lines to show above and below each target block.',
@@ -50,7 +43,6 @@ class _Flags {
   const _Flags({
     required this.packageDir,
     required this.scopeOutput,
-    required this.targetPercent,
     required this.contextLines,
     required this.limit,
     required this.command,
@@ -58,7 +50,6 @@ class _Flags {
 
   final String packageDir;
   final Set<String> scopeOutput;
-  final double? targetPercent;
   final int contextLines;
   final int limit;
   final List<String> command;
@@ -110,16 +101,6 @@ _Flags _parseArgs(List<String> arguments) {
     );
   }
 
-  double? targetPercent;
-  final rawTarget = args.option('target');
-  if (rawTarget != null) {
-    final parsed = double.tryParse(rawTarget);
-    if (parsed == null || parsed.isNaN || parsed < 0 || parsed > 100) {
-      fail('--target must be a number between 0 and 100.');
-    }
-    targetPercent = parsed;
-  }
-
   final contextLines = int.tryParse(args.option('context-lines')!);
   if (contextLines == null || contextLines < 0) {
     fail('--context-lines must be a non-negative integer.');
@@ -140,7 +121,6 @@ _Flags _parseArgs(List<String> arguments) {
   return _Flags(
     packageDir: packageDir,
     scopeOutput: scopeOutput,
-    targetPercent: targetPercent,
     contextLines: contextLines,
     limit: limit,
     command: command,
@@ -193,8 +173,6 @@ Future<void> main(List<String> arguments) async {
           hitMaps: hitMaps,
           readLines: (file) => loader.loadSync(p.join(flags.packageDir, file)),
           nextCommand: nextCommand,
-          random: Random(),
-          targetPercent: flags.targetPercent,
           contextLines: flags.contextLines,
           limit: flags.limit,
         );
