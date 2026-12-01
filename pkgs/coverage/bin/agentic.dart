@@ -9,7 +9,6 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:coverage/src/agentic.dart';
 import 'package:coverage/src/agentic_runner.dart';
-import 'package:coverage/src/resolver.dart';
 import 'package:coverage/src/util.dart';
 import 'package:path/path.dart' as p;
 
@@ -27,37 +26,24 @@ ArgParser _createArgParser() => ArgParser()
         'Package names to scope coverage to. Defaults to the package and any '
         'workspace subpackages.',
   )
-  ..addOption(
-    'context-lines',
-    defaultsTo: '5',
-    help: 'Number of context lines to show above and below each target block.',
-  )
-  ..addOption(
-    'limit',
-    defaultsTo: '5',
-    help: 'Maximum number of uncovered blocks to return.',
-  )
   ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this help.');
 
 class _Flags {
   const _Flags({
     required this.packageDir,
     required this.scopeOutput,
-    required this.contextLines,
-    required this.limit,
     required this.command,
   });
 
   final String packageDir;
   final Set<String> scopeOutput;
-  final int contextLines;
-  final int limit;
   final List<String> command;
 }
 
 String _usageText(ArgParser parser) =>
     '''
-Runs tests with line coverage and prints structured JSON targets for an agent.
+Runs tests with line coverage and prints a structured JSON coverage summary and
+per-file uncovered line ranges.
 
 Usage: dart run coverage:agentic [OPTIONS...] [-- <command...>]
 
@@ -104,16 +90,6 @@ _Flags _parseArgs(List<String> arguments) {
     );
   }
 
-  final contextLines = int.tryParse(args.option('context-lines')!);
-  if (contextLines == null || contextLines < 0) {
-    fail('--context-lines must be a non-negative integer.');
-  }
-
-  final limit = int.tryParse(args.option('limit')!);
-  if (limit == null || limit < 0) {
-    fail('--limit must be a non-negative integer.');
-  }
-
   final rawScopes = args.multiOption('scope-output');
   final scopeOutput =
       (rawScopes.isEmpty ? getAllWorkspaceNames(packageDir) : rawScopes)
@@ -124,8 +100,6 @@ _Flags _parseArgs(List<String> arguments) {
   return _Flags(
     packageDir: packageDir,
     scopeOutput: scopeOutput,
-    contextLines: contextLines,
-    limit: limit,
     command: command,
   );
 }
@@ -143,7 +117,6 @@ List<StreamSubscription<ProcessSignal>> _registerSignalHandlers(
 
 Future<void> main(List<String> arguments) async {
   final flags = _parseArgs(arguments);
-  final nextCommand = formatNextCommand(arguments);
 
   Process? activeProcess;
   final signalSubs = _registerSignalHandlers((signal) {
@@ -165,20 +138,12 @@ Future<void> main(List<String> arguments) async {
         final report = buildTestFailedReport(
           exitCode: failureCode,
           testOutput: output,
-          nextCommand: nextCommand,
         );
         stdout.writeln(_jsonEncoder.convert(report));
-        code = failureCode == 0 ? 1 : failureCode;
+        code = failureCode;
 
       case AgenticRunSuccess(:final hitMaps):
-        final loader = Loader();
-        final report = buildAgenticReport(
-          hitMaps: hitMaps,
-          readLines: (file) => loader.loadSync(p.join(flags.packageDir, file)),
-          nextCommand: nextCommand,
-          contextLines: flags.contextLines,
-          limit: flags.limit,
-        );
+        final report = buildAgenticReport(hitMaps);
         stdout.writeln(_jsonEncoder.convert(report));
         code = 0;
     }

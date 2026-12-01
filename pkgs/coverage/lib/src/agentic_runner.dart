@@ -26,7 +26,8 @@ final class AgenticRunSuccess extends AgenticRunResult {
 }
 
 final class AgenticRunFailure extends AgenticRunResult {
-  const AgenticRunFailure({required this.exitCode, required this.output});
+  const AgenticRunFailure({required this.exitCode, required this.output})
+    : assert(exitCode != 0);
 
   final int exitCode;
   final String output;
