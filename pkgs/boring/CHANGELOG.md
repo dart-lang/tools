@@ -1,5 +1,7 @@
 ## 0.5.1-wip
 
+- The `fetch` build mode only follows redirects to `https` URLs when
+  downloading the prebuilt libraries.
 - BoringSSL is compiled with `OPENSSL_SMALL`, which for example makes the
   tree-shaken library of `package:webcrypto` about 19% smaller, and P-256
   operations about 2x slower.

@@ -211,6 +211,58 @@ void main() {
       },
     );
 
+    test('refuses redirects to http URLs without retrying', () async {
+      var requests = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        requests++;
+        await request.response.redirect(
+          Uri.parse('http://${server.address.host}:${server.port}/plain'),
+        );
+      });
+
+      await expectLater(
+        () => downloadBytes(
+          Uri.parse('http://${server.address.host}:${server.port}/asset.bin'),
+          delay: (_) async {},
+        ),
+        throwsA(
+          isA<BuildError>().having(
+            (e) => e.message,
+            'message',
+            contains('which is not an https URL'),
+          ),
+        ),
+      );
+      expect(requests, 1);
+    });
+
+    test('refuses invalid redirect locations', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, 'https://[::1');
+        await request.response.close();
+      });
+
+      await expectLater(
+        () => downloadBytes(
+          Uri.parse('http://${server.address.host}:${server.port}/asset.bin'),
+          delay: (_) async {},
+        ),
+        throwsA(
+          isA<BuildError>().having(
+            (e) => e.message,
+            'message',
+            contains('invalid redirect location'),
+          ),
+        ),
+      );
+    });
+
     test('does not retry permanent 404 responses', () async {
       var requests = 0;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

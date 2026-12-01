@@ -90,6 +90,14 @@ Future<Uri> fetchPrebuiltLibrary(
     tag: releaseTag,
     assetName: assetRemoteName,
   );
+  if (binaryUrl.scheme != 'https') {
+    throw BuildError(
+      message:
+          'Refusing to download the prebuilt boring binary from $binaryUrl, '
+          'which is not an https URL.\n'
+          '$_checkoutHint',
+    );
+  }
   stdout.writeln('boring: fetching prebuilt binary from $binaryUrl...');
 
   final bytes = await downloadBytes(binaryUrl);
@@ -156,6 +164,9 @@ Future<List<int>> downloadBytes(
 /// [totalTimeout] across all attempts. Returns the non-retryable HTTP status
 /// and body bytes (`200` or permanent status codes such as `404`), or throws an
 /// [HttpFetchException] when retries or [totalTimeout] are exhausted.
+///
+/// Follows redirects, such as GitHub's to its release asset storage, only to
+/// `https` URLs, and throws an [HttpFetchException] for other redirects.
 Future<({int statusCode, List<int> bytes})> fetchHttpWithRetry(
   Uri url, {
   HttpClient? client,
@@ -236,12 +247,7 @@ Future<({int statusCode, List<int> bytes})> _sendOnce(
 }) async {
   Duration capped(Duration limit) => _minDuration(limit, remaining());
   try {
-    final request = await client
-        .getUrl(url)
-        .timeout(capped(defaultConnectionTimeout));
-    final response = await request.close().timeout(
-      capped(defaultConnectionTimeout),
-    );
+    final response = await _getFollowingHttpsRedirects(client, url, capped);
     final statusCode = response.statusCode;
     if (_isRetryableStatus(statusCode, response.headers)) {
       final retryAfter = _parseRetryAfter(response.headers, now);
@@ -269,6 +275,57 @@ Future<({int statusCode, List<int> bytes})> _sendOnce(
       message: 'Timed out downloading from $url: $e',
       summary: 'timeout from $url',
     );
+  }
+}
+
+/// The most redirects [_getFollowingHttpsRedirects] follows.
+const _maxRedirects = 5;
+
+/// Sends a `GET` request for [url] with [client] and follows redirects only to
+/// `https` URLs, so that the download never leaves TLS, unlike [HttpClient]'s
+/// own redirect handling, which also follows redirects to `http` URLs.
+///
+/// Caps each await with [capped]. Throws an [HttpFetchException], which isn't
+/// retried, for a redirect to another scheme, an invalid redirect location, or
+/// too many redirects.
+Future<HttpClientResponse> _getFollowingHttpsRedirects(
+  HttpClient client,
+  Uri url,
+  Duration Function(Duration limit) capped,
+) async {
+  var currentUrl = url;
+  for (var redirects = 0; ; redirects++) {
+    final request = await client
+        .getUrl(currentUrl)
+        .timeout(capped(defaultConnectionTimeout));
+    request.followRedirects = false;
+    final response = await request.close().timeout(
+      capped(defaultConnectionTimeout),
+    );
+    // `headers[name]` instead of `headers.value(name)`, which throws on
+    // duplicate header lines.
+    final location = response.headers[HttpHeaders.locationHeader]?.firstOrNull;
+    if (!response.isRedirect || location == null) return response;
+    await response.drain<void>().timeout(capped(defaultConnectionTimeout));
+    final Uri nextUrl;
+    try {
+      nextUrl = currentUrl.resolve(location);
+    } on FormatException catch (e) {
+      throw HttpFetchException(
+        'Received invalid redirect location "$location" from $currentUrl '
+        'while downloading from $url: $e',
+      );
+    }
+    if (nextUrl.scheme != 'https') {
+      throw HttpFetchException(
+        'Refusing to follow the redirect from $currentUrl to $nextUrl, which '
+        'is not an https URL, while downloading from $url.',
+      );
+    }
+    if (redirects == _maxRedirects) {
+      throw HttpFetchException('Too many redirects downloading from $url.');
+    }
+    currentUrl = nextUrl;
   }
 }
 
