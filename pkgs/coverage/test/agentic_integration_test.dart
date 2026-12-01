@@ -183,6 +183,12 @@ void main() {
 
       expect(result.exitCode, 0, reason: 'stderr:\n${result.stderr}');
       final json = _decodeStdoutJson(result);
+      expect(json.keys.toList(), [
+        'status',
+        'coverage',
+        'next_command',
+        'targets',
+      ]);
       expect(json['status'], 'next_targets');
       expect(json['next_command'], 'dart run coverage:agentic -- test -N sum');
 
@@ -232,6 +238,7 @@ void main() {
 
       expect(result.exitCode, 0, reason: 'stderr:\n${result.stderr}');
       final json = _decodeStdoutJson(result);
+      expect(json.keys.toList(), ['status', 'coverage', 'next_command']);
       expect(json['status'], 'complete');
       expect(json.containsKey('targets'), isFalse);
 
@@ -416,14 +423,46 @@ void main() {
       reason: 'stderr:\n${limitZeroResult.stderr}',
     );
     final limitZeroJson = _decodeStdoutJson(limitZeroResult);
-    final limitZeroTargets = (limitZeroJson['targets'] as List<Object?>)
-        .cast<Map<String, Object?>>();
-    expect([
-      for (final t in limitZeroTargets) t['start_line'],
-    ], expectedAllStartLines);
+    expect(limitZeroJson.keys.toList(), [
+      'status',
+      'coverage',
+      'next_command',
+      'targets',
+    ]);
+    expect(limitZeroJson['status'], 'next_targets');
+    expect(limitZeroJson['targets'], isEmpty);
+    final limitZeroCoverage = limitZeroJson['coverage'] as Map<String, Object?>;
+    expect(limitZeroCoverage['uncovered_blocks'], 7);
+    expect(limitZeroCoverage['uncovered_lines'], 16);
+    final limitZeroFiles =
+        limitZeroCoverage['uncovered_files'] as Map<String, Object?>;
+    expect(limitZeroFiles.keys.toList(), [p.join('lib', 'many.dart')]);
     expect(
       limitZeroJson['next_command'],
       'dart run coverage:agentic --limit=0 -- tool/many_runner.dart',
+    );
+
+    final limitAllResult = await _run([
+      'run',
+      _agenticPath,
+      '--limit=100',
+      '--',
+      'tool/many_runner.dart',
+    ]);
+    expect(
+      limitAllResult.exitCode,
+      0,
+      reason: 'stderr:\n${limitAllResult.stderr}',
+    );
+    final limitAllJson = _decodeStdoutJson(limitAllResult);
+    final limitAllTargets = (limitAllJson['targets'] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    expect([
+      for (final t in limitAllTargets) t['start_line'],
+    ], expectedAllStartLines);
+    expect(
+      limitAllJson['next_command'],
+      'dart run coverage:agentic --limit=100 -- tool/many_runner.dart',
     );
   });
 
@@ -472,6 +511,14 @@ void main() {
     expect(result.stdout, isNot(contains('--target')));
     expect(result.stdout, contains('--context-lines'));
     expect(result.stdout, contains('--limit'));
+    expect(
+      result.stdout,
+      contains(
+        'Tip: After writing new tests, run `dart test` on them first to verify '
+        'they pass\n'
+        'before re-running `coverage:agentic`, as plain `dart test` is faster.',
+      ),
+    );
   });
 
   test(

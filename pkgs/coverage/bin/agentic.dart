@@ -35,7 +35,7 @@ ArgParser _createArgParser() => ArgParser()
   ..addOption(
     'limit',
     defaultsTo: '5',
-    help: 'Maximum number of uncovered blocks to return (0 for all).',
+    help: 'Maximum number of uncovered blocks to return.',
   )
   ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this help.');
 
@@ -62,6 +62,9 @@ Runs tests with line coverage and prints structured JSON targets for an agent.
 Usage: dart run coverage:agentic [OPTIONS...] [-- <command...>]
 
 Trailing arguments after `--` are passed to `dart run` (default: `test`).
+
+Tip: After writing new tests, run `dart test` on them first to verify they pass
+before re-running `coverage:agentic`, as plain `dart test` is faster.
 
 ${parser.usage}
 ''';

@@ -153,6 +153,12 @@ void main() {
         limit: 5,
       );
 
+      expect(report.keys.toList(), [
+        'status',
+        'coverage',
+        'next_command',
+        'targets',
+      ]);
       expect(report['status'], 'next_targets');
       expect(report['next_command'], 'dart run coverage:agentic');
       final coverage = report['coverage'] as Map<String, Object?>;
@@ -235,10 +241,42 @@ void main() {
 
         expect(targetKeys(1), expectedAll.sublist(0, 1));
         expect(targetKeys(3), expectedAll.sublist(0, 3));
-        expect(targetKeys(0), expectedAll);
+        expect(targetKeys(0), isEmpty);
         expect(targetKeys(10), expectedAll);
       },
     );
+
+    test('returns empty targets without reading files when limit is 0', () {
+      final hitMaps = {
+        'lib/a.dart': HitMap({1: 1, 2: 0, 3: 0, 4: 1}),
+      };
+      var readCalls = 0;
+      final report = buildAgenticReport(
+        hitMaps: hitMaps,
+        readLines: (_) {
+          readCalls++;
+          return ['l1', 'l2', 'l3', 'l4'];
+        },
+        nextCommand: 'dart run coverage:agentic --limit=0',
+        contextLines: 1,
+        limit: 0,
+      );
+
+      expect(readCalls, 0);
+      expect(report, {
+        'status': 'next_targets',
+        'coverage': {
+          'uncovered_files': {
+            'lib/a.dart': {'percent': 50.0, 'uncovered_lines': 2},
+          },
+          'percent': 50.0,
+          'uncovered_lines': 2,
+          'uncovered_blocks': 1,
+        },
+        'next_command': 'dart run coverage:agentic --limit=0',
+        'targets': <Object?>[],
+      });
+    });
 
     test('returns complete without targets when 100% covered', () {
       final hitMaps = {
@@ -252,6 +290,7 @@ void main() {
         contextLines: 5,
         limit: 5,
       );
+      expect(report.keys.toList(), ['status', 'coverage', 'next_command']);
       final coverage = report['coverage'] as Map<String, Object?>;
       expect(coverage.keys.toList(), [
         'uncovered_files',
@@ -296,6 +335,12 @@ void main() {
           limit: 5,
         );
 
+        expect(report.keys.toList(), [
+          'status',
+          'coverage',
+          'next_command',
+          'targets',
+        ]);
         expect(report['status'], 'next_targets');
         final coverage = report['coverage'] as Map<String, Object?>;
         expect(coverage.keys.toList(), [
@@ -358,6 +403,7 @@ void main() {
           contextLines: 5,
           limit: 5,
         );
+        expect(report.keys.toList(), ['status', 'coverage', 'next_command']);
         final coverage = report['coverage'] as Map<String, Object?>;
         expect(coverage.keys.toList(), [
           'uncovered_files',

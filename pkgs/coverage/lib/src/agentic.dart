@@ -148,9 +148,7 @@ Map<String, Object?> buildAgenticReport({
     };
   }
 
-  final selectedBlocks = limit == 0 || limit >= blocks.length
-      ? blocks
-      : blocks.take(limit);
+  final selectedBlocks = blocks.take(limit);
   final linesCache = <String, List<String>>{};
   final targets = [
     for (final block in selectedBlocks)
@@ -174,8 +172,8 @@ Map<String, Object?> buildAgenticReport({
   return {
     'status': 'next_targets',
     'coverage': coverageJson,
-    'targets': targets,
     'next_command': nextCommand,
+    'targets': targets,
   };
 }
 
