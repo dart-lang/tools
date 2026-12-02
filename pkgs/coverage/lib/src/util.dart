@@ -245,13 +245,13 @@ String get dartExecutable =>
 
 /// Subscribes [onSignal] to process termination signals supported by the
 /// current platform.
-List<StreamSubscription<ProcessSignal>> watchExitSignals(
-  void Function(ProcessSignal signal) onSignal,
-) {
+void watchExitSignals(void Function(ProcessSignal signal) onSignal) {
   final signals = [
     ProcessSignal.sighup,
     ProcessSignal.sigint,
     if (!Platform.isWindows) ProcessSignal.sigterm,
   ];
-  return [for (final signal in signals) signal.watch().listen(onSignal)];
+  for (final signal in signals) {
+    signal.watch().listen(onSignal);
+  }
 }

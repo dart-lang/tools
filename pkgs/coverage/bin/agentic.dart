@@ -132,38 +132,32 @@ Future<void> main(List<String> arguments) async {
   final flags = _parseArgs(arguments);
 
   Process? activeProcess;
-  final signalSubs = watchExitSignals((signal) {
+  watchExitSignals((signal) {
     activeProcess?.kill(signal);
     exit(1);
   });
 
+  final result = await runAndCollectHitMap(
+    packageDir: flags.packageDir,
+    command: flags.command,
+    scopeOutput: flags.scopeOutput,
+    onProcessStarted: (process) => activeProcess = process,
+  );
+
   final int code;
-  try {
-    final result = await runAndCollectHitMap(
-      packageDir: flags.packageDir,
-      command: flags.command,
-      scopeOutput: flags.scopeOutput,
-      onProcessStarted: (process) => activeProcess = process,
-    );
+  switch (result) {
+    case AgenticRunFailure(exitCode: final failureCode, :final output):
+      final report = buildTestFailedReport(
+        exitCode: failureCode,
+        testOutput: output,
+      );
+      stdout.writeln(_jsonEncoder.convert(report));
+      code = failureCode;
 
-    switch (result) {
-      case AgenticRunFailure(exitCode: final failureCode, :final output):
-        final report = buildTestFailedReport(
-          exitCode: failureCode,
-          testOutput: output,
-        );
-        stdout.writeln(_jsonEncoder.convert(report));
-        code = failureCode;
-
-      case AgenticRunSuccess(:final hitMaps):
-        final report = buildAgenticReport(hitMaps);
-        stdout.writeln(_jsonEncoder.convert(report));
-        code = 0;
-    }
-  } finally {
-    for (final sub in signalSubs) {
-      await sub.cancel();
-    }
+    case AgenticRunSuccess(:final hitMaps):
+      final report = buildAgenticReport(hitMaps);
+      stdout.writeln(_jsonEncoder.convert(report));
+      code = 0;
   }
 
   await stdout.flush();

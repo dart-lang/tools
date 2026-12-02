@@ -467,19 +467,13 @@ Future<void> main(List<String> arguments) async {
     await Directory(flags.outDir).create(recursive: true);
   }
 
-  final signalSubs = watchExitSignals(_killSubprocessesAndExit);
-  final int exitCode;
-  try {
-    final isVm = flags.platform == null || flags.platform == 'vm';
-    exitCode = isVm
-        ? await _runVmTestsAndCollectCoverage(flags, outJson)
-        : await _runWebTestsAndCollectCoverage(flags, outJson);
+  watchExitSignals(_killSubprocessesAndExit);
 
-    await _formatCoverage(flags, outJson, outLcov);
-  } finally {
-    for (final sub in signalSubs) {
-      await sub.cancel();
-    }
-  }
+  final isVm = flags.platform == null || flags.platform == 'vm';
+  final exitCode = isVm
+      ? await _runVmTestsAndCollectCoverage(flags, outJson)
+      : await _runWebTestsAndCollectCoverage(flags, outJson);
+
+  await _formatCoverage(flags, outJson, outLcov);
   exit(exitCode);
 }
