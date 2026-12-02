@@ -90,14 +90,6 @@ Future<Uri> fetchPrebuiltLibrary(
     tag: releaseTag,
     assetName: assetRemoteName,
   );
-  if (binaryUrl.scheme != 'https') {
-    throw BuildError(
-      message:
-          'Refusing to download the prebuilt boring binary from $binaryUrl, '
-          'which is not an https URL.\n'
-          '$_checkoutHint',
-    );
-  }
   stdout.writeln('boring: fetching prebuilt binary from $binaryUrl...');
 
   final bytes = await downloadBytes(binaryUrl);
@@ -124,10 +116,12 @@ Future<Uri> fetchPrebuiltLibrary(
 /// `403`, `5xx`), network, or timeout errors, or throws a [BuildError] if the
 /// download fails.
 ///
-/// Honors `HTTPS_PROXY` environment variables, `Retry-After` headers (capped at
-/// 60s), and an overall [totalTimeout] across all attempts.
+/// Requires [url] and any redirects to use the `https` scheme. Honors
+/// `HTTPS_PROXY` environment variables, `Retry-After` headers (capped at 60s),
+/// and an overall [totalTimeout] across all attempts.
 Future<List<int>> downloadBytes(
   Uri url, {
+  HttpClient? client,
   int maxAttempts = defaultMaxAttempts,
   Duration totalTimeout = defaultTotalTimeout,
   Future<void> Function(Duration) delay = Future<void>.delayed,
@@ -137,6 +131,7 @@ Future<List<int>> downloadBytes(
   try {
     response = await fetchHttpWithRetry(
       url,
+      client: client,
       maxAttempts: maxAttempts,
       totalTimeout: totalTimeout,
       delay: delay,
@@ -163,10 +158,11 @@ Future<List<int>> downloadBytes(
 /// before falling back to `1s`, `2s`, `4s`, and enforces an overall
 /// [totalTimeout] across all attempts. Returns the non-retryable HTTP status
 /// and body bytes (`200` or permanent status codes such as `404`), or throws an
-/// [HttpFetchException] when retries or [totalTimeout] are exhausted.
+/// [HttpFetchException] for non-`https` URLs, disallowed or excessive
+/// redirects, or when retries or [totalTimeout] are exhausted.
 ///
-/// Follows redirects, such as GitHub's to its release asset storage, only to
-/// `https` URLs, and throws an [HttpFetchException] for other redirects.
+/// Requires [url] to use the `https` scheme and follows redirects (such as
+/// GitHub's to its release asset storage) only to `https` URLs.
 Future<({int statusCode, List<int> bytes})> fetchHttpWithRetry(
   Uri url, {
   HttpClient? client,
@@ -247,7 +243,7 @@ Future<({int statusCode, List<int> bytes})> _sendOnce(
 }) async {
   Duration capped(Duration limit) => _minDuration(limit, remaining());
   try {
-    final response = await _getFollowingHttpsRedirects(client, url, capped);
+    final response = await _fetchWithSecureRedirects(client, url, capped);
     final statusCode = response.statusCode;
     if (_isRetryableStatus(statusCode, response.headers)) {
       final retryAfter = _parseRetryAfter(response.headers, now);
@@ -278,7 +274,7 @@ Future<({int statusCode, List<int> bytes})> _sendOnce(
   }
 }
 
-/// The most redirects [_getFollowingHttpsRedirects] follows.
+/// The most redirects [_fetchWithSecureRedirects] follows.
 const _maxRedirects = 5;
 
 /// Sends a `GET` request for [url] with [client] and follows redirects only to
@@ -286,13 +282,18 @@ const _maxRedirects = 5;
 /// own redirect handling, which also follows redirects to `http` URLs.
 ///
 /// Caps each await with [capped]. Throws an [HttpFetchException], which isn't
-/// retried, for a redirect to another scheme, an invalid redirect location, or
-/// too many redirects.
-Future<HttpClientResponse> _getFollowingHttpsRedirects(
+/// retried, if [url] is not an `https` URL, or for a redirect to another
+/// scheme, an invalid or duplicate `Location` header, or too many redirects.
+Future<HttpClientResponse> _fetchWithSecureRedirects(
   HttpClient client,
   Uri url,
   Duration Function(Duration limit) capped,
 ) async {
+  if (url.scheme != 'https') {
+    throw HttpFetchException(
+      'Refusing to download from $url, which is not an https URL.',
+    );
+  }
   var currentUrl = url;
   for (var redirects = 0; ; redirects++) {
     final request = await client
@@ -302,11 +303,20 @@ Future<HttpClientResponse> _getFollowingHttpsRedirects(
     final response = await request.close().timeout(
       capped(defaultConnectionTimeout),
     );
-    // `headers[name]` instead of `headers.value(name)`, which throws on
-    // duplicate header lines.
-    final location = response.headers[HttpHeaders.locationHeader]?.firstOrNull;
-    if (!response.isRedirect || location == null) return response;
+    // `headers[name]` instead of `headers.value(name)`, which throws an
+    // `HttpException` (an `IOException`) on duplicate header lines.
+    final locations = response.headers[HttpHeaders.locationHeader];
+    if (!response.isRedirect || locations == null || locations.isEmpty) {
+      return response;
+    }
     await response.drain<void>().timeout(capped(defaultConnectionTimeout));
+    if (locations.length > 1) {
+      throw HttpFetchException(
+        'Received multiple Location headers from $currentUrl while '
+        'downloading from $url.',
+      );
+    }
+    final location = locations.single;
     final Uri nextUrl;
     try {
       nextUrl = currentUrl.resolve(location);
@@ -368,7 +378,9 @@ Duration _clampRetryAfter(Duration duration) {
 
 Duration _minDuration(Duration a, Duration b) => a <= b ? a : b;
 
-/// Exception thrown by [fetchHttpWithRetry] when all retry attempts or the
+/// Exception thrown by [fetchHttpWithRetry] when a request fails permanently
+/// (for example, a non-`https` URL or redirect, an invalid or duplicate
+/// `Location` header, or too many redirects) or when all retry attempts or the
 /// overall deadline are exhausted.
 final class HttpFetchException implements Exception {
   final String message;
