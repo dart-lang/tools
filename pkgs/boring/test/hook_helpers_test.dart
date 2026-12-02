@@ -759,7 +759,14 @@ Future<HttpServer> _bindTestHttpsServer() async {
 }
 
 HttpClient _testHttpsClient() {
-  final client = HttpClient(context: _testSecurityContext());
+  final client = HttpClient(context: _testSecurityContext())
+    // macOS's SecTrustEvaluate enforces Apple's TLS leaf policy (such as the
+    // 825-day validity cap), which rejects long-lived self-signed test certs
+    // even when added to SecurityContext. Accept only our exact test cert on
+    // loopback so the tests pass on macOS without expiring every two years.
+    ..badCertificateCallback = (cert, host, port) =>
+        host == InternetAddress.loopbackIPv4.address &&
+        cert.pem.trim() == _localhostCertPemString.trim();
   addTearDown(() => client.close(force: true));
   return client;
 }
@@ -785,7 +792,7 @@ nuLZInOzMg==
 -----END ENCRYPTED PRIVATE KEY-----
 ''');
 
-final _localhostCertPem = utf8.encode(r'''
+const _localhostCertPemString = r'''
 -----BEGIN CERTIFICATE-----
 MIIBmjCCAUGgAwIBAgIUY23lKqegWdyuWstvlIhKhgwLUCowCgYIKoZIzj0EAwIw
 FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIwMjA4NTAzOFoYDzIxMjYxMTA4
@@ -797,7 +804,9 @@ VR0TAQH/BAUwAwEB/zAaBgNVHREEEzARhwR/AAABgglsb2NhbGhvc3QwCgYIKoZI
 zj0EAwIDRwAwRAIgNbuWPRYjbPG+6Vfpkr3S22+yi5ZQ6QpWHQ74nL6hVVYCICWm
 Au4KHDyf/5CsNmKzVeBj39C7P0vsNiGE6X0NstJU
 -----END CERTIFICATE-----
-''');
+''';
+
+final _localhostCertPem = utf8.encode(_localhostCertPemString);
 
 final _basePath = Directory.current.uri;
 
