@@ -146,6 +146,15 @@ jobs:
             echo "::error::The library requires glibc $glibc, newer than $MAX_GLIBC. Build on an older runner."
             exit 1
           fi
+          # The library only depends on the C library (see src/CMakeLists.txt),
+          # so it must not reference C++ runtime symbols, such as libstdc++'s
+          # throw helpers, which nothing would provide at load time.
+          undefined_cxx="$(nm -D --undefined-only bin/*.so | awk '{print $NF}' | grep -E '^_Z' || true)"
+          if [ -n "$undefined_cxx" ]; then
+            echo "$undefined_cxx"
+            echo "::error::The library references C++ runtime symbols. See the C++ runtime notes in src/CMakeLists.txt and src/cxx_runtime.cc."
+            exit 1
+          fi
       - name: Check the ABI floor of the dynamic library (macOS, iOS)
         if: matrix.target-os == 'macos' || matrix.target-os == 'ios'
         env:
