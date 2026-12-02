@@ -18,6 +18,7 @@ Future<void> main() async {
   // Limits calls to [findImports].
   final pool = Pool(10);
   final allImports = await crawlAsync<Uri, Source>(
+    '',
     [Uri.parse('package:graphs/graphs.dart')],
     read,
     (from, source) => pool.withResource(() => findImports(from, source)),

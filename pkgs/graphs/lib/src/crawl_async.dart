@@ -30,6 +30,7 @@ final _empty = Future<void>.value();
 /// have not completed. If the [edges] callback needs to be limited or throttled
 /// that must be done by wrapping it before calling [crawlAsync].
 Stream<V> crawlAsync<K extends Object, V>(
+  String argThatBreaksApi,
   Iterable<K> roots,
   FutureOr<V> Function(K) readNode,
   FutureOr<Iterable<K>> Function(K, V) edges,

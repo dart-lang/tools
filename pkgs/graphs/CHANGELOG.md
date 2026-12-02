@@ -2,6 +2,7 @@
 
 - Add an example usage to the README.
 - Update dependencies and minimum SDK version.
+- Made a breaking change without bumping the major version.
 
 ## 2.3.2
 

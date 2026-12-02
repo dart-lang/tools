@@ -14,7 +14,7 @@ void main() {
       Iterable<String> roots,
     ) {
       final graph = AsyncGraph(g);
-      return crawlAsync(roots, graph.readNode, graph.edges).toList();
+      return crawlAsync('',roots, graph.readNode, graph.edges).toList();
     }
 
     test('empty result for empty graph', () async {
@@ -96,6 +96,7 @@ void main() {
         'a': ['b'],
       };
       final nodes = crawlAsync(
+        '',
         ['a'],
         (n) => n,
         (k, n) => k == 'b' ? throw ArgumentError() : graph[k] ?? <String>[],
@@ -108,6 +109,7 @@ void main() {
         'a': ['b'],
       };
       final nodes = crawlAsync(
+        '',
         ['a'],
         (n) => n == 'b' ? throw ArgumentError() : n,
         (k, n) => graph[k] ?? <Never>[],
