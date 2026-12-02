@@ -1,8 +1,9 @@
 ## 0.5.1-wip
 
-- The Linux libraries no longer reference libstdc++'s
-  `std::__throw_out_of_range_fmt` without depending on libstdc++, which
-  failed to load with eager binding (`LD_BIND_NOW=1`).
+- The Linux libraries no longer reference libstdc++ without depending on it,
+  which failed to load with eager binding (`LD_BIND_NOW=1`). This was
+  `std::__throw_out_of_range_fmt` in the prebuilt libraries, and also
+  `std::__glibcxx_assert_fail` when building with `_GLIBCXX_ASSERTIONS`.
 - The `fetch` build mode only follows redirects to `https` URLs when
   downloading the prebuilt libraries.
 - BoringSSL is compiled with `OPENSSL_SMALL`, which for example makes the

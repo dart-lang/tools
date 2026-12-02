@@ -152,7 +152,7 @@ jobs:
           undefined_cxx="$(nm -D --undefined-only bin/*.so | awk '{print $NF}' | grep -E '^_Z' || true)"
           if [ -n "$undefined_cxx" ]; then
             echo "$undefined_cxx"
-            echo "::error::The library references C++ runtime symbols. See the C++ runtime notes in src/CMakeLists.txt and src/cxx_runtime.cc."
+            echo "::error::The library references C++ runtime symbols. See the C++ runtime notes in src/CMakeLists.txt and src/cxx_runtime.c."
             exit 1
           fi
       - name: Check the ABI floor of the dynamic library (macOS, iOS)

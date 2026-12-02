@@ -113,7 +113,7 @@ else()
   # configure with this macro, so that the objects don't reference libc++: the
   # C compiler driver doesn't link it, and Android's linker rejects the
   # undefined reference. (A compile option rather than a compile definition,
-  # which can't be function-like.) cxx_runtime.cc does the same for libstdc++.
+  # which can't be function-like.) cxx_runtime.c does the same for libstdc++.
   add_compile_options("-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()")
   if(NOT APPLE)
     # One section per function and variable, so the link hook can drop the
@@ -144,7 +144,7 @@ add_library(
   OBJECT
   ${crypto_sources}
   ${crypto_sources_${PLATFORM}_${ARCH}}
-  cxx_runtime.cc
+  cxx_runtime.c
 )
 
 target_include_directories(
