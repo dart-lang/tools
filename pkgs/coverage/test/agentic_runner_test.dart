@@ -11,16 +11,15 @@ import 'dart:io';
 import 'package:coverage/src/agentic_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:test_descriptor/test_descriptor.dart' as d;
+
+import 'test_util.dart';
 
 const _pkgName = 'agentic_runner_fixture';
 
 void main() {
-  late Directory tempDir;
-
   setUpAll(() async {
-    tempDir = Directory.systemTemp.createTempSync('agentic_runner_test_');
-
-    File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
+    await d.file('pubspec.yaml', '''
 name: $_pkgName
 publish_to: none
 
@@ -29,10 +28,10 @@ environment:
 
 dev_dependencies:
   test: any
-''');
+''').create();
 
-    Directory(p.join(tempDir.path, 'lib')).createSync();
-    File(p.join(tempDir.path, 'lib', 'sample.dart')).writeAsStringSync('''
+    await d.dir('lib', [
+      d.file('sample.dart', '''
 int add(int a, int b) {
   return a + b;
 }
@@ -50,10 +49,11 @@ int ignoredBlock(int a) {
   return a * 3;
 }
 // coverage:ignore-end
-''');
+'''),
+    ]).create();
 
-    Directory(p.join(tempDir.path, 'test')).createSync();
-    File(p.join(tempDir.path, 'test', 'sample_test.dart')).writeAsStringSync('''
+    await d.dir('test', [
+      d.file('sample_test.dart', '''
 import 'package:$_pkgName/sample.dart';
 import 'package:test/test.dart';
 
@@ -66,53 +66,48 @@ void main() {
     expect(add(1, 1), 99);
   });
 }
-''');
+'''),
+    ]).create();
 
-    Directory(p.join(tempDir.path, 'tool')).createSync();
-    File(p.join(tempDir.path, 'tool', 'runner.dart')).writeAsStringSync('''
+    await d.dir('tool', [
+      d.file('runner.dart', '''
 import 'package:$_pkgName/sample.dart';
 
 void main() {
   print('result=\${subtract(5, 2)}');
 }
-''');
-
-    File(p.join(tempDir.path, 'tool', 'failing.dart')).writeAsStringSync('''
+'''),
+      d.file('failing.dart', '''
 import 'dart:io';
 
 void main() {
   stderr.writeln('custom script failure');
   exit(2);
 }
-''');
-
-    File(p.join(tempDir.path, 'tool', 'broken.dart')).writeAsStringSync('''
+'''),
+      d.file('broken.dart', '''
 void main() {
   final int x = 'not an int';
   print(x);
 }
-''');
-
-    File(p.join(tempDir.path, 'tool', 'exit_zero.dart')).writeAsStringSync('''
+'''),
+      d.file('exit_zero.dart', '''
 import 'dart:io';
 
 void main() {
   print('exiting immediately');
   exit(0);
 }
-''');
+'''),
+    ]).create();
 
-    final pubGet = await Process.run(Platform.executable, [
-      'pub',
-      'get',
-    ], workingDirectory: tempDir.path);
+    final pubGet = await Process.run(
+      Platform.executable,
+      ['pub', 'get'],
+      workingDirectory: d.sandbox,
+      environment: testPubCacheEnv,
+    );
     expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
-  });
-
-  tearDownAll(() {
-    if (tempDir.existsSync()) {
-      tempDir.deleteSync(recursive: true);
-    }
   });
 
   test('collects in-memory hitmap for dart test, respects ignores, writes no '
@@ -120,7 +115,7 @@ void main() {
     final printed = <String>[];
     final result = await runZoned(
       () => runAndCollectHitMap(
-        packageDir: tempDir.path,
+        packageDir: d.sandbox,
         command: const ['test', '-N', 'add works'],
         scopeOutput: const {_pkgName},
       ),
@@ -148,12 +143,12 @@ void main() {
     expect(lineHits.containsKey(15), isFalse);
 
     // No coverage/ directory written on disk.
-    expect(Directory(p.join(tempDir.path, 'coverage')).existsSync(), isFalse);
+    expect(Directory(p.join(d.sandbox, 'coverage')).existsSync(), isFalse);
   });
 
   test('collects coverage for custom Dart script command', () async {
     final result = await runAndCollectHitMap(
-      packageDir: tempDir.path,
+      packageDir: d.sandbox,
       command: const ['tool/runner.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -169,7 +164,7 @@ void main() {
 
   test('returns AgenticRunFailure on failing test with output', () async {
     final result = await runAndCollectHitMap(
-      packageDir: tempDir.path,
+      packageDir: d.sandbox,
       command: const ['test', '-N', 'failing_case'],
       scopeOutput: const {_pkgName},
     );
@@ -182,7 +177,7 @@ void main() {
 
   test('returns AgenticRunFailure on failing custom script', () async {
     final result = await runAndCollectHitMap(
-      packageDir: tempDir.path,
+      packageDir: d.sandbox,
       command: const ['tool/failing.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -195,7 +190,7 @@ void main() {
 
   test('fails promptly on compile error without hanging', () async {
     final result = await runAndCollectHitMap(
-      packageDir: tempDir.path,
+      packageDir: d.sandbox,
       command: const ['tool/broken.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -208,7 +203,7 @@ void main() {
 
   test('fails promptly on non-existent script without hanging', () async {
     final result = await runAndCollectHitMap(
-      packageDir: tempDir.path,
+      packageDir: d.sandbox,
       command: const ['tool/does_not_exist.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -220,7 +215,7 @@ void main() {
 
   test('fails promptly when script calls exit(0) without hanging', () async {
     final result = await runAndCollectHitMap(
-      packageDir: tempDir.path,
+      packageDir: d.sandbox,
       command: const ['tool/exit_zero.dart'],
       scopeOutput: const {_pkgName},
     ).timeout(const Duration(seconds: 20));

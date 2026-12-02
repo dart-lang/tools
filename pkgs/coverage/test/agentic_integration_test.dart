@@ -12,10 +12,10 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:test_descriptor/test_descriptor.dart' as d;
 
+import 'test_util.dart';
+
 final _pkgDir = p.absolute('');
 final _agenticPath = p.join(_pkgDir, 'bin', 'agentic.dart');
-final _pubCachePath = p.join(_pkgDir, 'var', 'pub-cache');
-final _env = {'PUB_CACHE': _pubCachePath};
 
 const _fixturePkgName = 'agentic_integration_fixture';
 
@@ -24,7 +24,7 @@ Future<ProcessResult> _run(List<String> args, {String? workingDirectory}) =>
       Platform.executable,
       args,
       workingDirectory: workingDirectory ?? d.sandbox,
-      environment: _env,
+      environment: testPubCacheEnv,
     );
 
 Map<String, Object?> _decodeStdoutJson(ProcessResult result) {
@@ -353,9 +353,11 @@ void main() {
   test(
     'rejects invalid flags on stderr with empty stdout and exit 1',
     () async {
-      for (final badArgs in const [
-        ['--package=/no/such/dir/for_agentic_test'],
-        ['--unknown-flag'],
+      await d.dir('empty_dir').create();
+      for (final badArgs in [
+        const ['--package=/no/such/dir/for_agentic_test'],
+        ['--package', p.join(d.sandbox, 'empty_dir')],
+        const ['--unknown-flag'],
       ]) {
         final result = await _run(['run', _agenticPath, ...badArgs]);
         expect(result.exitCode, 1, reason: 'args=$badArgs');
@@ -364,4 +366,67 @@ void main() {
       }
     },
   );
+
+  test('--package runs against a target package from a different working '
+      'directory', () async {
+    final result = await _run([
+      'run',
+      _agenticPath,
+      '--package',
+      d.sandbox,
+      '--',
+      'tool/custom_runner.dart',
+    ], workingDirectory: _pkgDir);
+
+    expect(result.exitCode, 0, reason: 'stderr:\n${result.stderr}');
+    final json = _decodeStdoutJson(result);
+    expect(json, {
+      'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
+      'files': [
+        {
+          'file': p.join('lib', 'math.dart'),
+          'percent': 50.0,
+          'uncovered_lines': 2,
+          'uncovered_ranges': ['1-2'],
+        },
+      ],
+    });
+  });
+
+  test('--scope-output filters reported packages', () async {
+    final emptyScopeResult = await _run([
+      'run',
+      _agenticPath,
+      '--scope-output',
+      'non_matching_pkg',
+      '--',
+      'tool/custom_runner.dart',
+    ]);
+    expect(
+      emptyScopeResult.exitCode,
+      0,
+      reason: 'stderr:\n${emptyScopeResult.stderr}',
+    );
+    expect(_decodeStdoutJson(emptyScopeResult), {
+      'coverage': {'percent': 0.0, 'uncovered_lines': 0, 'total_lines': 0},
+      'files': <Object?>[],
+    });
+
+    final matchingScopeResult = await _run([
+      'run',
+      _agenticPath,
+      '--scope-output',
+      _fixturePkgName,
+      '--',
+      'tool/custom_runner.dart',
+    ]);
+    expect(
+      matchingScopeResult.exitCode,
+      0,
+      reason: 'stderr:\n${matchingScopeResult.stderr}',
+    );
+    final json = _decodeStdoutJson(matchingScopeResult);
+    expect((json['coverage'] as Map<String, Object?>)['total_lines'], 4);
+    expect(json['files'] as List<Object?>, hasLength(1));
+  });
 }

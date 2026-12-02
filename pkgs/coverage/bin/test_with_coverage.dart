@@ -7,9 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
-import 'package:cli_util/cli_util.dart';
 import 'package:coverage/src/coverage_options.dart';
-
 import 'package:coverage/src/hitmap.dart';
 import 'package:coverage/src/util.dart';
 import 'package:meta/meta.dart';
@@ -20,8 +18,6 @@ import 'collect_coverage.dart' as collect_coverage;
 import 'format_coverage.dart' as format_coverage;
 
 final _allProcesses = <Process>[];
-String get _dartExecutable =>
-    dartExecutable ?? (throw StateError('Could not locate a Dart executable.'));
 
 const _supportedPlatforms = ['vm', 'chrome'];
 
@@ -32,7 +28,7 @@ Future<void> _dartRun(
   String? workingDirectory,
 }) async {
   final process = await Process.start(
-    _dartExecutable,
+    dartExecutable,
     args,
     workingDirectory: workingDirectory,
   );
@@ -55,7 +51,7 @@ Future<void> _dartRun(
 
   final result = await process.exitCode;
   if (result != 0) {
-    throw ProcessException(_dartExecutable, args, '', result);
+    throw ProcessException(dartExecutable, args, '', result);
   }
 }
 
@@ -64,18 +60,6 @@ void _killSubprocessesAndExit(ProcessSignal signal) {
     process.kill(signal);
   }
   exit(1);
-}
-
-void _watchExitSignal(ProcessSignal signal) {
-  signal.watch().listen(_killSubprocessesAndExit);
-}
-
-void _registerSignalHandlers() {
-  _watchExitSignal(ProcessSignal.sighup);
-  _watchExitSignal(ProcessSignal.sigint);
-  if (!Platform.isWindows) {
-    _watchExitSignal(ProcessSignal.sigterm);
-  }
 }
 
 ArgParser _createArgParser(CoverageOptions defaultOptions) => ArgParser()
@@ -483,13 +467,19 @@ Future<void> main(List<String> arguments) async {
     await Directory(flags.outDir).create(recursive: true);
   }
 
-  _registerSignalHandlers();
+  final signalSubs = watchExitSignals(_killSubprocessesAndExit);
+  final int exitCode;
+  try {
+    final isVm = flags.platform == null || flags.platform == 'vm';
+    exitCode = isVm
+        ? await _runVmTestsAndCollectCoverage(flags, outJson)
+        : await _runWebTestsAndCollectCoverage(flags, outJson);
 
-  final isVm = flags.platform == null || flags.platform == 'vm';
-  final exitCode = isVm
-      ? await _runVmTestsAndCollectCoverage(flags, outJson)
-      : await _runWebTestsAndCollectCoverage(flags, outJson);
-
-  await _formatCoverage(flags, outJson, outLcov);
+    await _formatCoverage(flags, outJson, outLcov);
+  } finally {
+    for (final sub in signalSubs) {
+      await sub.cancel();
+    }
+  }
   exit(exitCode);
 }

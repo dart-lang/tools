@@ -183,6 +183,28 @@ void main() {
         });
       }
     });
+
+    test('ignores branchHits when computing line counts and percentages', () {
+      final report = buildAgenticReport({
+        'lib/branched.dart': HitMap(
+          {1: 1, 2: 0, 3: 1, 4: 1},
+          null,
+          null,
+          {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0},
+        ),
+      });
+      expect(report, {
+        'coverage': {'percent': 75.0, 'uncovered_lines': 1, 'total_lines': 4},
+        'files': [
+          {
+            'file': 'lib/branched.dart',
+            'percent': 75.0,
+            'uncovered_lines': 1,
+            'uncovered_ranges': ['2'],
+          },
+        ],
+      });
+    });
   });
 
   group('buildTestFailedReport', () {

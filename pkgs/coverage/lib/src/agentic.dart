@@ -2,7 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'coverage_percentage.dart';
+import 'package:meta/meta.dart';
+
 import 'hitmap.dart';
 
 /// Extracts contiguous uncovered line ranges from [hitMap] in ascending line
@@ -10,6 +11,7 @@ import 'hitmap.dart';
 /// covered lines.
 ///
 /// Formats single-line ranges as `"101"` and multi-line ranges as `"208-293"`.
+@visibleForTesting
 List<String> extractUncoveredRanges(HitMap hitMap) {
   final lineHits = hitMap.lineHits;
   final sortedLines = lineHits.keys.toList()..sort();
@@ -37,26 +39,31 @@ List<String> extractUncoveredRanges(HitMap hitMap) {
 String _formatRange(int start, int end) =>
     start == end ? '$start' : '$start-$end';
 
-double _roundPercent(double percentage) => (percentage * 100).round() / 100;
-
-int _uncoveredLines(CoverageResult coverage) =>
-    coverage.totalLines - coverage.coveredLines;
+double _percent(int coveredLines, int totalLines) =>
+    totalLines == 0 ? 0.0 : (coveredLines * 10000 / totalLines).round() / 100;
 
 /// Builds the JSON-encodable report for a successful coverage run.
 Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {
-  final coverage = calculateCoveragePercentage(hitMaps);
+  var totalLines = 0;
+  var coveredLines = 0;
   final fileEntries =
-      <
-        ({String file, HitMap hitMap, CoverageResult coverage, int uncovered})
-      >[];
+      <({String file, HitMap hitMap, double percent, int uncovered})>[];
+
   for (final MapEntry(key: file, value: hitMap) in hitMaps.entries) {
-    final fileCoverage = calculateCoveragePercentage({file: hitMap});
-    final uncovered = _uncoveredLines(fileCoverage);
+    final lineHits = hitMap.lineHits;
+    final fileTotal = lineHits.length;
+    var fileCovered = 0;
+    for (final hits in lineHits.values) {
+      if (hits > 0) fileCovered++;
+    }
+    totalLines += fileTotal;
+    coveredLines += fileCovered;
+    final uncovered = fileTotal - fileCovered;
     if (uncovered > 0) {
       fileEntries.add((
         file: file,
         hitMap: hitMap,
-        coverage: fileCoverage,
+        percent: _percent(fileCovered, fileTotal),
         uncovered: uncovered,
       ));
     }
@@ -68,15 +75,15 @@ Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {
 
   return {
     'coverage': {
-      'percent': _roundPercent(coverage.percentage),
-      'uncovered_lines': _uncoveredLines(coverage),
-      'total_lines': coverage.totalLines,
+      'percent': _percent(coveredLines, totalLines),
+      'uncovered_lines': totalLines - coveredLines,
+      'total_lines': totalLines,
     },
     'files': [
       for (final entry in fileEntries)
         {
           'file': entry.file,
-          'percent': _roundPercent(entry.coverage.percentage),
+          'percent': entry.percent,
           'uncovered_lines': entry.uncovered,
           'uncovered_ranges': extractUncoveredRanges(entry.hitMap),
         },
@@ -88,8 +95,11 @@ Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {
 Map<String, Object?> buildTestFailedReport({
   required int exitCode,
   required String testOutput,
-}) => {
-  'status': 'test_failed',
-  'exit_code': exitCode,
-  'test_output': testOutput,
-};
+}) {
+  assert(exitCode != 0);
+  return {
+    'status': 'test_failed',
+    'exit_code': exitCode,
+    'test_output': testOutput,
+  };
+}

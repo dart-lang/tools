@@ -2,7 +2,6 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -102,11 +101,10 @@ _Flags _parseArgs(List<String> arguments) {
     exit(0);
   }
 
-  final rawPackageDir = p.normalize(p.absolute(args.option('package')!));
-  if (!FileSystemEntity.isDirectorySync(rawPackageDir)) {
-    fail('--package is not a valid directory: $rawPackageDir');
+  final packageDir = p.normalize(p.absolute(args.option('package')!));
+  if (!FileSystemEntity.isDirectorySync(packageDir)) {
+    fail('--package is not a valid directory: $packageDir');
   }
-  final packageDir = Directory(rawPackageDir).resolveSymbolicLinksSync();
 
   final pubspecPath = getPubspecPath(packageDir);
   if (!File(pubspecPath).existsSync()) {
@@ -130,27 +128,16 @@ _Flags _parseArgs(List<String> arguments) {
   );
 }
 
-List<StreamSubscription<ProcessSignal>> _registerSignalHandlers(
-  void Function(ProcessSignal) onSignal,
-) {
-  final signals = [
-    ProcessSignal.sighup,
-    ProcessSignal.sigint,
-    if (!Platform.isWindows) ProcessSignal.sigterm,
-  ];
-  return [for (final signal in signals) signal.watch().listen(onSignal)];
-}
-
 Future<void> main(List<String> arguments) async {
   final flags = _parseArgs(arguments);
 
   Process? activeProcess;
-  final signalSubs = _registerSignalHandlers((signal) {
+  final signalSubs = watchExitSignals((signal) {
     activeProcess?.kill(signal);
     exit(1);
   });
 
-  var code = 1;
+  final int code;
   try {
     final result = await runAndCollectHitMap(
       packageDir: flags.packageDir,
