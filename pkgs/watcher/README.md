@@ -27,3 +27,8 @@ So, use an event to learn that a path is worth looking at, and read the path to
 learn what it now contains. Code that counts events, pairs them up, or waits for
 a particular event to arrive is relying on something this package does not
 promise, and will fail intermittently on some platforms.
+
+For example, on Linux, if any isolate in the process starts a subprocess while
+a file is being written, the child briefly holds a copy of the file's open
+descriptor, so the watcher can report an extra modification of that file once
+the child lets go of it.
