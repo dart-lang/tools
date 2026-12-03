@@ -1,4 +1,4 @@
-## 2.4.0-wip
+## 2.4.0
 
 - Add an example usage to the README.
 - Update dependencies and minimum SDK version.
