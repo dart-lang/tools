@@ -14,7 +14,7 @@ void main() {
       Iterable<String> roots,
     ) {
       final graph = AsyncGraph(g);
-      return crawlAsync('',roots, graph.readNode, graph.edges).toList();
+      return crawlAsync('', roots, graph.readNode, graph.edges).toList();
     }
 
     test('empty result for empty graph', () async {
