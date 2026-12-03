@@ -16,6 +16,6 @@ on:
 
 jobs:
   upload:
-    uses: dart-lang/ecosystem/.github/workflows/post_summaries.yaml@27c2fc841818cce349e1f424af51cca9ea381f47 # main
+    uses: dart-lang/ecosystem/.github/workflows/post_summaries.yaml@089511113298a25fed9c0b9d05bda0e8a0bb18bf # main
     permissions:
       pull-requests: write
