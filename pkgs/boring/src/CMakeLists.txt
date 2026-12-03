@@ -117,7 +117,7 @@ else()
   # configure with this macro, so that the objects don't reference libc++: the
   # C compiler driver doesn't link it, and Android's linker rejects the
   # undefined reference. (A compile option rather than a compile definition,
-  # which can't be function-like.)
+  # which can't be function-like.) cxx_runtime.c does the same for libstdc++.
   add_compile_options("-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()")
   if(NOT APPLE)
     # One section per function and variable, so the link hook can drop the
@@ -148,6 +148,7 @@ add_library(
   OBJECT
   ${crypto_sources}
   ${crypto_sources_${PLATFORM}_${ARCH}}
+  cxx_runtime.c
 )
 
 target_include_directories(
@@ -181,6 +182,23 @@ set_target_properties(
   PROPERTIES
   WINDOWS_EXPORT_ALL_SYMBOLS TRUE
 )
+
+if(NOT APPLE AND NOT MSVC)
+  # BoringSSL uses pthreads, which are in libpthread rather than libc before
+  # glibc 2.34, so link them explicitly.
+  set(THREADS_PREFER_PTHREAD_FLAG ON)
+  find_package(Threads REQUIRED)
+  target_link_libraries(bssl_dart PRIVATE Threads::Threads)
+  # Fail to link if a strong symbol is left undefined, as the C compiler driver
+  # doesn't link the C++ runtime (see cxx_runtime.c). GNU ld allows undefined
+  # symbols in shared libraries by default, unlike ld64, MSVC, and the Android
+  # NDK. Weak symbols, such as the OPENSSL_memory_* hooks, may stay undefined.
+  # Sanitizer builds leave the sanitizer runtime's symbols to the Dart runtime
+  # that loads the library.
+  if(NOT DEFINED BSSL_DART_SANITIZER)
+    target_link_options(bssl_dart PRIVATE "-Wl,-z,defs")
+  endif()
+endif()
 
 install(
   TARGETS bssl_dart bssl_dart_static

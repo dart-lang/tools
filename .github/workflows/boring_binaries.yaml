@@ -146,6 +146,19 @@ jobs:
             echo "::error::The library requires glibc $glibc, newer than $MAX_GLIBC. Build on an older runner."
             exit 1
           fi
+          # The library only depends on glibc (see src/CMakeLists.txt), so every
+          # strong undefined symbol must come from it. This catches C++ runtime
+          # symbols, such as libstdc++'s throw helpers or __cxa_pure_virtual,
+          # which nothing would provide at load time.
+          non_glibc="$(nm -D --undefined-only bin/*.so |
+            awk '$1 == "U" && $2 !~ /@GLIBC_/ {print $2}')"
+          if [ -n "$non_glibc" ]; then
+            echo "$non_glibc"
+            echo "::error::The library references symbols that glibc doesn't" \
+              "provide. See the C++ runtime notes in src/CMakeLists.txt and" \
+              "src/cxx_runtime.c."
+            exit 1
+          fi
       - name: Check the ABI floor of the dynamic library (macOS, iOS)
         if: matrix.target-os == 'macos' || matrix.target-os == 'ios'
         env:
