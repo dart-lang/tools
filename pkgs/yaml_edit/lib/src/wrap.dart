@@ -107,20 +107,8 @@ YamlNode wrapAsCustomStyledYamlNode(
   final stringStyler = styleString ?? _defaultStringStyle;
 
   YamlNode wrap(Object? current, int depth) {
-    if (current is YamlScalar) {
-      assertValidScalar(current.value);
-      return current;
-    } else if (current is YamlList) {
-      for (final item in current.nodes) {
-        wrapAsYamlNode(item);
-      }
-      return current;
-    } else if (current is YamlMap) {
-      for (final entry in current.nodes.entries) {
-        wrapAsYamlNode(entry.key);
-        wrapAsYamlNode(entry.value);
-      }
-      return current;
+    if (current is YamlNode) {
+      return wrapAsYamlNode(current);
     } else if (current is Map) {
       return wrapAsYamlNode(
         {
@@ -147,10 +135,17 @@ YamlNode wrapAsCustomStyledYamlNode(
   return wrap(value, 0);
 }
 
-int _sizeOfScalar(Object? value) => value == null ? 4 : '$value'.length;
+int _sizeOfScalar(Object? value) {
+  final unwrapped = value is YamlNode ? value.value : value;
+  return unwrapped == null ? 4 : '$unwrapped'.length;
+}
 
-bool _requiresBlockCollection(Object? value) =>
-    value is Map || value is List || (value is String && value.contains('\n'));
+bool _requiresBlockCollection(Object? value) {
+  final unwrapped = value is YamlNode ? value.value : value;
+  return unwrapped is Map ||
+      unwrapped is List ||
+      (unwrapped is String && unwrapped.contains('\n'));
+}
 
 CollectionStyle _defaultMapStyle(
   Map<Object?, Object?> map,

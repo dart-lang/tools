@@ -563,6 +563,13 @@ void main() {
           wrapAsCustomStyledYamlNode({'key': customScalar}) as YamlMap;
       expect(wrapped.nodes.values.first, same(customScalar));
 
+      final multilineScalar =
+          wrapAsYamlNode('line 1\nline 2', scalarStyle: ScalarStyle.LITERAL);
+      final wrappedMultiline =
+          wrapAsCustomStyledYamlNode({'note': multilineScalar}) as YamlMap;
+      expect(wrappedMultiline.style, equals(CollectionStyle.BLOCK));
+      expect(wrappedMultiline.nodes.values.first, same(multilineScalar));
+
       expect(
         () => wrapAsCustomStyledYamlNode(Object()),
         throwsArgumentError,
