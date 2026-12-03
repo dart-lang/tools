@@ -209,10 +209,48 @@ jobs:
         with:
           subject-path: pkgs/boring/bin/*
 
-  release:
-    name: Attach the binaries to a GitHub release
+  # The builds are reproducible, so skip creating a new release and pin PR when
+  # the built libraries have the same hashes as the pinned ones (for example,
+  # when a push only changes this workflow or tool/precompile_binaries.dart).
+  # Still release if the native sources tracked by check_prebuilt_binaries.sh
+  # changed since `sourceCommit`, so that check won't fail on release, and
+  # always release on manual `workflow_dispatch` runs.
+  changes:
+    name: Compare the hashes with the pinned ones
     needs: precompile
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    defaults:
+      run:
+        working-directory: pkgs/boring/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+        with:
+          sdk: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Install dependencies
+        run: dart pub get
+      - id: diff
+        run: |
+          dart run tool/regenerate_hashes.dart --assets "$GITHUB_WORKSPACE/release-assets"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+             ! git diff --exit-code ||
+             ! ./tool/check_prebuilt_binaries.sh --exit-code; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Attach the binaries to a GitHub release
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write # To create the release and upload its assets.
