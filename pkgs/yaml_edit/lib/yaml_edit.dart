@@ -25,4 +25,4 @@ library;
 export 'src/editor.dart';
 export 'src/errors.dart' show AliasException;
 export 'src/source_edit.dart';
-export 'src/wrap.dart' show wrapAsYamlNode;
+export 'src/wrap.dart' show wrapAsCustomStyledYamlNode, wrapAsYamlNode;

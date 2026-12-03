@@ -77,6 +77,138 @@ YamlNode wrapAsYamlNode(
   }
 }
 
+/// Wraps [value] into a [YamlNode] using custom styling callbacks.
+///
+/// Recursively wraps [Map], [List], and [String] values according to
+/// [styleMap], [styleList], and [styleString], passing the nesting depth
+/// starting from `0` at the root. Already-wrapped [YamlNode] instances are
+/// validated and returned unchanged.
+///
+/// When [styleMap] or [styleList] is omitted, the default styling selects
+/// [CollectionStyle.FLOW] for compact collections or collections at or above
+/// [maxBlockDepth] (defaulting to `16`), and [CollectionStyle.BLOCK] otherwise.
+/// When [styleString] is omitted, the default styling selects
+/// [ScalarStyle.LITERAL] for multiline strings, [ScalarStyle.FOLDED] for
+/// strings longer than 80 characters, and plain or quoted styles based on the
+/// quotes present in the string.
+YamlNode wrapAsCustomStyledYamlNode(
+  Object? value, {
+  CollectionStyle Function(Map<Object?, Object?> map, int depth)? styleMap,
+  CollectionStyle Function(List<Object?> list, int depth)? styleList,
+  ScalarStyle Function(String string, int depth)? styleString,
+  int maxBlockDepth = 16,
+}) {
+  final mapStyler = styleMap ??
+      (Map<Object?, Object?> map, int depth) =>
+          _defaultMapStyle(map, depth, maxBlockDepth);
+  final listStyler = styleList ??
+      (List<Object?> list, int depth) =>
+          _defaultListStyle(list, depth, maxBlockDepth);
+  final stringStyler = styleString ?? _defaultStringStyle;
+
+  YamlNode wrap(Object? current, int depth) {
+    if (current is YamlNode) {
+      return wrapAsYamlNode(current);
+    } else if (current is Map) {
+      return wrapAsYamlNode(
+        {
+          for (final entry in current.entries)
+            wrap(entry.key, depth + 1): wrap(entry.value, depth + 1),
+        },
+        collectionStyle: mapStyler(current, depth),
+      );
+    } else if (current is List) {
+      return wrapAsYamlNode(
+        [for (final item in current) wrap(item, depth + 1)],
+        collectionStyle: listStyler(current, depth),
+      );
+    } else if (current is String) {
+      return wrapAsYamlNode(
+        current,
+        scalarStyle: stringStyler(current, depth),
+      );
+    } else {
+      return wrapAsYamlNode(current);
+    }
+  }
+
+  return wrap(value, 0);
+}
+
+int _sizeOfScalar(Object? value) {
+  final unwrapped = value is YamlNode ? value.value : value;
+  return unwrapped == null ? 4 : '$unwrapped'.length;
+}
+
+bool _requiresBlockCollection(Object? value) {
+  final unwrapped = value is YamlNode ? value.value : value;
+  return unwrapped is Map ||
+      unwrapped is List ||
+      (unwrapped is String && unwrapped.contains('\n'));
+}
+
+CollectionStyle _defaultMapStyle(
+  Map<Object?, Object?> map,
+  int depth,
+  int maxBlockDepth,
+) {
+  if (depth >= maxBlockDepth) {
+    return CollectionStyle.FLOW;
+  }
+  if (map.entries.any(
+    (entry) =>
+        _requiresBlockCollection(entry.key) ||
+        _requiresBlockCollection(entry.value),
+  )) {
+    return CollectionStyle.BLOCK;
+  }
+  final size = map.entries.fold<int>(
+    0,
+    (sum, entry) => sum + _sizeOfScalar(entry.key) + _sizeOfScalar(entry.value),
+  );
+  if (size < 80) {
+    return CollectionStyle.FLOW;
+  }
+  return CollectionStyle.BLOCK;
+}
+
+CollectionStyle _defaultListStyle(
+  List<Object?> list,
+  int depth,
+  int maxBlockDepth,
+) {
+  if (depth >= maxBlockDepth) {
+    return CollectionStyle.FLOW;
+  }
+  if (list.any(_requiresBlockCollection)) {
+    return CollectionStyle.BLOCK;
+  }
+  final size = list.fold<int>(
+    0,
+    (sum, value) => sum + _sizeOfScalar(value),
+  );
+  if (size < 80) {
+    return CollectionStyle.FLOW;
+  }
+  return CollectionStyle.BLOCK;
+}
+
+ScalarStyle _defaultStringStyle(String string, int depth) {
+  if (string.contains('\n')) {
+    return ScalarStyle.LITERAL;
+  }
+  if (string.length > 80) {
+    return ScalarStyle.FOLDED;
+  }
+  if (!string.contains('\'')) {
+    if (!string.contains('"')) {
+      return ScalarStyle.PLAIN;
+    }
+    return ScalarStyle.SINGLE_QUOTED;
+  }
+  return ScalarStyle.DOUBLE_QUOTED;
+}
+
 /// Internal class that allows us to define a constructor on [YamlScalar]
 /// which takes in [style] as an argument.
 class YamlScalarWrap implements YamlScalar {
