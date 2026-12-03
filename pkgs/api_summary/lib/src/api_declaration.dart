@@ -7,7 +7,9 @@ import 'package:collection/collection.dart';
 import 'api_facet.dart';
 import 'api_type.dart';
 import 'json_utils.dart';
+import 'member_sorting.dart';
 import 'text_renderer.dart';
+import 'uri_sorting.dart';
 
 /// The exposure status of an API declaration within the summarized package.
 enum ApiDeclarationStatus {
@@ -55,6 +57,11 @@ final class ApiSummary {
   /// constraints.
   final Map<String, String> environment;
 
+  /// The direct runtime package dependencies of the package whose declarations
+  /// or types are referenced in the public API, mapping package names to their
+  /// version constraints or dependency descriptors.
+  final Map<String, String> dependencies;
+
   /// The executables exposed by the package, mapping executable names to
   /// their target script paths within `bin/`.
   final Map<String, String?> executables;
@@ -64,28 +71,22 @@ final class ApiSummary {
   ApiSummary({
     required this.name,
     Map<String, String>? environment,
+    Map<String, String>? dependencies,
     Map<String, String?>? executables,
-    required this.libraries,
-  }) : environment = environment == null || environment.isEmpty
-           ? const {}
-           : Map.unmodifiable(
-               Map.fromEntries(
-                 environment.entries.toList()
-                   ..sort((a, b) => a.key.compareTo(b.key)),
-               ),
-             ),
-       executables = executables == null || executables.isEmpty
-           ? const {}
-           : Map.unmodifiable(
-               Map.fromEntries(
-                 executables.entries.toList()
-                   ..sort((a, b) => a.key.compareTo(b.key)),
-               ),
-             );
+    required List<ApiLibrary> libraries,
+  }) : environment = _sortedUnmodifiableMap(environment),
+       dependencies = _sortedUnmodifiableMap(dependencies),
+       executables = _sortedUnmodifiableMap(executables),
+       libraries = libraries.isEmpty
+           ? const []
+           : List.unmodifiable(libraries.sortedByUri(name));
 
   factory ApiSummary.fromJson(Map<String, dynamic> json) => ApiSummary(
     name: json['name'] as String,
     environment: (json['environment'] as Map<String, dynamic>?)?.map(
+      (k, v) => MapEntry(k, v as String),
+    ),
+    dependencies: (json['dependencies'] as Map<String, dynamic>?)?.map(
       (k, v) => MapEntry(k, v as String),
     ),
     executables: (json['executables'] as Map<String, dynamic>?)?.map(
@@ -97,6 +98,7 @@ final class ApiSummary {
   Map<String, dynamic> toJson() => {
     'name': name,
     if (environment.isNotEmpty) 'environment': environment,
+    if (dependencies.isNotEmpty) 'dependencies': dependencies,
     if (executables.isNotEmpty) 'executables': executables,
     'libraries': libraries.map((e) => e.toJson()).toList(),
   };
@@ -104,6 +106,34 @@ final class ApiSummary {
   @override
   String toString() => renderTextSummary(this);
 }
+
+Map<String, V> _sortedUnmodifiableMap<V>(Map<String, V>? source) =>
+    source == null || source.isEmpty
+    ? const {}
+    : Map.unmodifiable(
+        Map.fromEntries(
+          source.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+        ),
+      );
+
+List<T> _sortedDeclarationsByName<T extends ApiDeclaration>(List<T> items) =>
+    items.isEmpty ? const [] : List.unmodifiable(items.sortedBy((e) => e.name));
+
+List<ApiExecutable> _sortedExecutables(
+  List<ApiExecutable> items, {
+  bool isInstance = false,
+  bool isTopLevel = false,
+}) => items.isEmpty
+    ? const []
+    : List.unmodifiable(
+        items.sortedBy(
+          (e) => MemberSortKey.fromDeclaration(
+            e,
+            isInstance: isInstance,
+            isTopLevel: isTopLevel,
+          ),
+        ),
+      );
 
 /// A summary of the declarations exposed by a single library within a package.
 final class ApiLibrary {
@@ -121,15 +151,22 @@ final class ApiLibrary {
   ApiLibrary({
     required this.uri,
     required this.isPublicEntryPoint,
-    required this.classes,
-    required this.enums,
-    required this.mixins,
-    required this.extensions,
-    required this.extensionTypes,
-    required this.functions,
-    required this.typeAliases,
+    required List<ApiClass> classes,
+    required List<ApiClass> enums,
+    required List<ApiClass> mixins,
+    required List<ApiExtension> extensions,
+    required List<ApiExtensionType> extensionTypes,
+    required List<ApiExecutable> functions,
+    required List<ApiTypeAlias> typeAliases,
     Iterable<ApiFacet> facets = const [],
-  }) : facets = facets.isEmpty ? const {} : Set.unmodifiable(facets.sorted());
+  }) : classes = _sortedDeclarationsByName(classes),
+       enums = _sortedDeclarationsByName(enums),
+       mixins = _sortedDeclarationsByName(mixins),
+       extensions = _sortedDeclarationsByName(extensions),
+       extensionTypes = _sortedDeclarationsByName(extensionTypes),
+       functions = _sortedExecutables(functions, isTopLevel: true),
+       typeAliases = _sortedDeclarationsByName(typeAliases),
+       facets = facets.isEmpty ? const {} : Set.unmodifiable(facets.sorted());
 
   factory ApiLibrary.fromJson(Map<String, dynamic> json) => ApiLibrary(
     uri: json['uri'] as String,
@@ -195,7 +232,43 @@ final class ApiClass extends ApiDeclaration {
   final List<ApiType> mixins;
   final List<ApiType> superclassConstraints;
   final List<ApiClassModifier> modifiers;
+
+  /// The sorted names of public subtypes on the exhaustiveness frontier of a
+  /// `sealed` class ([ApiClassModifier.isSealed]), or empty if this
+  /// declaration is not `sealed` or exposes no public subtypes.
+  ///
+  /// Tracking the public subtype frontier allows consumers and golden reviews
+  /// to detect when adding, removing, or renaming a variant alters exhaustive
+  /// `switch` statements for external callers, without leaking private or
+  /// unexported implementation class names:
+  ///
+  /// ```dart
+  /// // Public API: immediateSubtypes is ['Circle', 'Square'],
+  /// // hasNonPublicSubtypes is false.
+  /// sealed class Shape {}
+  /// final class Circle extends Shape {}
+  /// final class Square extends Shape {}
+  /// ```
   final List<String> immediateSubtypes;
+
+  /// Whether a `sealed` class ([ApiClassModifier.isSealed]) has any non-public
+  /// subtypes not already covered by [immediateSubtypes].
+  ///
+  /// When `true`, external callers cannot exhaustively `switch` over
+  /// [immediateSubtypes] alone without a wildcard (`_`) or `default` branch
+  /// (aside from exposing a non-public subtype via a public `typedef`, which
+  /// remains classified as non-public because [immediateSubtypes] records only
+  /// exported interface declarations). Recording this boolean captures that
+  /// exhaustiveness constraint in the API summary without exposing private or
+  /// unexported subtype identifiers:
+  ///
+  /// ```dart
+  /// // Public API: immediateSubtypes is [], hasNonPublicSubtypes is true.
+  /// sealed class Token {}
+  /// final class _InternalToken extends Token {}
+  /// ```
+  final bool hasNonPublicSubtypes;
+
   final List<ApiExecutable> constructors;
   final List<ApiExecutable> methods;
 
@@ -209,12 +282,17 @@ final class ApiClass extends ApiDeclaration {
     required this.mixins,
     this.superclassConstraints = const [],
     required this.modifiers,
-    required this.immediateSubtypes,
-    required this.constructors,
-    required this.methods,
+    List<String> immediateSubtypes = const [],
+    this.hasNonPublicSubtypes = false,
+    required List<ApiExecutable> constructors,
+    required List<ApiExecutable> methods,
     super.isDeprecated,
     super.facets,
-  });
+  }) : immediateSubtypes = immediateSubtypes.isEmpty
+           ? const []
+           : List.unmodifiable(immediateSubtypes.sorted()),
+       constructors = _sortedExecutables(constructors, isInstance: true),
+       methods = _sortedExecutables(methods, isInstance: true);
 
   factory ApiClass.fromJson(Map<String, dynamic> json) => ApiClass(
     name: json['name'] as String,
@@ -236,6 +314,7 @@ final class ApiClass extends ApiDeclaration {
       'modifiers',
     ).map(ApiClassModifier.parse).toList(),
     immediateSubtypes: parseStringList(json, 'immediateSubtypes'),
+    hasNonPublicSubtypes: json['hasNonPublicSubtypes'] as bool? ?? false,
     constructors: parseList(json, 'constructors', ApiExecutable.fromJson),
     methods: parseList(json, 'methods', ApiExecutable.fromJson),
     isDeprecated: json['isDeprecated'] as bool? ?? false,
@@ -247,10 +326,9 @@ final class ApiClass extends ApiDeclaration {
     if (locationUri != null) 'locationUri': locationUri,
     if (status != ApiDeclarationStatus.public) 'status': status.name,
     if (typeParameters.isNotEmpty)
-      'typeParameters': {
-        for (final entry in typeParameters.entries)
-          entry.key: entry.value?.toJson(),
-      },
+      'typeParameters': typeParameters.map(
+        (key, value) => MapEntry(key, value?.toJson()),
+      ),
     if (supertype != null) 'supertype': supertype!.toJson(),
     if (interfaces.isNotEmpty)
       'interfaces': interfaces.map((e) => e.toJson()).toList(),
@@ -262,6 +340,7 @@ final class ApiClass extends ApiDeclaration {
     if (modifiers.isNotEmpty)
       'modifiers': modifiers.map((e) => e.jsonName).toList(),
     if (immediateSubtypes.isNotEmpty) 'immediateSubtypes': immediateSubtypes,
+    if (hasNonPublicSubtypes) 'hasNonPublicSubtypes': true,
     if (constructors.isNotEmpty)
       'constructors': constructors.map((e) => e.toJson()).toList(),
     if (methods.isNotEmpty) 'methods': methods.map((e) => e.toJson()).toList(),
@@ -284,10 +363,10 @@ final class ApiExtension extends ApiDeclaration {
     super.status,
     required this.typeParameters,
     required this.extendedType,
-    required this.methods,
+    required List<ApiExecutable> methods,
     super.isDeprecated,
     super.facets,
-  });
+  }) : methods = _sortedExecutables(methods, isInstance: true);
 
   factory ApiExtension.fromJson(Map<String, dynamic> json) => ApiExtension(
     name: json['name'] as String,
@@ -335,11 +414,12 @@ final class ApiExtensionType extends ApiDeclaration {
     required this.typeParameters,
     required this.representationType,
     required this.interfaces,
-    required this.constructors,
-    required this.methods,
+    required List<ApiExecutable> constructors,
+    required List<ApiExecutable> methods,
     super.isDeprecated,
     super.facets,
-  });
+  }) : constructors = _sortedExecutables(constructors, isInstance: true),
+       methods = _sortedExecutables(methods, isInstance: true);
 
   factory ApiExtensionType.fromJson(Map<String, dynamic> json) =>
       ApiExtensionType(
@@ -397,6 +477,10 @@ final class ApiExecutable extends ApiDeclaration {
 
   final bool isStatic;
 
+  /// The canonical string representation of the constant value of a `const`
+  /// getter, if representable in the public API.
+  final String? constantValue;
+
   ApiExecutable({
     required super.name,
     super.locationUri,
@@ -404,13 +488,14 @@ final class ApiExecutable extends ApiDeclaration {
     required this.kind,
     required this.typeParameters,
     required this.returnType,
-    required this.parameters,
+    required List<ApiParameter> parameters,
     required this.isStatic,
     this.isConst = false,
     this.isEnumConstant = false,
+    this.constantValue,
     super.isDeprecated,
     super.facets,
-  });
+  }) : parameters = canonicalizeParameters(parameters);
 
   factory ApiExecutable.fromJson(Map<String, dynamic> json) => ApiExecutable(
     name: json['name'] as String,
@@ -426,6 +511,7 @@ final class ApiExecutable extends ApiDeclaration {
     isConst: json['isConst'] as bool? ?? false,
     isDeprecated: json['isDeprecated'] as bool? ?? false,
     isEnumConstant: json['isEnumConstant'] as bool? ?? false,
+    constantValue: json['constantValue'] as String?,
     facets: parseList(json, 'facets', ApiFacet.fromJson),
   );
 
@@ -443,6 +529,7 @@ final class ApiExecutable extends ApiDeclaration {
     if (parameters.isNotEmpty)
       'parameters': parameters.map((e) => e.toJson()).toList(),
     if (isConst) 'isConst': isConst,
+    if (constantValue != null) 'constantValue': constantValue,
     if (isDeprecated) 'isDeprecated': isDeprecated,
     if (isEnumConstant) 'isEnumConstant': isEnumConstant,
     if (isStatic) 'isStatic': isStatic,

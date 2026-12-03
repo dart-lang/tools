@@ -181,14 +181,22 @@ enum DashEvent {
     label: 'context_structure',
     description: 'Structure of the analysis contexts being analyzed',
   ),
+  diagnosticReportedCount(
+    label: 'diagnostic_reported_count',
+    description: 'Number of times a given diagnostic is reported',
+  ),
   lintUsageCount(
     label: 'lint_usage_count',
     description: 'Number of times a given lint is enabled',
   ),
   memoryInfo(label: 'memory_info', description: 'Memory usage information'),
-  migrateEvent(
-    label: 'migrate_event',
-    description: 'Information for a dart migrate event',
+  migrateRound(
+    label: 'migrate_round',
+    description: 'Information about one SDK version step of a dart migrate run',
+  ),
+  migrateRun(
+    label: 'migrate_run',
+    description: 'Information about one dart migrate request',
   ),
   pluginRequest(
     label: 'plugin_request',
@@ -228,6 +236,24 @@ enum DashEvent {
       DashEvent.values.where((e) => e.label == label).firstOrNull;
 }
 
+/// The kind of a [DashTool].
+enum DashToolKind {
+  /// One of "the tools" in the PDD, such as the Dart CLI or the VS Code
+  /// plugins.
+  ///
+  /// Tools of this kind can be the root tool, the user's entry point, and own
+  /// opt-in status and consent.
+  tool,
+
+  /// A PDD "shared component", such as the analysis server, embedded inside
+  /// one or more tools.
+  ///
+  /// Shared components are only ever reported as the `tool` of an event. They
+  /// are never the root tool, never prompt for consent, and are never written
+  /// to the config file.
+  sharedComponent,
+}
+
 /// Officially-supported clients of this package as logical
 /// tools, grouped by user point of view.  Derived directly
 /// from the PDD.
@@ -249,6 +275,23 @@ enum DashTool {
   vscodePlugins(
     label: 'vscode-plugins',
     description: 'VS Code IDE extensions for Dart and Flutter',
+  ),
+
+  // Shared components.
+  analysisServer(
+    label: 'analysis-server',
+    description: 'Dart analysis server',
+    kind: DashToolKind.sharedComponent,
+  ),
+  dartMcpServer(
+    label: 'dart-mcp-server',
+    description: 'Dart and Flutter MCP server',
+    kind: DashToolKind.sharedComponent,
+  ),
+  skillsCli(
+    label: 'skills-cli',
+    description: 'Dart and Flutter agent skills CLI',
+    kind: DashToolKind.sharedComponent,
   );
 
   /// String used as the control flag and the value of the tool key in
@@ -259,7 +302,20 @@ enum DashTool {
   /// grouping.
   final String description;
 
-  const DashTool({required this.label, required this.description});
+  /// Whether this is a top-level tool or a shared component.
+  final DashToolKind kind;
+
+  const DashTool({
+    required this.label,
+    required this.description,
+    this.kind = DashToolKind.tool,
+  });
+
+  /// Whether this tool can be the root tool, the user's entry point that
+  /// determines opt-in status and consent.
+  ///
+  /// Shared components can't be the root tool.
+  bool get canBeRootTool => kind == DashToolKind.tool;
 
   /// This takes in the string label for a given [DashTool] and returns the
   /// enum for that string label.
@@ -311,6 +367,8 @@ enum AiAgent {
   ///
   /// Returns `null` if no AI agent is detected.
   static String? detectAgentName(Map<String, String> environment) {
+    // Keep in sync with `isAiAgent` in `dart-lang/test`:
+    // https://github.com/dart-lang/test/blob/master/pkgs/test_core/lib/src/util/io.dart
     const genericAiAgentLabel = 'Generic AI Agent';
 
     if (environment.containsKey('CLAUDECODE') ||

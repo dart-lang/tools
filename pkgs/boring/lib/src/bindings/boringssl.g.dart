@@ -1142,14 +1142,8 @@ external int ASN1_STRING_print_ex_fp(
   int flags,
 );
 
-/// ASN1_STRING_set sets the contents of `str` to a copy of `len` bytes from
-/// `data`. It returns one on success and zero on error. If `data` is NULL, it
-/// updates the length and allocates the buffer as needed, but does not
-/// initialize the contents.
-///
-/// If `str` is a BIT STRING, this function sets the number of unused bits to
-/// zero. `ASN1_BIT_STRING_set1` may be used to set a BIT STRING that is not a
-/// whole number of bytes.
+/// ASN1_STRING_set behaves like `ASN1_STRING_set1_data` except that, if `len` is
+/// negative, it implicitly calls `strlen` on data to determine the length.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Int Function(
@@ -1178,6 +1172,21 @@ external int ASN1_STRING_set(
 external void ASN1_STRING_set0(
   ffi.Pointer<ASN1_STRING> str,
   ffi.Pointer<ffi.Void> data,
+  int len,
+);
+
+/// ASN1_STRING_set1_data sets the contents of `str` to `len` bytes from `data`.
+///
+/// If `str` is a BIT STRING, this function sets the number of unused bits to
+/// zero. `ASN1_BIT_STRING_set1` may be used to set a BIT STRING that is not a
+/// whole number of bytes.
+@meta.RecordUse()
+@ffi.Native<
+  ffi.Int Function(ffi.Pointer<ASN1_STRING>, ffi.Pointer<ffi.Uint8>, ffi.Size)
+>(symbol: 'bssl_dart_ASN1_STRING_set1_data')
+external int ASN1_STRING_set1_data(
+  ffi.Pointer<ASN1_STRING> str,
+  ffi.Pointer<ffi.Uint8> data,
   int len,
 );
 
@@ -4097,7 +4106,7 @@ external int BN_MONT_CTX_set(
 /// BN_abs_is_word returns one if the absolute value of `bn` equals `w` and zero
 /// otherwise.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_abs_is_word',
 )
 external int BN_abs_is_word(
@@ -4123,7 +4132,7 @@ external int BN_add(
 
 /// BN_add_word adds `w` to `a`. It returns one on success and zero otherwise.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_add_word',
 )
 external int BN_add_word(
@@ -4330,7 +4339,7 @@ external int BN_cmp(
 /// BN_cmp_word is like `BN_cmp` except it takes its second argument as a
 /// `BN_ULONG` instead of a `BIGNUM`.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_cmp_word',
 )
 external int BN_cmp_word(
@@ -4410,7 +4419,7 @@ external int BN_div(
 /// BN_div_word sets `numerator` = `numerator`/`divisor` and returns the
 /// remainder or (BN_ULONG)-1 on error.
 @meta.RecordUse()
-@ffi.Native<BN_ULONG Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.UintPtr Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_div_word',
 )
 external int BN_div_word(
@@ -4655,7 +4664,7 @@ external int BN_get_u64(
 /// too large to be represented as a single word, the maximum possible value
 /// will be returned.
 @meta.RecordUse()
-@ffi.Native<BN_ULONG Function(ffi.Pointer<BIGNUM>)>(
+@ffi.Native<ffi.UintPtr Function(ffi.Pointer<BIGNUM>)>(
   symbol: 'bssl_dart_BN_get_word',
 )
 external int BN_get_word(
@@ -4784,7 +4793,7 @@ external int BN_is_prime_fasttest_ex(
 
 /// BN_is_word returns one if `bn` is exactly `w` and zero otherwise.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_is_word',
 )
 external int BN_is_word(
@@ -5021,7 +5030,7 @@ external int BN_mod_exp_mont_consttime(
 @ffi.Native<
   ffi.Int Function(
     ffi.Pointer<BIGNUM>,
-    BN_ULONG,
+    ffi.UintPtr,
     ffi.Pointer<BIGNUM>,
     ffi.Pointer<BIGNUM>,
     ffi.Pointer<BN_CTX>,
@@ -5330,7 +5339,7 @@ external int BN_mod_sub_quick(
 
 /// BN_mod_word returns `a` mod `w` or (BN_ULONG)-1 on error.
 @meta.RecordUse()
-@ffi.Native<BN_ULONG Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.UintPtr Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_mod_word',
 )
 external int BN_mod_word(
@@ -5379,7 +5388,7 @@ external int BN_mul(
 /// BN_mul_word sets `bn` = `bn` * `w`. It returns one on success or zero on
 /// allocation failure.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_mul_word',
 )
 external int BN_mul_word(
@@ -5434,7 +5443,7 @@ external int BN_num_bits(
 );
 
 @meta.RecordUse()
-@ffi.Native<ffi.UnsignedInt Function(BN_ULONG)>(
+@ffi.Native<ffi.UnsignedInt Function(ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_num_bits_word',
 )
 external int BN_num_bits_word(
@@ -5590,7 +5599,7 @@ external int BN_rand_range(
 /// otherwise.
 @meta.RecordUse()
 @ffi.Native<
-  ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG, ffi.Pointer<BIGNUM>)
+  ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr, ffi.Pointer<BIGNUM>)
 >(symbol: 'bssl_dart_BN_rand_range_ex')
 external int BN_rand_range_ex(
   ffi.Pointer<BIGNUM> r,
@@ -5662,7 +5671,7 @@ external int BN_set_u64(
 /// BN_set_word sets `bn` to `value`. It returns one on success or zero on
 /// allocation failure.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_set_word',
 )
 external int BN_set_word(
@@ -5724,7 +5733,7 @@ external int BN_sub(
 /// BN_sub_word subtracts `w` from `a`. It returns one on success and zero on
 /// allocation failure.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, BN_ULONG)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<BIGNUM>, ffi.UintPtr)>(
   symbol: 'bssl_dart_BN_sub_word',
 )
 external int BN_sub_word(
@@ -7186,6 +7195,18 @@ external int CBS_is_valid_asn1_oid(
   symbol: 'bssl_dart_CBS_is_valid_asn1_relative_oid',
 )
 external int CBS_is_valid_asn1_relative_oid(
+  ffi.Pointer<CBS> cbs,
+);
+
+/// CBS_is_valid_asn1_set_of returns one if `cbs` is an ASN.1 SET OF contents
+/// (not including the element framing) with members sorted in nondescending
+/// order according to DER rules, and zero otherwise. This function does not
+/// parse the members and does not check that they are of any particular type.
+@meta.RecordUse()
+@ffi.Native<ffi.Int Function(ffi.Pointer<CBS>)>(
+  symbol: 'bssl_dart_CBS_is_valid_asn1_set_of',
+)
+external int CBS_is_valid_asn1_set_of(
   ffi.Pointer<CBS> cbs,
 );
 
@@ -9133,7 +9154,7 @@ external int ECDH_compute_key(
 
 /// ECDH_compute_key_fips calculates the shared key between `pub_key` and
 /// `priv_key` and hashes it with the appropriate SHA function for `out_len`. The
-/// only value values for `out_len` are thus 24 (SHA-224), 32 (SHA-256), 48
+/// only valid values for `out_len` are thus 28 (SHA-224), 32 (SHA-256), 48
 /// (SHA-384), and 64 (SHA-512). It returns one on success and zero on error.
 ///
 /// Note that the return value is different to `ECDH_compute_key`: it returns an
@@ -12654,8 +12675,7 @@ external int EVP_DecodeBase64(
 /// `dst`. It returns the number of bytes written or -1 on error.
 ///
 /// WARNING: EVP_DecodeBlock's return value does not take padding into
-/// account. It also strips leading whitespace and trailing
-/// whitespace and minuses.
+/// account. It also strips leading spaces and tabs, and trailing whitespace.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Int Function(ffi.Pointer<ffi.Uint8>, ffi.Pointer<ffi.Uint8>, ffi.Size)
@@ -16419,6 +16439,20 @@ external int EVP_marshal_public_key(
   ffi.Pointer<EVP_PKEY> key,
 );
 
+/// EVP_marshal_public_key_with_ec_point_format marshals key as a DER-encoded
+/// `SubjectPublicKeyInfo` structure (RFC 5280) and appends the result to `cbb`.
+/// `key` must be an EC key, and the EC point will be serialized in the format
+/// specified by `format`. It returns one on success and zero on error.
+@meta.RecordUse()
+@ffi.Native<
+  ffi.Int Function(ffi.Pointer<CBB>, ffi.Pointer<EVP_PKEY>, ffi.UnsignedInt)
+>(symbol: 'bssl_dart_EVP_marshal_public_key_with_ec_point_format')
+external int EVP_marshal_public_key_with_ec_point_format(
+  ffi.Pointer<CBB> cbb,
+  ffi.Pointer<EVP_PKEY> key,
+  int format,
+);
+
 /// Hash algorithms.
 ///
 /// The following functions return `EVP_MD` objects that implement the named hash
@@ -16803,15 +16837,26 @@ external ffi.Pointer<EVP_MD> EVP_sha512();
 @ffi.Native<ffi.Pointer<EVP_MD> Function()>(symbol: 'bssl_dart_EVP_sha512_256')
 external ffi.Pointer<EVP_MD> EVP_sha512_256();
 
-/// EVP_shake256 is SHAKE256 extendable-output function.
+/// EVP_shake* implement SHAKE128 and SHAKE256 extendable-output function.
 ///
-/// WARNING: SHAKE is slow. Prefer SHA-2, or TurboSHAKE (`EVP_turboshake256`) if
+/// WARNING: SHAKE is slow. Prefer SHA-2, or TurboSHAKE (`EVP_turboshake*`) if
 /// an XOF is needed.
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<EVP_MD> Function()>(symbol: 'bssl_dart_EVP_shake128')
+external ffi.Pointer<EVP_MD> EVP_shake128();
+
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<EVP_MD> Function()>(symbol: 'bssl_dart_EVP_shake256')
 external ffi.Pointer<EVP_MD> EVP_shake256();
 
-/// EVP_turboshake256 is TurboSHAKE extendable output function.
+/// EVP_turboshake* implement TurboSHAKE (RFC 9861). TurboSHAKE is similar to
+/// SHAKE, but is faster due to it using a more practical round count.
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<EVP_MD> Function()>(
+  symbol: 'bssl_dart_EVP_turboshake128',
+)
+external ffi.Pointer<EVP_MD> EVP_turboshake128();
+
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<EVP_MD> Function()>(
   symbol: 'bssl_dart_EVP_turboshake256',
@@ -20818,7 +20863,7 @@ external int RSA_generate_key_ex(
 
 /// RSA_generate_key_fips behaves like `RSA_generate_key_ex` but performs
 /// additional checks for FIPS compliance. The public exponent is always 65537
-/// and `bits` must be either 2048 or 3072.
+/// and `bits` must be one of 2048, 3072 and 4096.
 @meta.RecordUse()
 @ffi.Native<ffi.Int Function(ffi.Pointer<RSA>, ffi.Int, ffi.Pointer<BN_GENCB>)>(
   symbol: 'bssl_dart_RSA_generate_key_fips',
@@ -22979,6 +23024,9 @@ external void X509_ATTRIBUTE_free(
 /// type does not match. `attrtype` is one of the type values in `ASN1_TYPE`. On
 /// match, the return value uses the same representation as `ASN1_TYPE_set0`. See
 /// `ASN1_TYPE` for details.
+///
+/// TODO(crbug.com/442860745): This function should take and return a const
+/// pointer. Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ffi.Void> Function(
@@ -22996,6 +23044,9 @@ external ffi.Pointer<ffi.Void> X509_ATTRIBUTE_get0_data(
 );
 
 /// X509_ATTRIBUTE_get0_object returns the type of `attr`.
+///
+/// TODO(crbug.com/442860745): This function should take and return a const
+/// pointer. Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_OBJECT> Function(ffi.Pointer<X509_ATTRIBUTE>)>(
   symbol: 'bssl_dart_X509_ATTRIBUTE_get0_object',
@@ -23006,6 +23057,9 @@ external ffi.Pointer<ASN1_OBJECT> X509_ATTRIBUTE_get0_object(
 
 /// X509_ATTRIBUTE_get0_type returns the `idx`th value in `attr`, or NULL if out
 /// of bounds. Note this function returns one of `attr`'s values, not the type.
+///
+/// TODO(crbug.com/442860745): This function should take and return a const
+/// pointer. Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ASN1_TYPE> Function(ffi.Pointer<X509_ATTRIBUTE>, ffi.Int)
@@ -23315,9 +23369,9 @@ external void X509_CRL_get0_signature(
 /// X509_CRL_get_REVOKED returns the list of revoked certificates in `crl`, or
 /// NULL if `crl` omits it.
 ///
-/// TODO(davidben): This function was originally a macro, without clear const
-/// semantics. It should take a const input and give const output, but the latter
-/// would break existing callers. For now, we match upstream.
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<stack_st_X509_REVOKED> Function(ffi.Pointer<X509_CRL>)>(
   symbol: 'bssl_dart_X509_CRL_get_REVOKED',
@@ -23327,8 +23381,11 @@ external ffi.Pointer<stack_st_X509_REVOKED> X509_CRL_get_REVOKED(
 );
 
 /// X509_CRL_get_ext returns the extension in `x` at index `loc`, or NULL if
-/// `loc` is out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// `loc` is out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x`.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<X509_EXTENSION> Function(ffi.Pointer<X509_CRL>, ffi.Int)
@@ -23722,9 +23779,11 @@ external int X509_EXTENSION_get_critical(
   ffi.Pointer<X509_EXTENSION> ex,
 );
 
-/// X509_EXTENSION_get_data returns `ne`'s extension value. This function returns
-/// a non-const pointer for OpenSSL compatibility, but callers should not mutate
-/// the result.
+/// X509_EXTENSION_get_data returns `ne`'s extension value.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ASN1_OCTET_STRING> Function(ffi.Pointer<X509_EXTENSION>)
@@ -23733,9 +23792,11 @@ external ffi.Pointer<ASN1_OCTET_STRING> X509_EXTENSION_get_data(
   ffi.Pointer<X509_EXTENSION> ne,
 );
 
-/// X509_EXTENSION_get_object returns `ex`'s extension type. This function
-/// returns a non-const pointer for OpenSSL compatibility, but callers should not
-/// mutate the result.
+/// X509_EXTENSION_get_object returns `ex`'s extension type.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_OBJECT> Function(ffi.Pointer<X509_EXTENSION>)>(
   symbol: 'bssl_dart_X509_EXTENSION_get_object',
@@ -23996,9 +24057,7 @@ external void X509_NAME_ENTRY_free(
 
 /// X509_NAME_ENTRY_get_data returns `entry`'s attribute value, represented as an
 /// `ASN1_STRING`. This value may have any ASN.1 type, so callers must check the
-/// type before interpreting the contents. This function returns a non-const
-/// pointer for OpenSSL compatibility, but callers should not mutate the result.
-/// Doing so will break internal invariants in the library.
+/// type before interpreting the contents.
 ///
 /// See `ASN1_STRING` for how values are represented in this library. Where a
 /// specific `ASN1_STRING` representation exists, that representation is used.
@@ -24006,6 +24065,10 @@ external void X509_NAME_ENTRY_free(
 /// IDENTIFIER, and BOOLEAN attribute values are represented as `V_ASN1_OTHER`,
 /// because their usual representation in this library is not
 /// `ASN1_STRING`-compatible.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_STRING> Function(ffi.Pointer<X509_NAME_ENTRY>)>(
   symbol: 'bssl_dart_X509_NAME_ENTRY_get_data',
@@ -24014,9 +24077,11 @@ external ffi.Pointer<ASN1_STRING> X509_NAME_ENTRY_get_data(
   ffi.Pointer<X509_NAME_ENTRY> entry,
 );
 
-/// X509_NAME_ENTRY_get_object returns `entry`'s attribute type. This function
-/// returns a non-const pointer for OpenSSL compatibility, but callers should not
-/// mutate the result. Doing so will break internal invariants in the library.
+/// X509_NAME_ENTRY_get_object returns `entry`'s attribute type.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in the library.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_OBJECT> Function(ffi.Pointer<X509_NAME_ENTRY>)>(
   symbol: 'bssl_dart_X509_NAME_ENTRY_get_object',
@@ -24599,8 +24664,8 @@ external ffi.Pointer<EVP_PKEY> X509_PUBKEY_get0(
 /// If `out_alg` is not NULL, it sets `*out_alg` to the AlgorithmIdentifier.
 ///
 /// All pointers outputted by this function are internal to `pub` and must not be
-/// freed by the caller. Additionally, although some outputs are non-const,
-/// callers must not mutate the resulting objects.
+/// freed by the caller. Additionally, although some outputs are non-const for
+/// historical reasons, callers must not mutate the resulting objects.
 ///
 /// Note: X.509 SubjectPublicKeyInfo structures store the encoded public key as a
 /// BIT STRING. `*out_key` and `*out_key_len` will silently pad the key with zero
@@ -25043,8 +25108,10 @@ external int X509_REQ_get_signature_nid(
   ffi.Pointer<X509_REQ> req,
 );
 
-/// X509_REQ_get_subject_name returns `req`'s subject name. Note this function is
-/// not const-correct for legacy reasons.
+/// X509_REQ_get_subject_name returns `req`'s subject name.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_NAME> Function(ffi.Pointer<X509_REQ>)>(
   symbol: 'bssl_dart_X509_REQ_get_subject_name',
@@ -25334,8 +25401,11 @@ external ffi.Pointer<ASN1_INTEGER> X509_REVOKED_get0_serialNumber(
 );
 
 /// X509_REVOKED_get_ext returns the extension in `x` at index `loc`, or NULL if
-/// `loc` is out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// `loc` is out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x`.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<X509_EXTENSION> Function(ffi.Pointer<X509_REVOKED>, ffi.Int)
@@ -27260,9 +27330,9 @@ external ffi.Pointer<EVP_PKEY> X509_get0_pubkey(
 /// X509_get0_pubkey_bitstr returns the BIT STRING portion of `x509`'s public
 /// key. Note this does not contain the AlgorithmIdentifier portion.
 ///
-/// WARNING: This function returns a non-const pointer for OpenSSL compatibility,
-/// but the caller must not modify the resulting object. Doing so will break
-/// internal invariants in `x509`.
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x509`.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<ASN1_BIT_STRING> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get0_pubkey_bitstr',
@@ -27381,9 +27451,11 @@ external ffi.Pointer<stack_st_OPENSSL_STRING> X509_get1_ocsp(
   ffi.Pointer<X509> x509,
 );
 
-/// X509_get_X509_PUBKEY returns the public key of `x509`. Note this function is
-/// not const-correct for legacy reasons. Callers should not modify the returned
-/// object.
+/// X509_get_X509_PUBKEY returns the public key of `x509`.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Use `X509_set_issuer_name` to
+/// modify the issuer name.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_PUBKEY> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get_X509_PUBKEY',
@@ -27470,8 +27542,11 @@ external int X509_get_ex_new_index(
 );
 
 /// X509_get_ext returns the extension in `x` at index `loc`, or NULL if `loc` is
-/// out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Doing so will break internal
+/// invariants in `x`.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_EXTENSION> Function(ffi.Pointer<X509>, ffi.Int)>(
   symbol: 'bssl_dart_X509_get_ext',
@@ -27577,6 +27652,10 @@ external int X509_get_extension_flags(
 );
 
 /// X509_get_issuer_name returns `x509`'s issuer.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Use `X509_set_issuer_name` to
+/// modify the issuer name.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_NAME> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get_issuer_name',
@@ -27677,6 +27756,10 @@ external int X509_get_signature_nid(
 );
 
 /// X509_get_subject_name returns `x509`'s subject.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object. Use `X509_set_subject_name` to
+/// modify the subject name.
 @meta.RecordUse()
 @ffi.Native<ffi.Pointer<X509_NAME> Function(ffi.Pointer<X509>)>(
   symbol: 'bssl_dart_X509_get_subject_name',
@@ -28106,6 +28189,20 @@ external int X509_set_subject_name(
   ffi.Pointer<X509_NAME> name,
 );
 
+/// X509_set_unsigned fills in the placeholder fields in `x509` to make an
+/// unsigned certificate (RFC 9925) and returns one on success or zero on error.
+/// It sets the signature algorithm to id-alg-unsigned and the signature value to
+/// the empty string. If the issuer is empty, it additionally sets the issuer to
+/// the id-rdna-unsigned placeholder value. Otherwise, it retains the existing
+/// issuer value.
+@meta.RecordUse()
+@ffi.Native<ffi.Int Function(ffi.Pointer<X509>)>(
+  symbol: 'bssl_dart_X509_set_unsigned',
+)
+external int X509_set_unsigned(
+  ffi.Pointer<X509> x509,
+);
+
 /// X509_set_version sets `x509`'s version to `version`, which should be one of
 /// the `X509V_VERSION_*` constants. It returns one on success and zero on error.
 ///
@@ -28369,8 +28466,10 @@ external ffi.Pointer<X509_EXTENSION> X509v3_delete_ext(
 );
 
 /// X509v3_get_ext returns the extension in `x` at index `loc`, or NULL if `loc`
-/// is out of bounds. This function returns a non-const pointer for OpenSSL
-/// compatibility, but callers should not mutate the result.
+/// is out of bounds.
+///
+/// TODO(crbug.com/442860745): This function should return a const pointer.
+/// Callers should not modify the returned object.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<X509_EXTENSION> Function(
@@ -28775,9 +28874,6 @@ external ffi.Pointer<ASN1_T61STRING> d2i_ASN1_T61STRING(
 
 /// d2i_ASN1_TIME parses up to `len` bytes from `*inp` as a DER-encoded X.509
 /// Time (RFC 5280), as described in `d2i_SAMPLE`.
-///
-/// TODO(https://crbug.com/boringssl/354): This function currently also accepts
-/// BER, but this will be removed in the future.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ASN1_TIME> Function(
@@ -28830,9 +28926,6 @@ external ffi.Pointer<ASN1_UNIVERSALSTRING> d2i_ASN1_UNIVERSALSTRING(
 
 /// d2i_ASN1_UTCTIME parses up to `len` bytes from `*inp` as a DER-encoded
 /// ASN.1 UTCTime, as described in `d2i_SAMPLE`.
-///
-/// TODO(https://crbug.com/boringssl/354): This function currently also accepts
-/// BER, but this will be removed in the future.
 @meta.RecordUse()
 @ffi.Native<
   ffi.Pointer<ASN1_UTCTIME> Function(
@@ -32408,8 +32501,6 @@ typedef BLAKE2B_CTX = blake2b_state_st;
 typedef BN_CTX = bignum_ctx;
 typedef BN_GENCB = bn_gencb_st;
 typedef BN_MONT_CTX = bn_mont_ctx_st;
-typedef BN_ULONG = ffi.Uint64;
-typedef DartBN_ULONG = int;
 typedef BUF_MEM = buf_mem_st;
 typedef CBB = cbb_st;
 typedef CBS = cbs_st;
@@ -32958,7 +33049,7 @@ const int EVP_MAX_IV_LENGTH = 16;
 
 const int EVP_MAX_KEY_LENGTH = 64;
 
-const int EVP_MAX_MD_BLOCK_SIZE = 136;
+const int EVP_MAX_MD_BLOCK_SIZE = 168;
 
 const int EVP_MAX_MD_DATA_SIZE = 240;
 
@@ -33452,6 +33543,8 @@ const int NID_aes_256_ofb128 = 428;
 const int NID_aes_256_xts = 914;
 
 const int NID_alg_mtcProof = 976;
+
+const int NID_alg_unsigned = 979;
 
 const int NID_algorithm = 376;
 
@@ -34652,6 +34745,8 @@ const int NID_rc5_ecb = 121;
 const int NID_rc5_ofb64 = 123;
 
 const int NID_rdna_trustAnchorID = 977;
+
+const int NID_rdna_unsigned = 980;
 
 const int NID_registeredAddress = 870;
 
@@ -36328,6 +36423,8 @@ const int X509_V_ERR_UNSUPPORTED_NAME_SYNTAX = 53;
 
 const int X509_V_FLAG_ALLOW_PROXY_CERTS = 64;
 
+const int X509_V_FLAG_ALLOW_SHA1 = 33554432;
+
 const int X509_V_FLAG_ALLOW_TIMEZONE_OFFSET = 16777216;
 
 const int X509_V_FLAG_CB_ISSUER_CHECK = 1;
@@ -36363,8 +36460,6 @@ const int X509_V_FLAG_TRUSTED_FIRST = 0;
 const int X509_V_FLAG_USE_CHECK_TIME = 2;
 
 const int X509_V_FLAG_USE_DELTAS = 8192;
-
-const int X509_V_FLAG_USE_MTC_DRAFT_PLANTS_07 = 4194304;
 
 const int X509_V_FLAG_X509_STRICT = 0;
 
@@ -36573,7 +36668,7 @@ final class bignum_ctx extends ffi.Opaque {}
 final class bignum_st extends ffi.Struct {
   /// d is a pointer to an array of `width` `BN_BITS2`-bit chunks in
   /// little-endian order. This stores the absolute value of the number.
-  external ffi.Pointer<BN_ULONG> d;
+  external ffi.Pointer<ffi.UintPtr> d;
 
   /// width is the number of elements of `d` which are valid. This value is not
   /// necessarily minimal; the most-significant words of `d` may be zero.
@@ -36606,7 +36701,7 @@ final class bignum_st extends ffi.Struct {
 
   static ffi.Pointer<bignum_st> $allocate(
     ffi.Allocator $allocator, {
-    required ffi.Pointer<BN_ULONG> d,
+    required ffi.Pointer<ffi.UintPtr> d,
     required int width,
     required int dmax,
     required int neg,
