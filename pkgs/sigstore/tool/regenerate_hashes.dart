@@ -7,81 +7,249 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:args/args.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:sigstore/src/hook_helpers/builder.dart';
+import 'package:sigstore/src/hook_helpers/hashes.dart' as current;
 
+const _hashesFile = 'lib/src/hook_helpers/hashes.dart';
+
+/// Pins the prebuilt libraries of a GitHub release in
+/// `lib/src/hook_helpers/hashes.dart`: the repository, the tag, the commit
+/// they were built from, and the SHA-256 hashes of the release assets built by
+/// `tool/precompile_binaries.dart`.
+///
+/// Usage: `dart tool/regenerate_hashes.dart [options] [tag]`
+///
+/// Without arguments, re-pins the current release. The `pin` job of
+/// `.github/workflows/sigstore_binaries.yaml` passes the new release's tag,
+/// `--repository`, `--source-commit`, and `--assets` with the libraries it
+/// just built.
 Future<void> main(List<String> args) async {
-  if (args.isEmpty) {
-    print('Usage: dart tool/regenerate_hashes.dart <github-release-tag>');
-    exit(1);
+  final parser = ArgParser()
+    ..addOption(
+      'repository',
+      help: 'The GitHub repository (owner/name) of the release.',
+      defaultsTo: current.releaseRepository,
+    )
+    ..addOption(
+      'source-commit',
+      help:
+          'The commit of this repository that the libraries were built from. '
+          'Defaults to the commit of the tag, looked up with git ls-remote.',
+    )
+    ..addOption(
+      'assets',
+      help:
+          'A directory with the release assets to hash instead of downloading '
+          'them.',
+    )
+    ..addFlag('help', abbr: 'h', negatable: false);
+  final ArgResults options;
+  try {
+    options = parser.parse(args);
+    if (options.rest.length > 1) {
+      throw FormatException('Expected at most one tag, got ${options.rest}.');
+    }
+  } on FormatException catch (e) {
+    stderr.writeln('${e.message}\n\n${_usage(parser)}');
+    exit(64);
   }
-  final version = args[0];
-  final httpClient = HttpClient();
+  if (options.flag('help')) {
+    stdout.writeln(_usage(parser));
+    return;
+  }
 
-  print('Checking hashes for $version');
+  final repository = options.option('repository')!;
+  final tag = options.rest.isNotEmpty
+      ? options.rest.single
+      : current.releaseTag;
+  final assetsDir = options.option('assets');
+  final sourceCommit =
+      options.option('source-commit') ??
+      await _sourceCommit(repository: repository, tag: tag);
+
+  stdout.writeln(
+    assetsDir == null
+        ? 'Hashing the assets of release $tag of $repository...'
+        : 'Hashing the assets of release $tag of $repository in $assetsDir...',
+  );
+
   final fileHashes = <(String, String), String>{};
   final missing = <String>[];
-  for (final rustTarget in allTargets) {
-    for (final libraryType in ['dynamic', 'static']) {
-      final uri = Uri.parse(
-        'https://github.com/mosuem/sigstore/releases/'
-        'download/$version/libsigstore_ffi-$libraryType-$rustTarget',
-      );
-      print('Fetching from $uri');
-      try {
-        final request = await httpClient.getUrl(uri);
-        final response = await request.close();
-        if (response.statusCode != 200) {
-          print('Not found at $uri (status ${response.statusCode})');
-          missing.add('libsigstore_ffi-$libraryType-$rustTarget');
+  final httpClient = HttpClient()
+    ..findProxy = HttpClient.findProxyFromEnvironment;
+  try {
+    for (final rustTarget in allTargets) {
+      for (final libraryType in ['dynamic', 'static']) {
+        final assetName = 'libsigstore_ffi-$libraryType-$rustTarget';
+        final List<int>? bytes;
+        if (assetsDir != null) {
+          final file = File.fromUri(
+            Directory(assetsDir).uri.resolve(assetName),
+          );
+          if (!await file.exists()) {
+            stdout.writeln('  Missing: ${file.path}');
+            bytes = null;
+          } else {
+            bytes = await file.readAsBytes();
+          }
+        } else {
+          final uri = Uri.parse(
+            'https://github.com/$repository/releases/download/$tag/$assetName',
+          );
+          bytes = await _fetch(httpClient, uri);
+        }
+        if (bytes == null) {
+          missing.add(assetName);
           continue;
         }
-        final builder = BytesBuilder(copy: false);
-        await response.forEach(builder.add);
-        final bytes = builder.takeBytes();
         final fileHash = sha256.convert(bytes).toString();
         fileHashes[(rustTarget, libraryType)] = fileHash;
-        print('Target $rustTarget ($libraryType): $fileHash');
-      } catch (e) {
-        print('Error fetching $uri: $e');
-        missing.add('libsigstore_ffi-$libraryType-$rustTarget');
+        stdout.writeln('  $assetName: $fileHash');
       }
     }
+  } finally {
+    httpClient.close(force: true);
   }
-  httpClient.close(force: true);
 
   if (missing.isNotEmpty) {
     // `fetch` mode refuses to download assets without a pinned hash, so a
     // release missing any of the supported targets would break consumers on
-    // those platforms. Rerun `release-binaries.yml` for `version` instead of
-    // committing a partial table.
+    // those platforms. Rerun `sigstore_binaries.yaml` instead of committing a
+    // partial table.
     stderr.writeln(
-      'Release $version is missing ${missing.length} of the expected assets, '
-      'not updating hashes.dart:\n  ${missing.join('\n  ')}',
+      'Release $tag of $repository is missing ${missing.length} of the '
+      'expected assets, not updating $_hashesFile:\n  ${missing.join('\n  ')}',
     );
     exit(1);
   }
 
-  await File('lib/src/hook_helpers/hashes.dart').writeAsString('''
-// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
-// for details. All rights reserved. Use of this source code is governed by a
-// BSD-style license that can be found in the LICENSE file.
+  final buffer = StringBuffer()
+    ..writeln(
+      '// Copyright (c) 2026, the Dart project authors.  Please see the '
+      'AUTHORS file',
+    )
+    ..writeln(
+      '// for details. All rights reserved. Use of this source code is '
+      'governed by a',
+    )
+    ..writeln(
+      '// BSD-style license that can be found in the LICENSE file.',
+    )
+    ..writeln()
+    ..writeln('// coverage:ignore-file')
+    ..writeln('// ignore_for_file: public_member_api_docs')
+    ..writeln()
+    ..writeln('// THIS FILE IS GENERATED BY `tool/regenerate_hashes.dart`.')
+    ..writeln()
+    ..writeln(
+      '/// The GitHub repository of the release with the prebuilt libraries.',
+    )
+    ..writeln("const releaseRepository = '$repository';")
+    ..writeln()
+    ..writeln('/// The tag of the release with the prebuilt libraries.')
+    ..writeln("const releaseTag = '$tag';")
+    ..writeln()
+    ..writeln(
+      '/// The commit of this repository that the libraries were built from, '
+      'or empty',
+    )
+    ..writeln('/// if they were built elsewhere. The `analyze` job of')
+    ..writeln(
+      '/// .github/workflows/sigstore.yaml checks that the native sources '
+      "haven't",
+    )
+    ..writeln('/// changed since.')
+    ..writeln("const sourceCommit = '$sourceCommit';")
+    ..writeln()
+    ..writeln('const fileHashes = <(String, String), String>{');
+  for (final entry in fileHashes.entries) {
+    buffer
+      ..writeln("  ('${entry.key.$1}', '${entry.key.$2}'):")
+      ..writeln("      '${entry.value}',");
+  }
+  buffer.writeln('};');
 
-// coverage:ignore-file
-// ignore_for_file: public_member_api_docs
-
-// THIS FILE IS AUTOGENERATED BY `tool/regenerate_hashes.dart`. TO UPDATE, RUN
-//
-//    dart tool/regenerate_hashes.dart <github tag>
-//
-
-const version = '$version';
-
-const fileHashes = <(String, String), String>{
-${fileHashes.map((key, value) => MapEntry("('${key.$1}', '${key.$2}')", "'$value'")).entries.map((e) => '  ${e.key}:\n      ${e.value},').join('\n')}
-};
-''');
-  print(
-    'Updated lib/src/hook_helpers/hashes.dart with ${fileHashes.length} hashes.',
+  await File(_hashesFile).writeAsString(buffer.toString());
+  final format = await Process.run(Platform.resolvedExecutable, [
+    'format',
+    _hashesFile,
+  ]);
+  if (format.exitCode != 0) {
+    stderr.writeln('dart format failed:\n${format.stdout}\n${format.stderr}');
+    exit(format.exitCode);
+  }
+  stdout.writeln(
+    'Updated $_hashesFile with the ${fileHashes.length} hashes of release '
+    '$tag of $repository'
+    '${sourceCommit.isEmpty ? '' : ', built from $sourceCommit'}.',
   );
+}
+
+String _usage(ArgParser parser) =>
+    'Usage: dart tool/regenerate_hashes.dart [options] [tag]\n\n'
+    'Pins the prebuilt libraries of the GitHub release [tag] (default: '
+    '${current.releaseTag}).\n\n'
+    '${parser.usage}';
+
+Future<String> _sourceCommit({
+  required String repository,
+  required String tag,
+}) async {
+  if (repository == current.releaseRepository && tag == current.releaseTag) {
+    return current.sourceCommit;
+  }
+  if (!tag.startsWith('sigstore-binaries-')) {
+    // A release of another repository, such as mosuem/sigstore.
+    return '';
+  }
+  final result = await Process.run('git', [
+    'ls-remote',
+    'https://github.com/$repository.git',
+    'refs/tags/$tag',
+    'refs/tags/$tag^{}',
+  ]);
+  if (result.exitCode != 0) {
+    stderr.writeln(
+      'Failed to look up the commit of tag $tag with git ls-remote:\n'
+      '${result.stderr}\n'
+      'Pass it with --source-commit.',
+    );
+    exit(1);
+  }
+  final lines = (result.stdout as String).trim().split('\n');
+  final commit = lines.last.split(RegExp(r'\s+')).first;
+  if (!RegExp(r'^[0-9a-f]{40}$').hasMatch(commit)) {
+    stderr.writeln(
+      'Tag $tag not found in $repository. Pass the commit the libraries were '
+      'built from with --source-commit.',
+    );
+    exit(1);
+  }
+  return commit;
+}
+
+Future<List<int>?> _fetch(HttpClient httpClient, Uri uri) async {
+  try {
+    final request = await httpClient.getUrl(uri);
+    final response = await request.close();
+    if (response.statusCode == HttpStatus.notFound) {
+      stdout.writeln('  Missing: $uri');
+      return null;
+    }
+    if (response.statusCode != HttpStatus.ok) {
+      stderr.writeln(
+        'Not updating $_hashesFile: $uri returned '
+        'status ${response.statusCode}.',
+      );
+      exit(1);
+    }
+    final builder = BytesBuilder(copy: false);
+    await response.forEach(builder.add);
+    return builder.takeBytes();
+  } catch (e) {
+    stderr.writeln('Not updating $_hashesFile: error fetching $uri: $e');
+    exit(1);
+  }
 }

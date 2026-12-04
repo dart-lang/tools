@@ -11,7 +11,8 @@ import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:hooks/hooks.dart';
 import 'package:sigstore/src/hook_helpers/builder.dart';
-import 'package:sigstore/src/hook_helpers/hashes.dart' show fileHashes, version;
+import 'package:sigstore/src/hook_helpers/hashes.dart'
+    show fileHashes, releaseRepository, releaseTag;
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
@@ -131,9 +132,9 @@ final class FetchMode extends BuildMode {
           .join(', ');
       throw UnsupportedError(
         'package:sigstore has no precompiled $libraryType library for '
-        '$rustTarget in release $version (available: $supported). Build it '
-        'from source instead by setting the `checkout` build mode in the '
-        'pubspec of your application:\n'
+        '$rustTarget in release $releaseTag of $releaseRepository '
+        '(available: $supported). Build it from source instead by setting the '
+        '`checkout` build mode in the pubspec of your application:\n'
         'hooks:\n'
         '  user_defines:\n'
         '    sigstore:\n'
@@ -141,11 +142,12 @@ final class FetchMode extends BuildMode {
       );
     }
 
-    final httpClient = HttpClient();
+    final httpClient = HttpClient()
+      ..findProxy = HttpClient.findProxyFromEnvironment;
     try {
       final dylibRemoteUri = Uri.parse(
-        'https://github.com/mosuem/sigstore/releases/'
-        'download/$version/libsigstore_ffi-$libraryType-$rustTarget',
+        'https://github.com/$releaseRepository/releases/'
+        'download/$releaseTag/libsigstore_ffi-$libraryType-$rustTarget',
       );
       final request = await httpClient.getUrl(dylibRemoteUri);
       final response = await request.close();

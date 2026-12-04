@@ -1,0 +1,256 @@
+# Builds the prebuilt libraries that hook/build.dart downloads in the `fetch`
+# build mode, attaches them to a `sigstore-binaries-<date>-<commit>` GitHub
+# pre-release, and opens a pull request that pins their SHA-256 hashes in
+# lib/src/hook_helpers/hashes.dart.
+#
+# Runs when a change to the Rust sources or this pipeline lands on main, and on
+# `workflow_dispatch` on main. The `analyze` job of sigstore.yaml checks that
+# the pinned libraries were built from the current native sources, so a release
+# of package:sigstore can't ship stale ones: merge the pin pull request first.
+#
+# Pull requests that change the pipeline or the native build only run the
+# `precompile` job, as does `workflow_dispatch` on other branches, and upload
+# workflow artifacts without creating a release.
+name: package:sigstore binaries
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/sigstore_binaries.yaml'
+      - 'pkgs/sigstore/rust/**'
+      - 'pkgs/sigstore/lib/src/hook_helpers/builder.dart'
+      - 'pkgs/sigstore/tool/precompile_binaries.dart'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/sigstore_binaries.yaml'
+      - 'pkgs/sigstore/rust/**'
+      - 'pkgs/sigstore/lib/src/hook_helpers/builder.dart'
+      - 'pkgs/sigstore/tool/precompile_binaries.dart'
+  workflow_dispatch:
+
+# Releases are named after the commit, so builds of the same ref run one after
+# the other instead of racing for the release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  precompile:
+    name: Precompile (${{ matrix.rust-target }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write # To sign the provenance attestations of the libraries.
+      attestations: write # To store the attestations with the repository.
+    defaults:
+      run:
+        working-directory: pkgs/sigstore/
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in sync with `allTargets` in lib/src/hook_helpers/builder.dart.
+        include:
+          - os: ubuntu-22.04
+            rust-target: x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04-arm
+            rust-target: aarch64-unknown-linux-gnu
+          - os: macos-15
+            rust-target: aarch64-apple-darwin
+          - os: macos-15
+            rust-target: x86_64-apple-darwin
+          - os: windows-latest
+            rust-target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: stable
+      - name: Ensure Rust target is installed
+        env:
+          RUST_TARGET: ${{ matrix.rust-target }}
+        run: rustup target add "$RUST_TARGET"
+      - name: Install dependencies
+        run: dart pub get
+      - name: Precompile the libraries
+        env:
+          RUST_TARGET: ${{ matrix.rust-target }}
+        run: dart tool/precompile_binaries.dart --target="$RUST_TARGET" --out-dir=build/binaries
+      - name: List the libraries
+        run: ls -l build/binaries
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: binaries-${{ matrix.rust-target }}
+          path: pkgs/sigstore/build/binaries/*
+          if-no-files-found: error
+      # Verify with `gh attestation verify <file> --repo dart-lang/tools`.
+      - name: Attest the provenance of the release libraries
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: pkgs/sigstore/build/binaries/*
+
+  # Skip creating a new release and pin PR when the built libraries have the
+  # same hashes as the pinned ones, unless the native sources changed since
+  # `sourceCommit` or this is a manual `workflow_dispatch` run.
+  changes:
+    name: Compare the hashes with the pinned ones
+    needs: precompile
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    defaults:
+      run:
+        working-directory: pkgs/sigstore/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Install dependencies
+        run: dart pub get
+      - id: diff
+        run: |
+          dart tool/regenerate_hashes.dart --assets "$GITHUB_WORKSPACE/release-assets"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+             ! git diff --exit-code ||
+             ! ./tool/check_prebuilt_binaries.sh --exit-code; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Attach the binaries to a GitHub release
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # To create the release and upload its assets.
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create the GitHub release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          id="$(date -u +%Y%m%d)-${COMMIT::12}"
+          tag="sigstore-binaries-$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --prerelease --target "$COMMIT" \
+              --title "package:sigstore binaries $tag" \
+              --notes "The prebuilt Rust FFI libraries for package:sigstore, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Verify a library with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+          fi
+          # lib/src/hook_helpers/hashes.dart pins the hashes of the assets, so
+          # never replace them. Delete a failed release to rebuild a commit.
+          if [ "$(gh release view "$tag" --json assets --jq '.assets | length')" -ne 0 ]; then
+            echo "::error::Release $tag already has assets. Delete the release to upload new ones."
+            exit 1
+          fi
+          gh release upload "$tag" release-assets/*
+          echo "Created $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+
+  # Pins the hashes of the release in hashes.dart. The Dart Bot token is needed
+  # so that the PR's CI runs, including the `fetch-mode` tests.
+  pin:
+    name: Open the pull request that pins the binaries
+    needs: release
+    if: github.repository_owner == 'dart-lang'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # To push the branch of the pull request.
+      pull-requests: write # To open the pull request.
+    steps:
+      - name: Generate Dart Bot token
+        id: generate-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ vars.ECOSYSTEM_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ECOSYSTEM_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          token: ${{ steps.generate-token.outputs.token }}
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Install dependencies
+        working-directory: pkgs/sigstore/
+        run: dart pub get
+      - name: Pin the hashes
+        working-directory: pkgs/sigstore/
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          COMMIT: ${{ github.sha }}
+          GH_REPO: ${{ github.repository }}
+        run: dart tool/regenerate_hashes.dart --repository "$GH_REPO" --source-commit "$COMMIT" --assets "$GITHUB_WORKSPACE/release-assets" "$TAG"
+      - name: Create pull request
+        id: create-pr
+        uses: peter-evans/create-pull-request@b7e12f4cd17744801df77793f3a957539f56fe2c
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
+          committer: dart-ecosystem-bot <dart-ecosystem-bot@google.com>
+          author: dart-ecosystem-bot <dart-ecosystem-bot@google.com>
+          base: main
+          add-paths: pkgs/sigstore/lib/src/hook_helpers/hashes.dart
+          commit-message: "[sigstore] Pin the prebuilt binaries of ${{ needs.release.outputs.tag }}"
+          branch: "sigstore-pin-binaries-${{ needs.release.outputs.id }}"
+          title: "[sigstore] Pin the prebuilt binaries of ${{ needs.release.outputs.tag }}"
+          body: >-
+            Pins the SHA-256 hashes of the prebuilt libraries of
+            [`${{ needs.release.outputs.tag }}`](${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }}),
+            built from ${{ github.sha }} by
+            [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            of `sigstore_binaries.yaml`.
+
+
+            The `fetch-mode` jobs download and test them in the `fetch` build
+            mode.
+          labels: skip-changelog-check
+          delete-branch: true
+      # Each run supersedes the bot's earlier pull requests of this kind, so
+      # close them instead of leaving them for someone to clean up.
+      - name: Close superseded pull requests
+        if: steps.create-pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_PR: ${{ steps.create-pr.outputs.pull-request-number }}
+          BRANCH_PREFIX: sigstore-pin-binaries-
+        run: |
+          gh pr list --state open --limit 100 --json number,headRefName,author |
+            jq -r --arg prefix "$BRANCH_PREFIX" --argjson new "$NEW_PR" \
+              '.[] | select(.author.login == "app/dart-ecosystem-bot")
+                   | select(.headRefName | startswith($prefix))
+                   | select(.number != $new) | .number' |
+            while read -r pr; do
+              gh pr close "$pr" --delete-branch --comment "Superseded by #$NEW_PR."
+            done
