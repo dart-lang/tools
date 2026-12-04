@@ -134,7 +134,7 @@ final class Event {
   /// * [transitiveFileLineCountPercentiles] - JSON-encoded percentile values
   ///   for the number of lines in the transitive workspace files.
   ///
-  /// This allows us to understand how big is the workspace, and how it changed
+  /// This allows us to understand how big the workspace is, and how it changed
   /// over the reported period.
   ///
   /// The background analysis group includes:
@@ -153,13 +153,16 @@ final class Event {
   /// * [libraryDiagnosticsBundleFailures] - the counts of requirement failures
   ///   for library diagnostics bundles. The key is the `kindId` of the
   ///   `RequirementFailure`.
+  /// * [analysisReason] - the reason for re-creating the analysis context
+  ///   collection and hence re-analyzing the IDE workspace.
   ///
-  /// This allows us to understand how many files were scheduled for analysis,
-  /// and how many of these files are served from the cache, because we
-  /// determined that the change that caused them to be scheduled for analysis
-  /// actually does not affect resolution and the set of diagnostics, e.g.
-  /// because the change was in a method body, or to an API that does not
-  /// affect this specific file (if fine-grained dependencies enabled).
+  /// This allows us to understand why analysis was performed, how many files
+  /// were scheduled for analysis, and how many of these files are served from
+  /// the cache, because we determined that the change that caused them to be
+  /// scheduled for analysis actually does not affect resolution and the set of
+  /// diagnostics, e.g. because the change was in a method body, or to an API
+  /// that does not affect this specific file (if fine-grained dependencies
+  /// enabled).
   Event.analysisStatistics({
     required String workingDuration,
     required bool withFineDependencies,
@@ -178,6 +181,7 @@ final class Event {
     required int produceErrorsDurationMs,
     required int produceErrorsElementsDurationMs,
     required String libraryDiagnosticsBundleFailures,
+    String? analysisReason,
   }) : this._(
          eventName: DashEvent.analysisStatistics,
          eventData: {
@@ -201,6 +205,7 @@ final class Event {
            'produceErrorsDurationMs': produceErrorsDurationMs,
            'produceErrorsElementsDurationMs': produceErrorsElementsDurationMs,
            'libraryDiagnosticsBundleFailures': libraryDiagnosticsBundleFailures,
+           'analysisReason': ?analysisReason,
          },
        );
 
@@ -576,6 +581,27 @@ final class Event {
          },
        );
 
+  /// Event that contains the number of times a diagnostic with a given code has
+  /// been reported.
+  ///
+  /// * [code] - the code of the diagnostics that were reported.
+  ///
+  /// * [count] - the number of times a diagnostic with a given code has been
+  ///   reported.
+  ///
+  /// This event can, and often will, be sent multiple times in a single
+  /// session. For example, if a single run of `dart analyze` reports two
+  /// diagnostics with different codes, then two events will be sent, one for
+  /// each diagnostic code.
+  ///
+  /// In longer running sessions, such as the analysis server, multiple events
+  /// for the same diagnostic code can be sent within the same session.
+  Event.diagnosticReportedCount({required String code, required int count})
+    : this._(
+        eventName: DashEvent.diagnosticReportedCount,
+        eventData: {'code': code, 'count': count},
+      );
+
   /// Event that contains the results for a specific doctor validator.
   ///
   /// * [validatorName] - the name for the doctor validator.
@@ -921,18 +947,119 @@ final class Event {
         eventData: {'rss': rss, 'periodSec': ?periodSec, 'mbPerSec': ?mbPerSec},
       );
 
-  /// Event that is emitted by the analysis server for `dart migrate`.
+  /// Event that is emitted by the analysis server for each round of a
+  /// `dart migrate` request, which runs the requested steps for the packages
+  /// at one SDK version.
   ///
-  /// * [type] - the kind of migrate event, which decides what [additionalData]
-  ///   holds. For example, `run` for a whole migration, or `round` for one of
-  ///   its SDK version steps.
+  /// * [fromSdkVersion] - the SDK version the round's packages start at, as
+  ///   its major and minor parts, such as `3.11`.
   ///
-  /// * [additionalData] - the data for the event, which depends on [type].
-  Event.migrateEvent({required String type, CustomMetrics? additionalData})
-    : this._(
-        eventName: DashEvent.migrateEvent,
-        eventData: {'type': type, ...?additionalData?.toMap()},
-      );
+  /// * [packagesAtStart] - the number of packages in the round when it
+  ///   starts.
+  ///
+  /// * [packagesAtEnd] - the number of packages in the round that haven't
+  ///   stopped when the round ends.
+  ///
+  /// * [failures] - JSON-encoded map from a failure reason code to the number
+  ///   of the round's packages that stopped for it, such as `{"b2":1,"h1":1}`.
+  ///   It's omitted when no package stopped.
+  ///
+  /// * [prepareDurationMs] - the milliseconds spent in the prepare step. It's
+  ///   omitted when the step doesn't run.
+  ///
+  /// * [bumpDurationMs] - the milliseconds spent in the bump step. It's
+  ///   omitted when the step doesn't run.
+  ///
+  /// * [cleanupDurationMs] - the milliseconds spent in the clean up step. It's
+  ///   omitted when the step doesn't run.
+  ///
+  /// * [totalDurationMs] - the milliseconds the whole round took. It can be
+  ///   more than the sum of [prepareDurationMs], [bumpDurationMs] and
+  ///   [cleanupDurationMs] because it also includes work outside those steps,
+  ///   such as validating the round's packages.
+  ///
+  /// * [migrateSessionId] - the same value as the [Event.migrateRun] event of
+  ///   the request the round belongs to.
+  Event.migrateRound({
+    required String fromSdkVersion,
+    required int packagesAtStart,
+    required int packagesAtEnd,
+    String? failures,
+    int? prepareDurationMs,
+    int? bumpDurationMs,
+    int? cleanupDurationMs,
+    required int totalDurationMs,
+    required int migrateSessionId,
+  }) : this._(
+         eventName: DashEvent.migrateRound,
+         eventData: {
+           'fromSdkVersion': fromSdkVersion,
+           'packagesAtStart': packagesAtStart,
+           'packagesAtEnd': packagesAtEnd,
+           'failures': ?failures,
+           'prepareDurationMs': ?prepareDurationMs,
+           'bumpDurationMs': ?bumpDurationMs,
+           'cleanupDurationMs': ?cleanupDurationMs,
+           'totalDurationMs': totalDurationMs,
+           'migrateSessionId': migrateSessionId,
+         },
+       );
+
+  /// Event that is emitted by the analysis server once for each `dart migrate`
+  /// request.
+  ///
+  /// * [fromSdkVersion] - the lowest SDK version the requested packages start
+  ///   at, as its major and minor parts, such as `3.11`. It's omitted when no
+  ///   package declares a supported minimum SDK version.
+  ///
+  /// * [toSdkVersion] - the SDK version the request migrates to, as its major
+  ///   and minor parts. It's omitted when there's no version to migrate to.
+  ///
+  /// * [targetSdk] - whether `--target-sdk` was passed.
+  ///
+  /// * [prepare] - whether the prepare step runs.
+  ///
+  /// * [bump] - whether the bump step runs.
+  ///
+  /// * [cleanup] - whether the clean up step runs.
+  ///
+  /// * [apply] - whether `--apply` was passed, rather than `--dry-run`.
+  ///
+  /// * [durationMs] - the milliseconds the server spent on the migration.
+  ///
+  /// * [cleanupCheckDurationMs] - the milliseconds spent looking for clean up
+  ///   fixes that are listed without being applied. It's omitted when there's
+  ///   no such check.
+  ///
+  /// * [migrateSessionId] - the time the migration started, in milliseconds
+  ///   since the epoch, which groups the [Event.migrateRound] events to this
+  ///   [Event.migrateRun].
+  Event.migrateRun({
+    String? fromSdkVersion,
+    String? toSdkVersion,
+    required bool targetSdk,
+    required bool prepare,
+    required bool bump,
+    required bool cleanup,
+    required bool apply,
+    required int durationMs,
+    int? cleanupCheckDurationMs,
+    required int migrateSessionId,
+  }) : this._(
+         eventName: DashEvent.migrateRun,
+         eventData: {
+           'fromSdkVersion': ?fromSdkVersion,
+           'toSdkVersion': ?toSdkVersion,
+           'targetSdk': targetSdk,
+           'prepare': prepare,
+           'bump': bump,
+           'cleanup': cleanup,
+           'apply': apply,
+           'durationMs': durationMs,
+           'cleanupCheckDurationMs': ?cleanupCheckDurationMs,
+           'migrateSessionId': migrateSessionId,
+         },
+       );
 
   /// Event that is emitted periodically to report the performance of analyzer
   /// plugins when handling requests.

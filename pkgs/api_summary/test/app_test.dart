@@ -7,10 +7,15 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+
 import 'package:api_summary/api_summary.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:test_descriptor/test_descriptor.dart' as d;
+import 'package:yaml/yaml.dart';
+
+import 'test_utils.dart';
 
 void main() {
   late Directory tempKernelDir;
@@ -68,15 +73,29 @@ void main() {
     () => expectApiSummaryClean(format: ApiSummaryFormat.yaml),
   );
 
-  test('rehydrated json renders identical text summary', () async {
-    final apiPackage = await apiSummary(_pkgDir());
-    final jsonSummary = ApiSummaryFormat.json.format(apiPackage);
-    final textSummary = ApiSummaryFormat.text.format(apiPackage);
-    final parsed = jsonDecode(jsonSummary) as Map<String, dynamic>;
-    final rehydrated = ApiSummary.fromJson(parsed);
+  test(
+    'checked-in api.json and api.yaml rehydrate to identical api.txt',
+    () async {
+      final pkgDir = _pkgDir();
+      final expectedText = File(p.join(pkgDir, 'api.txt')).readAsStringSync();
+      final jsonRaw = File(p.join(pkgDir, 'api.json')).readAsStringSync();
+      final yamlRaw = File(p.join(pkgDir, 'api.yaml')).readAsStringSync();
 
-    expect(rehydrated.toString(), equals(textSummary));
-  });
+      final fromJson = ApiSummary.fromJson(
+        jsonDecode(jsonRaw) as Map<String, dynamic>,
+      );
+      final fromYaml = ApiSummary.fromJson(
+        jsonDecode(jsonEncode(loadYaml(yamlRaw))) as Map<String, dynamic>,
+      );
+
+      expect(fromJson.toString(), equals(expectedText));
+      expect(fromYaml.toString(), equals(expectedText));
+      expect(fromYaml.toJson(), equals(fromJson.toJson()));
+
+      final livePackage = await apiSummary(pkgDir);
+      verifySummaryRoundTrip(livePackage);
+    },
+  );
 
   test('expectApiSummaryClean throws when golden file is missing', () async {
     final samplePkgDir = await _createSandboxPackage();
@@ -123,6 +142,622 @@ void main() {
                 contains('dart run api_summary --write'),
               ),
             ),
+      ),
+    );
+  });
+
+  test('expectApiSummaryClean and --check fail on lib/src/ non-public types '
+      'unless allowNonPublicTypes is true', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/internal.dart': 'class HiddenType {}\n',
+        'sample_pkg.dart': '''
+import 'src/internal.dart';
+
+HiddenType leak() => HiddenType();
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains('HiddenType'),
+            contains('package:sample_pkg/src/internal.dart'),
+          ),
+        ),
+      ),
+    );
+
+    final checkRes = await runCli(['-p', samplePkgDir, '--check']);
+    expect(checkRes.exitCode, equals(1));
+    expect(checkRes.stderr, contains('HiddenType'));
+    expect(checkRes.stderr, contains('--allow-non-public-types'));
+
+    final allowRes = await runCli([
+      '-p',
+      samplePkgDir,
+      '--check',
+      '--allow-non-public-types',
+    ]);
+    expect(allowRes.exitCode, equals(0), reason: '${allowRes.stderr}');
+
+    await expectApiSummaryClean(
+      packagePath: samplePkgDir,
+      customizer: const ApiSummaryCustomizer(allowNonPublicTypes: true),
+    );
+  });
+
+  test('expectApiSummaryClean and --check fail when primary barrel references '
+      'types only exported by sibling libraries', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/shared_a.dart': 'class SameName {}\n',
+        'src/shared_b.dart': 'class SameName {}\n',
+        'protocol.dart': '''
+export 'src/shared_a.dart';
+
+class ProtocolPacket {}
+enum ColumnType { text, integer }
+class CallbackArg {}
+class RecordFieldType {}
+class BoundType {}
+class AliasTarget {}
+class ExtendedTarget {}
+''',
+        'sample_pkg.dart': '''
+import 'protocol.dart' as proto;
+import 'src/shared_b.dart';
+
+export 'src/shared_b.dart';
+
+class ResultSet<T extends proto.BoundType> {
+  ResultSet({required proto.ProtocolPacket packet});
+  List<proto.ColumnType> get columns => const [];
+  (int, {proto.RecordFieldType meta}) readRow(
+    void Function(proto.CallbackArg) onItem,
+  ) => throw UnimplementedError();
+  proto.SameName get wrongSameName => throw UnimplementedError();
+  SameName get rightSameName => throw UnimplementedError();
+}
+
+typedef LeakedAlias = proto.AliasTarget;
+
+extension LeakedExt on proto.ExtendedTarget {
+  int get size => 0;
+}
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf([
+            contains('package:sample_pkg/sample_pkg.dart'),
+            contains('AliasTarget'),
+            contains('BoundType'),
+            contains('CallbackArg'),
+            contains('ColumnType'),
+            contains('ExtendedTarget'),
+            contains('ProtocolPacket'),
+            contains('RecordFieldType'),
+            contains('SameName (package:sample_pkg/src/shared_a.dart'),
+            contains('package:sample_pkg/protocol.dart'),
+            isNot(contains('package:sample_pkg/src/shared_b.dart')),
+          ]),
+        ),
+      ),
+    );
+
+    final checkRes = await runCli(['-p', samplePkgDir, '--check']);
+    expect(checkRes.exitCode, equals(1));
+    expect(checkRes.stderr, contains('ProtocolPacket'));
+
+    await expectApiSummaryClean(
+      packagePath: samplePkgDir,
+      customizer: const ApiSummaryCustomizer(allowNonPublicTypes: true),
+    );
+  });
+
+  test('expectApiSummaryClean and --check allow secondary entrypoints to '
+      'reference primary barrel types', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'sample_pkg.dart': '''
+class Request {}
+typedef Handler = void Function(Request);
+''',
+        'sample_pkg_io.dart': '''
+import 'sample_pkg.dart';
+
+void serve(Handler handler, Request initial) {}
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectApiSummaryClean(packagePath: samplePkgDir);
+
+    final checkRes = await runCli(['-p', samplePkgDir, '--check']);
+    expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+  });
+
+  test(
+    'expectApiSummaryClean and --check fail when primary barrel omits public '
+    'sealed subtype exported by secondary barrel',
+    () async {
+      final pkgDir = await _createSandboxPackage(
+        packageName: 'test',
+        libFiles: {
+          'src/s.dart': '''
+sealed class S {}
+final class Pub1 extends S {}
+final class Pub2 extends S {}
+''',
+          'test.dart': "export 'src/s.dart' show S, Pub1;\n",
+          'secondary.dart': "export 'src/s.dart' show Pub2;\n",
+        },
+      );
+
+      final writeRes = await runCli(['-p', pkgDir, '--write']);
+      expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+      expect(
+        File(p.join(pkgDir, 'api.txt')).readAsStringSync(),
+        contains(
+          'S (class extends Object, sealed (immediate subtypes: Pub1, Pub2))',
+        ),
+      );
+
+      await expectLater(
+        expectApiSummaryClean(packagePath: pkgDir),
+        throwsA(
+          isA<ApiSummaryVerificationException>().having(
+            (e) => e.message,
+            'message',
+            allOf([
+              contains('package:test/test.dart'),
+              contains(
+                'Pub2 (package:test/src/s.dart, '
+                'exported by package:test/secondary.dart)',
+              ),
+              isNot(contains('Pub1 (')),
+            ]),
+          ),
+        ),
+      );
+
+      final checkRes = await runCli(['-p', pkgDir, '--check']);
+      expect(checkRes.exitCode, equals(1));
+      expect(
+        checkRes.stderr,
+        allOf(
+          contains('Pub2'),
+          contains('exported by package:test/secondary.dart'),
+        ),
+      );
+
+      final writeJsonRes = await runCli([
+        '-p',
+        pkgDir,
+        '--write',
+        '--format=json',
+      ]);
+      expect(
+        writeJsonRes.exitCode,
+        equals(0),
+        reason: '${writeJsonRes.stderr}',
+      );
+      await expectLater(
+        expectApiSummaryClean(
+          packagePath: pkgDir,
+          format: ApiSummaryFormat.json,
+        ),
+        throwsA(
+          isA<ApiSummaryVerificationException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('Pub2'),
+              contains('exported by package:test/secondary.dart'),
+            ),
+          ),
+        ),
+      );
+
+      await expectApiSummaryClean(
+        packagePath: pkgDir,
+        customizer: const ApiSummaryCustomizer(allowNonPublicTypes: true),
+      );
+    },
+  );
+
+  test(
+    'expectApiSummaryClean and --check pass on Regime 2 and Regime 3 private '
+    'or unexported lib/src/ sealed subtypes',
+    () async {
+      final pkgDir = await _createSandboxPackage(
+        packageName: 'test',
+        libFiles: {
+          'src/shapes.dart': '''
+// ignore_for_file: unused_element
+sealed class MixedShape {}
+final class Circle extends MixedShape {}
+final class UnexportedPolygon extends MixedShape {}
+final class _PrivateShape extends MixedShape {}
+
+sealed class OpaqueMode {}
+final class UnexportedModeImpl extends OpaqueMode {}
+final class _PrivateModeImpl extends OpaqueMode {}
+''',
+          'test.dart':
+              "export 'src/shapes.dart' show MixedShape, Circle, OpaqueMode;\n",
+        },
+      );
+
+      final writeRes = await runCli(['-p', pkgDir, '--write']);
+      expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+      expect(
+        File(p.join(pkgDir, 'api.txt')).readAsStringSync(),
+        allOf([
+          contains(
+            'MixedShape (class extends Object, '
+            'sealed (immediate subtypes: Circle, <non-public>))',
+          ),
+          contains(
+            'OpaqueMode (class extends Object, '
+            'sealed (immediate subtypes: <non-public>))',
+          ),
+          isNot(contains('UnexportedPolygon')),
+          isNot(contains('UnexportedModeImpl')),
+        ]),
+      );
+
+      await expectApiSummaryClean(packagePath: pkgDir);
+
+      final checkRes = await runCli(['-p', pkgDir, '--check']);
+      expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+
+      final writeJsonRes = await runCli([
+        '-p',
+        pkgDir,
+        '--write',
+        '--format=json',
+      ]);
+      expect(
+        writeJsonRes.exitCode,
+        equals(0),
+        reason: '${writeJsonRes.stderr}',
+      );
+      await expectApiSummaryClean(
+        packagePath: pkgDir,
+        format: ApiSummaryFormat.json,
+      );
+      final checkJsonRes = await runCli([
+        '-p',
+        pkgDir,
+        '--check',
+        '--format=json',
+      ]);
+      expect(
+        checkJsonRes.exitCode,
+        equals(0),
+        reason: '${checkJsonRes.stderr}',
+      );
+    },
+  );
+
+  test('expectApiSummaryClean reports both non-public types and unexported '
+      'primary-barrel sibling types in one pass', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/private_writer.dart': 'class ByteWriter {}\n',
+        'protocol.dart': 'class PacketOk {}\n',
+        'sample_pkg.dart': '''
+import 'protocol.dart';
+import 'src/private_writer.dart';
+
+PacketOk send(ByteWriter writer) => PacketOk();
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('ByteWriter'), contains('PacketOk')),
+        ),
+      ),
+    );
+  });
+
+  test(
+    'expectApiSummaryClean allows opaque extension types and part files, and '
+    'flags exposed representation types across formats',
+    () async {
+      final samplePkgDir = await _createSandboxPackage(
+        libFiles: {
+          'src/internal.dart': 'class InternalRep {}\n',
+          'src/part_impl.dart': '''
+part of '../sample_pkg.dart';
+
+class PartDefined {}
+''',
+          'protocol.dart': '''
+class SiblingRep {}
+class LeakySiblingRep {}
+''',
+          'protocol_extra.dart':
+              "export 'protocol.dart' show LeakySiblingRep;\n",
+          'sample_pkg.dart': '''
+import 'protocol.dart';
+import 'src/internal.dart';
+
+part 'src/part_impl.dart';
+
+extension type SafeInternal._(InternalRep _rep) {
+  factory SafeInternal.create() => SafeInternal._(InternalRep());
+  int get id => 0;
+}
+
+extension type SafeSibling._(SiblingRep _rep) {
+  factory SafeSibling.create() => SafeSibling._(SiblingRep());
+  PartDefined get fromPart => PartDefined();
+}
+''',
+        },
+      );
+
+      final writeJson = await runCli([
+        '-p',
+        samplePkgDir,
+        '--write',
+        '--format=json',
+      ]);
+      expect(writeJson.exitCode, equals(0), reason: '${writeJson.stderr}');
+      await expectApiSummaryClean(
+        packagePath: samplePkgDir,
+        format: ApiSummaryFormat.json,
+      );
+
+      File(p.join(samplePkgDir, 'lib', 'sample_pkg.dart')).writeAsStringSync('''
+import 'protocol.dart';
+import 'src/internal.dart';
+
+part 'src/part_impl.dart';
+
+extension type SafeInternal._(InternalRep _rep) {
+  int get id => 0;
+}
+
+extension type LeakyHandle(LeakySiblingRep rep) {}
+''');
+
+      await expectLater(
+        expectApiSummaryClean(
+          packagePath: samplePkgDir,
+          format: ApiSummaryFormat.json,
+        ),
+        throwsA(
+          isA<ApiSummaryVerificationException>().having(
+            (e) => e.message,
+            'message',
+            allOf([
+              contains(
+                'LeakySiblingRep (package:sample_pkg/protocol.dart, '
+                'exported by package:sample_pkg/protocol_extra.dart)',
+              ),
+              isNot(contains('InternalRep')),
+              isNot(contains('PartDefined')),
+            ]),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'packages without a primary barrel allow cross-entrypoint types',
+    () async {
+      final samplePkgDir = await _createSandboxPackage(
+        libFiles: {
+          'core.dart': 'class CoreType {}\n',
+          'io.dart': '''
+import 'core.dart';
+
+void serve(CoreType value) {}
+''',
+        },
+      );
+
+      final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+      expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+      await expectApiSummaryClean(packagePath: samplePkgDir);
+    },
+  );
+
+  test('expectApiSummaryClean and --check allow non-public types named only '
+      'by @internal and @visibleForTesting members', () async {
+    const restricted = '''
+import 'package:meta/meta.dart';
+
+import 'src/internal.dart';
+
+class Agent {
+  @internal
+  Agent({HiddenMapper mapper = const HiddenMapper()});
+
+  @visibleForTesting
+  HiddenHelper get helper => HiddenHelper();
+}
+
+@internal
+HiddenTop internalTop() => HiddenTop();
+
+@internal
+class InternalHolder {
+  HiddenHeld get held => HiddenHeld();
+}
+''';
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/internal.dart': '''
+class HiddenMapper {
+  const HiddenMapper();
+}
+
+class HiddenHelper {}
+
+class HiddenTop {}
+
+class HiddenHeld {}
+
+class StillLeaked {}
+''',
+        'sample_pkg.dart': restricted,
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+    expect(
+      File(p.join(samplePkgDir, 'api.txt')).readAsStringSync(),
+      allOf(
+        contains('HiddenMapper (non-public)'),
+        contains('HiddenHelper (non-public)'),
+      ),
+    );
+
+    await expectApiSummaryClean(packagePath: samplePkgDir);
+    final checkRes = await runCli(['-p', samplePkgDir, '--check']);
+    expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+
+    File(p.join(samplePkgDir, 'lib', 'sample_pkg.dart')).writeAsStringSync('''
+$restricted
+StillLeaked leak() => StillLeaked();
+
+HiddenHelper alsoLeaked() => HiddenHelper();
+''');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains('StillLeaked'),
+            contains('HiddenHelper'),
+            isNot(contains('HiddenMapper')),
+            isNot(contains('HiddenTop')),
+            isNot(contains('HiddenHeld')),
+          ),
+        ),
+      ),
+    );
+  });
+
+  test('expectApiSummaryClean and --check allow @experimental primary-barrel '
+      'members to name types exported by a sibling library', () async {
+    const experimentalOnly = '''
+import 'package:meta/meta.dart';
+
+import 'src/streams.dart';
+
+class Action {
+  @experimental
+  BidiStream streamBidi() => BidiStream();
+}
+
+@experimental
+BidiStream openBidi() => BidiStream();
+''';
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/streams.dart': '''
+import 'package:meta/meta.dart';
+
+@experimental
+final class BidiStream {}
+''',
+        'src/hidden.dart': 'class Unexported {}\n',
+        'experimental.dart': '''
+@experimental
+library;
+
+import 'package:meta/meta.dart';
+
+export 'src/streams.dart';
+''',
+        'sample_pkg.dart': experimentalOnly,
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectApiSummaryClean(packagePath: samplePkgDir);
+    final checkRes = await runCli(['-p', samplePkgDir, '--check']);
+    expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+
+    File(p.join(samplePkgDir, 'lib', 'sample_pkg.dart')).writeAsStringSync('''
+$experimentalOnly
+BidiStream stable() => BidiStream();
+''');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          contains(
+            'BidiStream (package:sample_pkg/src/streams.dart, '
+            'exported by package:sample_pkg/experimental.dart)',
+          ),
+        ),
+      ),
+    );
+
+    File(p.join(samplePkgDir, 'lib', 'sample_pkg.dart')).writeAsStringSync('''
+import 'src/hidden.dart';
+$experimentalOnly
+@experimental
+Unexported peek() => Unexported();
+''');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains('Unexported (package:sample_pkg/src/hidden.dart)'),
+            isNot(contains('BidiStream')),
+          ),
+        ),
       ),
     );
   });
@@ -175,6 +810,14 @@ void main() {
         'Cannot specify both --check and --output.',
       ),
       (
+        ['-p', samplePkgDir, '--allow-non-public-types'],
+        '--allow-non-public-types can only be used with --check.',
+      ),
+      (
+        ['-p', samplePkgDir, '--write', '--allow-non-public-types'],
+        '--allow-non-public-types can only be used with --check.',
+      ),
+      (
         ['some_positional_arg'],
         'Unexpected positional arguments: "some_positional_arg".',
       ),
@@ -221,9 +864,21 @@ void main() {
   );
 }
 
-Future<String> _createSandboxPackage() async {
+Future<String> _createSandboxPackage({
+  String packageName = 'sample_pkg',
+  Map<String, String> libFiles = const {
+    'sample_pkg.dart': 'int add(int a, int b) => a + b;\n',
+  },
+}) async {
+  final pkgDir = p.join(d.sandbox, 'pkg');
+  final metaLibUri = Isolate.resolvePackageUriSync(
+    Uri.parse('package:meta/meta.dart'),
+  );
   await d.dir('pkg', [
-    d.file('pubspec.yaml', 'name: sample_pkg\nenvironment:\n  sdk: ^3.12.0\n'),
+    d.file(
+      'pubspec.yaml',
+      'name: $packageName\nenvironment:\n  sdk: ^3.12.0\n',
+    ),
     d.dir('.dart_tool', [
       d.file(
         'package_config.json',
@@ -231,20 +886,28 @@ Future<String> _createSandboxPackage() async {
           'configVersion': 2,
           'packages': [
             {
-              'name': 'sample_pkg',
+              'name': packageName,
               'rootUri': '../',
               'packageUri': 'lib/',
               'languageVersion': '3.12',
             },
+            if (metaLibUri != null)
+              {
+                'name': 'meta',
+                'rootUri': metaLibUri.resolve('..').toString(),
+                'packageUri': 'lib/',
+              },
           ],
         }),
       ),
     ]),
-    d.dir('lib', [
-      d.file('sample_pkg.dart', 'int add(int a, int b) => a + b;\n'),
-    ]),
   ]).create();
-  return p.join(d.sandbox, 'pkg');
+  for (final MapEntry(:key, :value) in libFiles.entries) {
+    final file = File(p.join(pkgDir, 'lib', key));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(value);
+  }
+  return pkgDir;
 }
 
 // Dynamically locate the api_summary package root

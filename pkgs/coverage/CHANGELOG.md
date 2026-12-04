@@ -1,8 +1,20 @@
-## 1.16.1-wip
+## 1.16.2
+
+- Use `getVersion()` instead of `getVM()` when pinging the VM service API.
+- Fix a race condition in `collect()` when retrying VM service connections so a
+  delayed socket close from a failed connection attempt cannot dispose the
+  active retry connection, and ensure failed attempts are always disposed.
+- Fix a VM service connection leak when internal retry loop times out.
+- Update `package:vm_service` constraints to `'>=14.2.2 <16.0.0'`.
+
+## 1.16.1
 
 - Fix `HitMap.parseFiles` to allow empty `{}` coverage files written by
   `dart test --coverage` for skipped test suites.
 - `Resolver.resolve` rejects `package:` and `dart:` URIs outside known roots.
+- Fix `BazelResolver.resolve` for `file:` URIs to handle empty and slash-padded
+  `workspacePath` values, decode percent-encoded segments, and reject `..`
+  escapes and directory-only `.runfiles` URIs.
 
 ## 1.16.0
 

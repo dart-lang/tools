@@ -9,59 +9,59 @@
 const releaseRepository = 'dart-lang/tools';
 
 /// The tag of the release with the prebuilt libraries.
-const releaseTag = 'boring-binaries-20261101-f869fdca423c';
+const releaseTag = 'boring-binaries-20261203-dca4b6fdce52';
 
 /// The commit of this repository that the libraries were built from, or empty
 /// if they were built elsewhere. The `analyze` job of
 /// .github/workflows/boring.yaml checks that the native sources haven't
 /// changed since.
-const sourceCommit = 'f869fdca423c4f0645ee354f803863dc831f646d';
+const sourceCommit = 'dca4b6fdce52473d792f5543744c67540aeb19ce';
 
 /// Mapping from release asset name (see `releaseAssetName`) to
 /// SHA-256 hash.
 const fileHashes = <String, String>{
   'boring-android-arm-libbssl_dart.so':
-      '3ad02e841d2380984e6776e8e151fc71db53e270effe0d1f102ca27b0c0aa1d4',
+      '9237dd769d757d833c1165d539fe469e3a04931efaa538bcc86baf8c867e2323',
   'boring-android-arm-libbssl_dart_static.a':
-      '4e8cc42f6aafebe9ae635732304f5d7e1555a3600bc3f687420f719014d0d515',
+      'a4ec9413465d91c72bb064833aa24a0c330b2144e1afc87da940070bd105aee7',
   'boring-android-arm64-libbssl_dart.so':
-      '8e29535dc5e6a98a0dee6e678fec7216c8ec5f193a97616985742425e1428511',
+      '8c633cea4f59aad94d349ab83be7f84b50d95993a4acef947b47737884077df6',
   'boring-android-arm64-libbssl_dart_static.a':
-      '89835b185fca858a09c78210828ae524107489c41c938134f3b07713ffd240c3',
+      'be00a0a3c31e5a119ad9e94fe9543d2b21839a47ef50f0c69362851344786e0c',
   'boring-android-x64-libbssl_dart.so':
-      'e1e76e300fed92d3182895473f7b369909858d7087d09df34543e8335e89d72f',
+      '0fda0962d8821814fc5bc8ed5d1bf09157f9b8bdfdb811e25d794a62c6b7f64d',
   'boring-android-x64-libbssl_dart_static.a':
-      '0c6d59a9281f154e66ab8245e2d20c2c764ebb8ca0982fba867ba0519d5c967c',
+      'da1fee4033d1238e3a56ea088c2d83a06136f6fcdd3496a4912a869e78633932',
   'boring-ios-arm64-iphoneos-libbssl_dart.dylib':
-      '04adfc2b660e5f39abf38c754dc1c7796d97f169db842e99236901e364180048',
+      'f38ed58e0f1e98f9a5f4938355c5ebaaefe201c3e1e820b4279d4ba482191f1d',
   'boring-ios-arm64-iphoneos-libbssl_dart_static.a':
-      'd96ebf85c78b14a075ba7457618e53fce67512f5993891da994661178a5f80bc',
+      '69302779f5e27139ebbab5659523f7109bfce14dab8374c6c2e7c8fb46aff26a',
   'boring-ios-arm64-iphonesimulator-libbssl_dart.dylib':
-      'a875f533d64a4f55cbe8e25fecbe497283bbabf1e832307733e8b6a9aae08e13',
+      '06377f7a9333d8c1fe9cf88de70ae9a57c35a9033043281824ec348a47abaf75',
   'boring-ios-arm64-iphonesimulator-libbssl_dart_static.a':
-      'a86eec023190da78503262d853ddeb793150985e5f6206acfa96db10c55b8d23',
+      'bc181f9bf247cf4b6fd06c64bb739dd55315a5e384a5c5d677fb2d1aa539c005',
   'boring-ios-x64-iphonesimulator-libbssl_dart.dylib':
-      '5834ef3ba18b089df22acaff53b67c88d6eb8991111df5318abeae17425c7b18',
+      '110913acca7752668a3a48bb224b8061d07323d300453c4e9378d804197d79bf',
   'boring-ios-x64-iphonesimulator-libbssl_dart_static.a':
-      'ec5cd953e63a13688ab24d682eab1e7d5c6648f09a4439dbd64bbd62e261e34c',
+      'e5c7659619b3bcfd7936df822eea00ca8576f41c228d7f50b90aeb7e00c016d8',
   'boring-linux-arm64-libbssl_dart.so':
-      '4335abac33fb5c7d5ca81695cccffdc262c678b6bd89103d45dc9f227b43241f',
+      '2728de7a07a517f97d5e66f6e42c6a3f2b56b7f187f847bf0f7b2a84661d3998',
   'boring-linux-arm64-libbssl_dart_static.a':
-      '67e6642203e1d2e1c9a06ae4beb9985b8571b9f3828ab48a852b6407873416a2',
+      'ef9e76d326a9c61e469cd84470c631f03f14115839dd56dbdabe6bbb54cb7122',
   'boring-linux-x64-libbssl_dart.so':
-      '9a8fa2ee144381c55c65698d3619f5b96a4344b5d46f16309032a72a2039ca15',
+      '03ccc799b67f5de6441548f6f0f2d722a738967d4bf0d0c47135e5f1d8de2f6a',
   'boring-linux-x64-libbssl_dart_static.a':
-      '6d75d48144f7951b63b3c4689c844813f1be62206b912dc555824b232fa17b3f',
+      '4ca15cf67b8db8d29564fd0ec8fb729d84a868cdc189a8c3cc52bf7f249a8fce',
   'boring-macos-arm64-libbssl_dart.dylib':
-      'd41f2edcf11ba652941f21e700bb2a2fe07247ad3570e2f395366b8f2e752777',
+      'eddc0e63ff08a58c6ce342d957a14497da8cedae2e6515feb11c2778b43a133a',
   'boring-macos-arm64-libbssl_dart_static.a':
-      'a843a9f7aed3cfabd928aceacc8e114ba89db35ec0c91861e171dcc13fc236df',
+      '7be5bd5022e2fc8a2eb0cd842877ffdb8ad3da856436f203c88149546f303638',
   'boring-macos-x64-libbssl_dart.dylib':
-      'eda5cbbdd08ee9496adf411eb86145e41912e8aeeb890ca0141ed0b54c0b8281',
+      '9c42fc61a1dc99af93b2490fd6c3f73f4d97400ca514fc8b0cc0801636fb8b11',
   'boring-macos-x64-libbssl_dart_static.a':
-      '024c765396f30558a4a263c6c510c602a694597e3a73fb144ce58c00f3c4e680',
+      '6ef70578ae7401f482a31abc6f8f75ccf89f016278b3b677ce64c30726b9f918',
   'boring-windows-x64-bssl_dart.dll':
-      '64ae4ec30856d77da2b40714f85066287844b507493a6e473189541c8d6d3b3e',
+      '8df4a2a91d554b6e65e995a02d72336d4c646f6c9baf5e5ff79807047eeb2b10',
   'boring-windows-x64-bssl_dart_static.lib':
-      '6e28b649f4acea84acd526b3dd6f228cf4b734d38f2e175b7414bb39801adce7',
+      '95a36b0a39a68a07a093836818903d0721a3c6a7d49292ed4f97877f835647cf',
 };
