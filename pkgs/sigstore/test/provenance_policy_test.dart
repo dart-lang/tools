@@ -21,6 +21,7 @@ List<String> check({
   String archiveSha256 = _archiveSha256,
   String subjectName = 'helpful-1.0.0.tar.gz',
   String subjectSha256 = _archiveSha256,
+  List<({String name, String sha256})>? subjects,
   String repository = 'https://github.com/dieter/helpful',
   String? builderId = _trustedSigner,
   String signerIdentity = _trustedSigner,
@@ -41,6 +42,7 @@ List<String> check({
       buildProvenanceBundleJson(
         subjectName: subjectName,
         subjectSha256: subjectSha256,
+        subjects: subjects,
         repository: repository,
         builderId: builderId,
       ),
@@ -195,6 +197,38 @@ void main() {
     test('compares digests case-insensitively', () {
       expect(check(archiveSha256: _archiveSha256.toUpperCase()), isEmpty);
     });
+
+    test(
+      'accepts a multi-subject statement when a later matching subject has '
+      'the archive digest',
+      () {
+        expect(
+          check(
+            subjects: [
+              (name: 'package.tar.gz', sha256: 'a' * 64),
+              (name: 'helpful-1.0.0.tar.gz', sha256: _archiveSha256),
+            ],
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'rejects a multi-subject statement when no matching subject has the '
+      'archive digest',
+      () {
+        final errors = check(
+          subjects: [
+            (name: 'package.tar.gz', sha256: 'a' * 64),
+            (name: 'helpful-1.0.0.tar.gz', sha256: 'b' * 64),
+          ],
+        );
+        expect(errors, hasLength(1));
+        expect(errors.single, contains('"${'a' * 64}", "${'b' * 64}"'));
+        expect(errors.single, contains('but this archive has sha256'));
+      },
+    );
 
     test('rejects an archive whose pubspec declares another package', () {
       expect(

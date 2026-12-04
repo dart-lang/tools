@@ -107,22 +107,22 @@ List<String> checkProvenancePolicy({
   // is covered by `archiveSha256`.
   const genericSubject = 'package.tar.gz';
   final expectedSubject = '$packageName-$packageVersion.tar.gz';
-  ProvenanceSubject? subject;
-  for (final s in provenance.subjects) {
-    if (s.name == expectedSubject || s.name == genericSubject) {
-      subject = s;
-      break;
-    }
-  }
-  if (subject == null) {
+  final matchingSubjects = [
+    for (final s in provenance.subjects)
+      if (s.name == expectedSubject || s.name == genericSubject) s,
+  ];
+  if (matchingSubjects.isEmpty) {
     errors.add(
       'Attestation is for '
       '${provenance.subjects.map((s) => '"${s.name}"').join(', ')}, '
       'not for "$expectedSubject" or "$genericSubject".',
     );
-  } else if (subject.sha256 != archiveSha256.toLowerCase()) {
+  } else if (matchingSubjects.every(
+    (s) => s.sha256 != archiveSha256.toLowerCase(),
+  )) {
+    final digests = matchingSubjects.map((s) => '"${s.sha256}"').join(', ');
     errors.add(
-      'Attestation is for an archive with sha256 "${subject.sha256}", '
+      'Attestation is for an archive with sha256 $digests, '
       'but this archive has sha256 "$archiveSha256".',
     );
   }
