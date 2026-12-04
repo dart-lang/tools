@@ -96,6 +96,7 @@
   link reference definitions is limited to the larger of the input size and
   100,000 characters per document, matching cmark; further reference links are
   rendered as text.
+* Fix a typo in `InlineSyntax.tryMatch`'s doc comment.
 
 ## 7.4.0
 
