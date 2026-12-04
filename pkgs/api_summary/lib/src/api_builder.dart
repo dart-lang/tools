@@ -12,6 +12,7 @@ import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:collection/collection.dart';
 
+import 'analyzer_extensions.dart';
 import 'api_declaration.dart';
 import 'api_facet.dart';
 import 'api_summary_customizer.dart';

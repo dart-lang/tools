@@ -1,3 +1,12 @@
+## 1.4.0-wip
+
+- Add `package:api_summary/model.dart` entrypoint exporting the summary data
+  model and `renderTextSummary` without pulling in `dart:io`,
+  `package:cli_util`, or analysis-runner and golden-verification utilities.
+- Add `apiSummaryVersion` and `apiSummaryToolVersion`, and re-export
+  `renderTextSummary`, `apiSummaryVersion`, and `apiSummaryToolVersion` from
+  `package:api_summary/api_summary.dart`.
+
 ## 1.3.1
 
 - Allow non-public types named only by `@internal` or `@visibleForTesting`

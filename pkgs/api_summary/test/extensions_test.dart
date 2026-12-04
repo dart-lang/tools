@@ -4,6 +4,7 @@
 
 // ignore_for_file: non_constant_identifier_names
 
+import 'package:api_summary/src/analyzer_extensions.dart';
 import 'package:api_summary/src/extensions.dart';
 import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';

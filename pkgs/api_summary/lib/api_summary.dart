@@ -14,13 +14,9 @@ import 'package:yaml/yaml.dart';
 import 'src/api_builder.dart';
 import 'src/api_declaration.dart';
 import 'src/api_summary_customizer.dart';
-export 'src/api_declaration.dart';
-export 'src/api_facet.dart';
+export 'model.dart';
 export 'src/api_summary_customizer.dart'
     show ApiSummaryContext, ApiSummaryCustomizer;
-export 'src/api_type.dart';
-export 'src/js_facet.dart';
-export 'src/meta_facet.dart';
 export 'src/verify.dart'
     show
         ApiSummaryFormat,

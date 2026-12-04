@@ -3,8 +3,11 @@ environment:
 executables:
   api_summary
 package:api_summary/api_summary.dart:
+  apiSummaryToolVersion (static const getter: String = 'api_summary:1.4.0-wip')
+  apiSummaryVersion (static const getter: String = '1.4.0-wip')
   apiSummary (function: Future<ApiSummary> Function(String, {ApiSummaryCustomizer? customizer, String? packageName}))
   expectApiSummaryClean (function: Future<void> Function({ApiSummaryCustomizer? customizer, ApiSummaryFormat format = ApiSummaryFormat.text, String? goldenFilePath, String? packageName, String? packagePath}))
+  renderTextSummary (function: String Function(ApiSummary))
   ApiClass (class extends ApiDeclaration, final):
     new (constructor: ApiClass Function({required List<ApiExecutable> constructors, Iterable<ApiFacet> facets = [], bool hasNonPublicSubtypes = false, List<String> immediateSubtypes = [], required List<ApiType> interfaces, bool isDeprecated = false, String? locationUri, required List<ApiExecutable> methods, required List<ApiType> mixins, required List<ApiClassModifier> modifiers, required String name, ApiDeclarationStatus status = ApiDeclarationStatus.public, List<ApiType> superclassConstraints = [], ApiType? supertype, required Map<String, ApiType?> typeParameters}))
     fromJson (constructor: ApiClass Function(Map<String, dynamic>))
@@ -242,6 +245,35 @@ package:api_summary/api_summary.dart:
     == (method: bool Function(Object))
     compareTo (method: int Function(ApiFacet))
     toJson (method: Map<String, dynamic> Function())
+package:api_summary/model.dart:
+  apiSummaryToolVersion (see above)
+  apiSummaryVersion (see above)
+  renderTextSummary (see above)
+  ApiClass (see above)
+  ApiClassModifier (see above)
+  ApiDeclaration (see above)
+  ApiDeclarationStatus (see above)
+  ApiDynamicType (see above)
+  ApiExecutable (see above)
+  ApiExecutableKind (see above)
+  ApiExtension (see above)
+  ApiExtensionType (see above)
+  ApiFacet (see above)
+  ApiFunctionType (see above)
+  ApiInterfaceType (see above)
+  ApiLibrary (see above)
+  ApiParameter (see above)
+  ApiRecordNamedField (see above)
+  ApiRecordType (see above)
+  ApiSummary (see above)
+  ApiType (see above)
+  ApiTypeAlias (see above)
+  ApiTypeParameterType (see above)
+  ApiVoidType (see above)
+  JsBindingFacet (see above)
+  JsExportFacet (see above)
+  MetaContract (see above)
+  MetaContractFacet (see above)
 dart:async:
   Future (referenced)
 dart:core:

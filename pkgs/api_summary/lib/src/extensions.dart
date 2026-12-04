@@ -2,8 +2,6 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:analyzer/dart/element/element.dart';
-
 import 'api_declaration.dart';
 import 'meta_facet.dart';
 
@@ -13,25 +11,6 @@ extension ApiLibraryExtension on ApiLibrary {
         f is MetaContractFacet &&
         f.contracts.contains(MetaContract.experimental),
   );
-}
-
-extension ElementExtension on Element {
-  /// Returns the appropriate name for describing the element in `api.txt`.
-  ///
-  /// The name is the same as [name], but with `=` appended for setters.
-  String get apiName {
-    var apiName = name!;
-    if (this is SetterElement) {
-      apiName += '=';
-    }
-    return apiName;
-  }
-}
-
-extension FormalParameterElementExtension on FormalParameterElement {
-  bool get isDeprecated =>
-      // TODO(paulberry): add this to the analyzer public API
-      metadata.hasDeprecated;
 }
 
 extension IterableIterableExtension on Iterable<Iterable<Object?>> {
