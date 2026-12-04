@@ -240,10 +240,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RUN_URL: >-
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{
+            github.run_id }}
         run: |
-          for pr in $(gh pr list --head boring-pin-binaries --json number --jq '.[].number'); do
+          prs="$(gh pr list --head boring-pin-binaries \
+            --json number --jq '.[].number')"
+          for pr in $prs; do
             gh pr close "$pr" --delete-branch \
-              --comment "Superseded by $GITHUB_SHA, which triggered $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+              --comment "Superseded by $GITHUB_SHA, which triggered $RUN_URL."
           done
 
   # The builds are reproducible, so skip creating a new release and pin PR when
