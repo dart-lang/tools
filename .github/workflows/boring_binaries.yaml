@@ -266,13 +266,19 @@ jobs:
           sdk: stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
       - name: Install dependencies
         run: dart pub get
+      # Only compares the hashes of the libraries that `precompile` just built
+      # with the pinned ones. They aren't built from the pinned `sourceCommit`,
+      # so don't verify their attestations here. The `pin` job verifies them
+      # against this commit before pinning them.
       - id: diff
         run: |
-          dart run tool/regenerate_hashes.dart --assets "$GITHUB_WORKSPACE/release-assets"
+          dart run tool/regenerate_hashes.dart --no-verify-attestations \
+            --assets "$GITHUB_WORKSPACE/release-assets"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
              ! git diff --exit-code ||
              ! ./tool/check_prebuilt_binaries.sh --exit-code; then
