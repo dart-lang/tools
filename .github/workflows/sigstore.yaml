@@ -46,6 +46,13 @@ jobs:
       - name: Analyze code
         run: dart analyze --fatal-infos
         if: always() && steps.install.outcome == 'success'
+      # The `fetch` build mode downloads the libraries pinned in hashes.dart,
+      # which sigstore_binaries.yaml builds from the Rust sources on main. A
+      # release of package:sigstore mustn't ship stale libraries, so this fails
+      # once the version is no longer a -wip one.
+      - name: Check that the prebuilt libraries match the native sources
+        run: ./tool/check_prebuilt_binaries.sh
+        if: always() && steps.install.outcome == 'success'
       - name: Check Rust formatting
         run: cargo fmt --check --manifest-path rust/Cargo.toml
         if: always()
