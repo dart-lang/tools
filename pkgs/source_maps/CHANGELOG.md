@@ -5,6 +5,7 @@
 * Preserve unrecognized top-level JSON fields (such as ECMA-426 proposal
   fields `"scopes"`, `"ranges"`, `"rangeMappings"`, and `"debugId"`) across
   `SingleMapping.fromJson` and `SingleMapping.toJson`.
+* Fix a typo in the library doc comment.
 
 ## 0.10.14
 
