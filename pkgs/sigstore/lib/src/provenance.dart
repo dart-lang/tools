@@ -15,7 +15,7 @@ const _slsaProvenancePredicateType = 'https://slsa.dev/provenance/v1';
 ///
 /// GitHub treats owner and repository names case-insensitively, and so does
 /// [operator ==].
-class GitHubRepository {
+final class GitHubRepository {
   /// The user or organization owning the repository.
   final String owner;
 
@@ -112,7 +112,7 @@ class GitHubRepository {
 /// which Fulcio puts in the subject alternative name of the signing
 /// certificate. For a reusable workflow it identifies the *reusable* workflow
 /// - the trusted builder - and not the repository that called it.
-class GitHubWorkflowIdentity {
+final class GitHubWorkflowIdentity {
   /// The repository containing the workflow file.
   final GitHubRepository repository;
 
@@ -164,7 +164,7 @@ class GitHubWorkflowIdentity {
 }
 
 /// An entry of the `subject` list of an in-toto statement.
-class ProvenanceSubject {
+final class ProvenanceSubject {
   /// The name of the artifact, e.g. `package.tar.gz`.
   final String name;
 
@@ -178,7 +178,7 @@ class ProvenanceSubject {
 
 /// The SLSA build provenance of an artifact, as carried in the DSSE envelope
 /// of a Sigstore bundle.
-class BuildProvenance {
+final class BuildProvenance {
   /// The repository the build ran for.
   ///
   /// This is `github.repository` of the workflow run - for a reusable
@@ -400,7 +400,7 @@ class BuildProvenance {
 }
 
 /// The entry of a Sigstore bundle in the transparency log (Rekor).
-class TransparencyLogEntry {
+final class TransparencyLogEntry {
   /// The index of the entry in the log.
   final int logIndex;
 

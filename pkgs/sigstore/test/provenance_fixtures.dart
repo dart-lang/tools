@@ -38,6 +38,7 @@ String buildProvenanceBundleJson({
   String subjectName = 'foo-1.0.0.tar.gz',
   String subjectSha256 =
       '0000000000000000000000000000000000000000000000000000000000000000',
+  List<({String name, String sha256})>? subjects,
   String repository = 'https://github.com/dieter/helpful',
   String ref = 'refs/tags/v1.0.0',
   String workflowPath = '.github/workflows/release.yml',
@@ -55,10 +56,11 @@ String buildProvenanceBundleJson({
   final statement = {
     '_type': statementType,
     'subject': [
-      {
-        'name': subjectName,
-        'digest': {'sha256': subjectSha256},
-      },
+      for (final s in subjects ?? [(name: subjectName, sha256: subjectSha256)])
+        {
+          'name': s.name,
+          'digest': {'sha256': s.sha256},
+        },
     ],
     'predicateType': predicateType,
     'predicate': {
