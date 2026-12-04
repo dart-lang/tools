@@ -70,6 +70,11 @@ BoringSSL is compiled with `OPENSSL_SMALL`, which trades slower elliptic-curve
 operations (for example about 2x slower P-256 signatures) for smaller
 precomputed tables that tree-shaking can't remove.
 
+When the Dart runtime uses a sanitizer, for example with `dart test -p
+vm-asan`, the `fetch` build mode compiles BoringSSL from source with that
+sanitizer and Clang instead, because the prebuilt libraries aren't
+instrumented.
+
 ## Tree-Shaking
 
 When linking is enabled (`dart build`, and Flutter profile and release builds),
