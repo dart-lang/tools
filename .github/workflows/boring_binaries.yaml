@@ -245,7 +245,9 @@ jobs:
             github.run_id }}
         run: |
           prs="$(gh pr list --head boring-pin-binaries \
-            --json number --jq '.[].number')"
+            --json number,author,isCrossRepository \
+            --jq '.[] | select(.author.login == "app/dart-ecosystem-bot"
+              and (.isCrossRepository | not)) | .number')"
           for pr in $prs; do
             gh pr close "$pr" --delete-branch \
               --comment "Superseded by $GITHUB_SHA, which triggered $RUN_URL."
