@@ -76,8 +76,12 @@ base class ApiSummaryCustomizer {
   ///
   /// Useful for packages whose dependency constraints change routinely without
   /// an API change, for example sibling packages in a monorepo whose
-  /// constraints are bumped by release tooling. Referenced external libraries
-  /// are still listed; only their constraints are omitted.
+  /// constraints are bumped by release tooling.
+  ///
+  /// Inline `package:...` library headers stay listed without a constraint.
+  /// Dependencies that only appear in the top-level `dependencies:` block
+  /// (those attributed via an external typedef or a transitive re-export) are
+  /// removed entirely.
   final bool omitDependencyConstraints;
 
   const ApiSummaryCustomizer({

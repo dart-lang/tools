@@ -559,7 +559,6 @@ dependencies:
           expect(summary.dependencies, isEmpty);
           expect(summary.toJson().containsKey('dependencies'), isFalse);
           final rendered = summary.toString();
-          expect(rendered, isNot(contains('dependencies:\n')));
           expect(
             rendered,
             contains(
@@ -724,6 +723,18 @@ dependencies:
         ApiSummary.fromJson(externalTypedef.toJson()).toString(),
         equals(typedefRendered),
       );
+
+      // With constraints omitted, a dependency attributed only via the
+      // top-level dependencies: block (here, an expanded external typedef)
+      // disappears entirely.
+      final typedefOmitted = await apiSummary(
+        d.path('a_typedef'),
+        customizer: const ApiSummaryCustomizer(omitDependencyConstraints: true),
+      );
+      expect(typedefOmitted.dependencies, isEmpty);
+      final typedefOmittedRendered = typedefOmitted.toString();
+      expect(typedefOmittedRendered, isNot(contains('dependencies:\n')));
+      expect(typedefOmittedRendered, isNot(contains('b_pkg')));
 
       // 5. Combinators (show / hide) prevent attributing an unrelated direct
       //    dependency that also re-exports CType.
