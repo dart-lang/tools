@@ -1,5 +1,8 @@
 ## 1.0.3-wip
 
+- Fix a backslash-escaped quote of the same kind (`\"` inside `"..."`, `\'`
+  inside `'...'`) prematurely terminating a string, which dropped the rest of
+  the declaration and produced parse errors.
 - Speed up tokenizing by indexing unit and directive keywords by length.
 - Reduce allocations when tokenizing identifiers.
 - Avoid recursive tokenizer calls when skipping CSS comments and whitespace,
