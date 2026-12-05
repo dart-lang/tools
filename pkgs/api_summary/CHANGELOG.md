@@ -1,3 +1,13 @@
+## 1.4.0-wip
+
+- Add `omitConstantValues` and `omitDependencyConstraints` optional named
+  constructor parameters to `ApiSummaryCustomizer`, and matching
+  `--omit-constant-values` and `--omit-dependency-constraints` flags to
+  `api_summary`, to omit values that release tooling changes without an API
+  change (such as a version constant or sibling package constraints).
+- Include those flags in the command `expectApiSummaryClean` suggests for
+  regenerating the golden file.
+
 ## 1.3.1
 
 - Allow non-public types named only by `@internal` or `@visibleForTesting`
