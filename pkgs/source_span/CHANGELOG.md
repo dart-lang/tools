@@ -7,6 +7,10 @@
 * Fix `SourceSpan.highlight()` off-by-one column calculation for plain spans
   ending with `\n\n` and spans ending at column 0 after a non-zero start column.
 * Fix `FileSpan.hashCode` to match `SourceSpan.hashCode` when comparing equal.
+* `toString()` of locations and spans no longer uses `runtimeType`, which made
+  dart2js keep extra type information. It now names `SourceLocation`,
+  `SourceSpan`, `FileLocation` or `FileSpan` rather than the runtime class (such
+  as `SourceSpanBase` or `_FileSpan`).
 
 ## 1.10.2
 
