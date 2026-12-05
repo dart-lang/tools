@@ -22,14 +22,6 @@ final _testWithCoveragePath = p.join(_pkgDir, 'bin', 'test_with_coverage.dart');
 // test package
 final _testPkgDirPath = p.join(_pkgDir, 'test', 'test_with_coverage_package');
 
-/// Override PUB_CACHE
-///
-/// Use a subdirectory different from `test/` just in case there is a problem
-/// with the clean up. If other packages are present under the `test/`
-/// subdirectory their tests may accidentally get run when running `dart test`
-final _pubCachePathInTestPkgSubDir = p.join(_pkgDir, 'var', 'pub-cache');
-final _env = {'PUB_CACHE': _pubCachePathInTestPkgSubDir};
-
 const _testPackageName = 'coverage_integration_test_for_test_with_coverage';
 
 Iterable<File> _dartFiles(String dir) =>
@@ -371,7 +363,7 @@ Future<TestProcess> _run(List<String> args) => TestProcess.start(
   Platform.executable,
   args,
   workingDirectory: d.sandbox,
-  environment: _env,
+  environment: testPubCacheEnv,
 );
 
 Future<List<Map<String, dynamic>>> _runTest(

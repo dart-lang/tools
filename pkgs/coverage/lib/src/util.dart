@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cli_util/cli_util.dart' as cli_util;
 import 'package:path/path.dart' as path;
 import 'package:vm_service/vm_service.dart';
 import 'package:yaml/yaml.dart';
@@ -234,5 +235,23 @@ extension ScopedOutput on Set<String> {
 
     final scope = scriptUri.pathSegments.first;
     return contains(scope);
+  }
+}
+
+/// Path to the Dart executable in the current SDK.
+String get dartExecutable =>
+    cli_util.dartExecutable ??
+    (throw StateError('Could not locate a Dart executable.'));
+
+/// Subscribes [onSignal] to process termination signals supported by the
+/// current platform.
+void watchExitSignals(void Function(ProcessSignal signal) onSignal) {
+  final signals = [
+    ProcessSignal.sighup,
+    ProcessSignal.sigint,
+    if (!Platform.isWindows) ProcessSignal.sigterm,
+  ];
+  for (final signal in signals) {
+    signal.watch().listen(onSignal);
   }
 }

@@ -11,6 +11,14 @@ import 'package:test_process/test_process.dart';
 
 final String testAppPath = p.join('test', 'test_files', 'test_app.dart');
 
+/// Shared `PUB_CACHE` location for integration tests.
+///
+/// Uses a subdirectory outside `test/` so cached packages are never picked up
+/// by `dart test` if cleanup does not run.
+final String pubCachePath = p.join(p.absolute(''), 'var', 'pub-cache');
+
+final Map<String, String> testPubCacheEnv = {'PUB_CACHE': pubCachePath};
+
 const Duration timeout = Duration(seconds: 60);
 
 Future<TestProcess> runTestApp() =>
