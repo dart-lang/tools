@@ -2574,31 +2574,44 @@ class _Parser {
 
     // Gobble up everything until we hit our stop token.
     var stringValue = StringBuffer();
-    while (_peek() != stopToken && _peek() != TokenKind.END_OF_FILE) {
+    var pendingBackslash = false;
+    while ((pendingBackslash || _peek() != stopToken) &&
+        _peek() != TokenKind.END_OF_FILE) {
       var token = _next();
       var text = token.text;
 
-      // A backslash escapes the next character, so a token ending in an odd
-      // number of backslashes means the following token is escaped content
-      // and can't terminate the string (e.g. \" inside "..." is a literal
-      // quote, not the end of the string).
+      if (pendingBackslash && token.kind == stopToken) {
+        // The closing quote is escaped; keep it as string content without
+        // the escaping backslash.
+        stringValue.write(text);
+        pendingBackslash = false;
+        continue;
+      }
+
+      if (pendingBackslash) {
+        stringValue.write(r'\');
+      }
+
+      // If the preceding token ended with an unescaped backslash, `text[0]`
+      // is escaped by it and cannot start a new escape sequence.
+      var minIndex = pendingBackslash ? 1 : 0;
       var trailingBackslashes = 0;
-      for (var i = text.length - 1; i >= 0 && text.codeUnitAt(i) == 92; i--) {
+      for (var i = text.length - 1;
+          i >= minIndex && text.codeUnitAt(i) == TokenChar.BACKSLASH;
+          i--) {
         trailingBackslashes++;
       }
-      if (trailingBackslashes.isOdd && _peek() != TokenKind.END_OF_FILE) {
-        var escaped = _next();
-        if (escaped.kind == stopToken) {
-          // The closing quote is escaped; keep it as string content without
-          // the escaping backslash. Other escapes keep their raw text.
-          stringValue.write(text.substring(0, text.length - 1));
-        } else {
-          stringValue.write(text);
-        }
-        stringValue.write(escaped.text);
+
+      if (trailingBackslashes.isOdd) {
+        stringValue.write(text.substring(0, text.length - 1));
+        pendingBackslash = true;
       } else {
         stringValue.write(text);
+        pendingBackslash = false;
       }
+    }
+    if (pendingBackslash) {
+      stringValue.write(r'\');
     }
 
     tokenizer._inString = inString;

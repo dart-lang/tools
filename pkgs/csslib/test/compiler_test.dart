@@ -681,42 +681,139 @@ a {
 }
 
 void testEscapedQuoteInString() {
-  var errors = <Message>[];
+  void expectRoundTrip(String input, String expectedOutput) {
+    var errors = <Message>[];
+    var stylesheet = parseCss(input, errors: errors, opts: simpleOptions);
+    expect(errors.isEmpty, true, reason: '$input: $errors');
+
+    var output = compactOutput(stylesheet);
+    expect(output, expectedOutput);
+
+    // Serializing and reparsing should be stable.
+    errors = <Message>[];
+    stylesheet = parseCss(output, errors: errors, opts: simpleOptions);
+    expect(errors.isEmpty, true, reason: '$output: $errors');
+    expect(compactOutput(stylesheet), expectedOutput);
+  }
 
   // A backslash-escaped quote of the same kind must not terminate the string.
-  var stylesheet = parseCss(
+  expectRoundTrip(
     r'a { content: "a\"b"; }',
+    r'a{content:"a\"b"}',
+  );
+  expectRoundTrip(
+    r"a { content: 'a\'b'; }",
+    r"a{content:'a\'b'}",
+  );
+  expectRoundTrip(
+    r'a[title="a\"b"] { x: y; }',
+    r'a[title="a\"b"]{x:y}',
+  );
+
+  // Escape sequences can span tokenizer token boundaries.
+  expectRoundTrip(
+    r'a { content: "\a\""; }',
+    r'a{content:"\a\""}',
+  );
+  expectRoundTrip(
+    r'a { content: "\f000\"b"; }',
+    r'a{content:"\f000\"b"}',
+  );
+  expectRoundTrip(
+    r"a { content: '\a\''; }",
+    r"a{content:'\a\''}",
+  );
+  expectRoundTrip(
+    r'a { content: "1\a\""; }',
+    r'a{content:"1\a\""}',
+  );
+  expectRoundTrip(
+    r'a { content: "\-\""; }',
+    r'a{content:"\-\""}',
+  );
+  expectRoundTrip(
+    r'a { content: "a\!b\""; }',
+    r'a{content:"a\!b\""}',
+  );
+  expectRoundTrip(
+    r'a[title="a\!b\""] { x: y; }',
+    r'a[title="a\!b\""]{x:y}',
+  );
+
+  // An even number of backslashes is an escaped backslash and does not escape
+  // the quote; an odd number leaves the quote escaped.
+  expectRoundTrip(
+    r'a { content: "a\\"; }',
+    r'a{content:"a\\"}',
+  );
+  expectRoundTrip(
+    r'a { content: "a\\\"b"; }',
+    r'a{content:"a\\\"b"}',
+  );
+
+  // Unquoted url() contents use the same escape scanning.
+  expectRoundTrip(
+    r'a { background: url(\a\)); }',
+    r'a{background:url("\a)")}',
+  );
+
+  // Attribute selector values are serialized inside double quotes even when
+  // the input used single quotes. Quotes that are already escaped must not be
+  // escaped a second time, while unescaped quotes must remain valid after the
+  // conversion.
+  expectRoundTrip(
+    r"a[title='a\'b'] { x: y; }",
+    "a[title=\"a'b\"]{x:y}",
+  );
+  expectRoundTrip(
+    "a[title='a\"b'] { x: y; }",
+    r'a[title="a\"b"]{x:y}',
+  );
+  expectRoundTrip(
+    "a[title='a\\\"b'] { x: y; }",
+    r'a[title="a\"b"]{x:y}',
+  );
+  expectRoundTrip(
+    "a[title='a\\\\\"b'] { x: y; }",
+    r'a[title="a\\\"b"]{x:y}',
+  );
+
+  // Identifier attribute values do not acquire quotes.
+  expectRoundTrip(
+    r'a[title=abc] { x: y; }',
+    r'a[title=abc]{x:y}',
+  );
+}
+
+void testUnterminatedString() {
+  var errors = <Message>[];
+  parseCss(
+    r'a { content: "abc; }',
     errors: errors,
     opts: simpleOptions,
   );
-  expect(errors.isEmpty, true, reason: errors.toString());
-  expect(prettyPrint(stylesheet), r'''
-a {
-  content: "a\"b";
-}''');
+  expect(errors.isNotEmpty, true);
 
-  stylesheet = parseCss(
-    "a { content: 'a\\'b'; }",
-    errors: errors..clear(),
+  // Two backslashes are an escaped backslash, so the quote after them still
+  // terminates this string. The remaining input is malformed.
+  errors = <Message>[];
+  parseCss(
+    r'a { content: "a\\"b"; }',
+    errors: errors,
     opts: simpleOptions,
   );
-  expect(errors.isEmpty, true, reason: errors.toString());
-  expect(prettyPrint(stylesheet), '''
-a {
-  content: 'a\\'b';
-}''');
+  expect(errors.isNotEmpty, true);
+}
 
-  // Same for strings inside attribute selectors.
-  stylesheet = parseCss(
-    r'a[title="a\"b"] { x: y; }',
-    errors: errors..clear(),
-    opts: simpleOptions,
+void testAttributeSelectorDynamicValueToString() {
+  final selector = AttributeSelector(
+    Identifier('title', null),
+    TokenKind.EQUALS,
+    42,
+    null,
   );
-  expect(errors.isEmpty, true, reason: errors.toString());
-  expect(prettyPrint(stylesheet), r'''
-a[title="a\"b"] {
-  x: y;
-}''');
+
+  expect(selector.valueToString(), '"42"');
 }
 
 // TODO(terry): Move to emitter_test.dart when real emitter exist.
@@ -784,6 +881,9 @@ void main() {
   test('@host', testHost);
   test('stringEscape', testStringEscape);
   test('escapedQuoteInString', testEscapedQuoteInString);
+  test('unterminatedString', testUnterminatedString);
+  test('attributeSelectorDynamicValueToString',
+      testAttributeSelectorDynamicValueToString);
   test('Parse List<int> as input', testArrayOfChars);
   test('Simple Emitter', testEmitter);
   test('Expression parsing', testExpressionParsing);
