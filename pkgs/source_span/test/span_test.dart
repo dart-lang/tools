@@ -459,4 +459,11 @@ ${colors.blue}  '${colors.none}"""));
       expect(span, isNot(equals(other)));
     });
   });
+
+  test('toString() names the span and its locations', () {
+    expect(
+        span.toString(),
+        equals('<SourceSpan: from <SourceLocation: 5 foo.dart:1:6> '
+            'to <SourceLocation: 12 foo.dart:1:13> "foo bar">'));
+  });
 }
