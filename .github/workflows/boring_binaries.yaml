@@ -70,29 +70,29 @@ jobs:
             target-os: linux
             target-arch: arm64
             max-glibc: '2.35'
-          - os: macos-14
+          - os: macos-15
             target-os: macos
             target-arch: arm64
             min-os: '11.0'
-          - os: macos-14
+          - os: macos-15
             target-os: macos
             target-arch: x64
             min-os: '10.15'
           - os: windows-latest
             target-os: windows
             target-arch: x64
-          - os: macos-14
+          - os: macos-15
             target-os: ios
             target-arch: arm64
             ios-sdk: iphoneos
             min-os: '12.0'
-          - os: macos-14
+          - os: macos-15
             target-os: ios
             target-arch: arm64
             ios-sdk: iphonesimulator
             # The arm64 simulator only exists since iOS 14.
             min-os: '14.0'
-          - os: macos-14
+          - os: macos-15
             target-os: ios
             target-arch: x64
             ios-sdk: iphonesimulator
@@ -111,7 +111,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: stable
       - name: Setup NASM
@@ -144,6 +144,19 @@ jobs:
           echo "Newest glibc symbol version: $glibc (allowed: $MAX_GLIBC)"
           if [ "$(printf '%s\n%s\n' "$glibc" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
             echo "::error::The library requires glibc $glibc, newer than $MAX_GLIBC. Build on an older runner."
+            exit 1
+          fi
+          # The library only depends on glibc (see src/CMakeLists.txt), so every
+          # strong undefined symbol must come from it. This catches C++ runtime
+          # symbols, such as libstdc++'s throw helpers or __cxa_pure_virtual,
+          # which nothing would provide at load time.
+          non_glibc="$(nm -D --undefined-only bin/*.so |
+            awk '$1 == "U" && $2 !~ /@GLIBC_/ {print $2}')"
+          if [ -n "$non_glibc" ]; then
+            echo "$non_glibc"
+            echo "::error::The library references symbols that glibc doesn't" \
+              "provide. See the C++ runtime notes in src/CMakeLists.txt and" \
+              "src/cxx_runtime.c."
             exit 1
           fi
       - name: Check the ABI floor of the dynamic library (macOS, iOS)
@@ -209,16 +222,84 @@ jobs:
         with:
           subject-path: pkgs/boring/bin/*
 
-  release:
-    name: Attach the binaries to a GitHub release
+  # Closes an open pin pull request as soon as a new build starts on main, so a
+  # stale pull request can't be merged while `precompile` is still running.
+  close-stale-pin:
+    name: Close superseded pin pull request
+    if: >-
+      github.repository_owner == 'dart-lang' &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # To delete the closed pull request's branch.
+      pull-requests: write # To comment on and close the pull request.
+    steps:
+      - name: Close open pin pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: >-
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{
+            github.run_id }}
+        run: |
+          prs="$(gh pr list --head boring-pin-binaries \
+            --json number,author,isCrossRepository \
+            --jq '.[] | select(.author.login == "app/dart-ecosystem-bot"
+              and (.isCrossRepository | not)) | .number')"
+          for pr in $prs; do
+            gh pr close "$pr" --delete-branch \
+              --comment "Superseded by $GITHUB_SHA, which triggered $RUN_URL."
+          done
+
+  # The builds are reproducible, so skip creating a new release and pin PR when
+  # the built libraries have the same hashes as the pinned ones (for example,
+  # when a push only changes this workflow or tool/precompile_binaries.dart).
+  # Still release if the native sources tracked by check_prebuilt_binaries.sh
+  # changed since `sourceCommit`, so that check won't fail on release, and
+  # always release on manual `workflow_dispatch` runs.
+  changes:
+    name: Compare the hashes with the pinned ones
     needs: precompile
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    defaults:
+      run:
+        working-directory: pkgs/boring/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Install dependencies
+        run: dart pub get
+      - id: diff
+        run: |
+          dart run tool/regenerate_hashes.dart --assets "$GITHUB_WORKSPACE/release-assets"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+             ! git diff --exit-code ||
+             ! ./tool/check_prebuilt_binaries.sh --exit-code; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Attach the binaries to a GitHub release
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write # To create the release and upload its assets.
     outputs:
       tag: ${{ steps.release.outputs.tag }}
-      id: ${{ steps.release.outputs.id }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -231,9 +312,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           COMMIT: ${{ github.sha }}
         run: |
-          id="$(date -u +%Y%m%d)-${COMMIT::12}"
-          tag="boring-binaries-$id"
-          echo "id=$id" >> "$GITHUB_OUTPUT"
+          tag="boring-binaries-$(date -u +%Y%m%d)-${COMMIT::12}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --prerelease --target "$COMMIT" \
@@ -255,7 +334,7 @@ jobs:
   # tree-shaking tests download them in the `fetch` build mode.
   pin:
     name: Open the pull request that pins the binaries
-    needs: release
+    needs: [release, close-stale-pin]
     if: github.repository_owner == 'dart-lang'
     runs-on: ubuntu-latest
     permissions:
@@ -264,7 +343,7 @@ jobs:
     steps:
       - name: Generate Dart Bot token
         id: generate-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
           client-id: ${{ vars.ECOSYSTEM_BOT_CLIENT_ID }}
           private-key: ${{ secrets.ECOSYSTEM_BOT_PRIVATE_KEY }}
@@ -275,7 +354,7 @@ jobs:
           ref: main
           token: ${{ steps.generate-token.outputs.token }}
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -293,7 +372,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: dart run tool/regenerate_hashes.dart --repository "$GH_REPO" --source-commit "$COMMIT" --assets "$GITHUB_WORKSPACE/release-assets" "$TAG"
       - name: Create pull request
-        uses: peter-evans/create-pull-request@86c87cfdd87dd582eb8b8f226cfec4e09d825326
+        id: create-pr
+        uses: peter-evans/create-pull-request@b7e12f4cd17744801df77793f3a957539f56fe2c
         with:
           token: ${{ steps.generate-token.outputs.token }}
           committer: dart-ecosystem-bot <dart-ecosystem-bot@google.com>
@@ -301,9 +381,31 @@ jobs:
           base: main
           add-paths: pkgs/boring/lib/src/hook_helpers/hashes.dart
           commit-message: "[boring] Pin the prebuilt binaries of ${{ needs.release.outputs.tag }}"
-          branch: "boring-pin-binaries-${{ needs.release.outputs.id }}"
+          branch: "boring-pin-binaries"
           title: "[boring] Pin the prebuilt binaries of ${{ needs.release.outputs.tag }}"
           body: >-
+            > [!WARNING]
+
+            > **Merge order:** This pull request pins `hashes.dart` to a
+            specific release of prebuilt binaries. Do **not** merge it if a
+            `[boring] Update BoringSSL` pull request (or another change to
+            `pkgs/boring`'s native sources) is open and ready to merge.
+
+            >
+
+            > - **Merge `[boring] Update BoringSSL` first.** Landing it on
+            `main` will automatically close this pull request, build and release
+            new prebuilt libraries for the updated sources, and open a
+            replacement pin pull request (~7 minutes later).
+
+            > - **Never merge an older pin pull request after a newer
+            BoringSSL/native update**, as that reverts `hashes.dart` to stale
+            prebuilt binaries.
+
+            > - Merge the latest pin pull request **before** releasing
+            `package:boring`.
+
+
             Pins the SHA-256 hashes of the prebuilt libraries of
             [`${{ needs.release.outputs.tag }}`](${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }}),
             built from ${{ github.sha }} by
@@ -315,3 +417,22 @@ jobs:
             tree-shaking tests download them in the `fetch` build mode.
           labels: skip-changelog-check
           delete-branch: true
+      # The branch name is fixed, so an open pull request is updated in place.
+      # This only closes pull requests left over on the earlier per-revision
+      # branches.
+      - name: Close superseded pull requests
+        if: steps.create-pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_PR: ${{ steps.create-pr.outputs.pull-request-number }}
+          BRANCH_PREFIX: boring-pin-binaries-
+        run: |
+          gh pr list --state open --limit 100 --json number,headRefName,author |
+            jq -r --arg prefix "$BRANCH_PREFIX" --argjson new "$NEW_PR" \
+              '.[] | select(.author.login == "app/dart-ecosystem-bot")
+                   | select(.headRefName | startswith($prefix))
+                   | select(.number != $new) | .number' |
+            while read -r pr; do
+              gh pr close "$pr" --delete-branch --comment "Superseded by #$NEW_PR."
+            done

@@ -9,11 +9,15 @@ on:
     paths:
       - '.github/workflows/boring.yaml'
       - 'pkgs/boring/**'
+      - '!pkgs/boring/*.md'
+      - '!pkgs/boring/LICENSE'
   pull_request:
     branches: [ main ]
     paths:
       - '.github/workflows/boring.yaml'
       - 'pkgs/boring/**'
+      - '!pkgs/boring/*.md'
+      - '!pkgs/boring/LICENSE'
   schedule:
     - cron: "0 0 * * 0"
   # Also runs the refresh job.
@@ -36,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: ${{ matrix.sdk }}
       - id: install
@@ -73,7 +77,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: ${{ matrix.sdk }}
       - name: Setup NASM
@@ -123,7 +127,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: stable
       - name: Install dependencies
@@ -139,7 +143,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: stable
       - name: Install dependencies
@@ -164,7 +168,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: dev
       - name: Regenerate at tool/REVISION
@@ -196,7 +200,7 @@ jobs:
     steps:
       - name: Generate Dart Bot token
         id: generate-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
           client-id: ${{ vars.ECOSYSTEM_BOT_CLIENT_ID }}
           private-key: ${{ secrets.ECOSYSTEM_BOT_PRIVATE_KEY }}
@@ -206,7 +210,7 @@ jobs:
         with:
           token: ${{ steps.generate-token.outputs.token }}
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: dev
       - name: Update BoringSSL
@@ -250,21 +254,44 @@ jobs:
           echo "$HOME/.local/state/Dart/install/bin" >> "$GITHUB_PATH"
       - name: Update changelog
         if: steps.check_changes.outputs.changed == 'true'
-        run: report changelog "Update BoringSSL to ${SHORT_REVISION}."
+        run: >-
+          report changelog --replace-pattern '^Update BoringSSL to '
+          "Update BoringSSL to [${SHORT_REVISION}](https://boringssl.googlesource.com/boringssl/+/${REVISION})."
         env:
+          REVISION: ${{ steps.refresh.outputs.revision }}
           SHORT_REVISION: ${{ steps.refresh.outputs.short_revision }}
       - name: Create pull request
+        id: create-pr
         if: steps.check_changes.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@86c87cfdd87dd582eb8b8f226cfec4e09d825326
+        uses: peter-evans/create-pull-request@b7e12f4cd17744801df77793f3a957539f56fe2c
         with:
           token: ${{ steps.generate-token.outputs.token }}
           committer: dart-ecosystem-bot <dart-ecosystem-bot@google.com>
           author: dart-ecosystem-bot <dart-ecosystem-bot@google.com>
           add-paths: pkgs/boring
           commit-message: "[boring] Update BoringSSL to ${{ steps.refresh.outputs.short_revision }}"
-          branch: "boring-update-boringssl-${{ steps.refresh.outputs.short_revision }}"
+          branch: "boring-update-boringssl"
           title: "[boring] Update BoringSSL to ${{ steps.refresh.outputs.short_revision }}"
           body: >-
+            > [!WARNING]
+
+            > **Merge order:** Merge **this** pull request **before** any
+            `[boring] Pin the prebuilt binaries` pull request (which pins
+            `hashes.dart` to a specific release of prebuilt binaries).
+
+            >
+
+            > - If a `[boring] Pin the prebuilt binaries` pull request is
+            currently open, **do not merge it** — landing this pull request on
+            `main` will automatically close it, build and release new prebuilt
+            libraries for this revision, and open a replacement pull request
+            pinning `hashes.dart` to that release (~7 minutes later).
+
+            > - After merging this pull request, wait for and merge that
+            replacement `[boring] Pin the prebuilt binaries` pull request before
+            releasing `package:boring`.
+
+
             Automated update to the latest BoringSSL revision
             [`${{ steps.refresh.outputs.revision }}`](https://boringssl.googlesource.com/boringssl/+/${{ steps.refresh.outputs.revision }}),
             generated by `pkgs/boring/tool/bump-boringssl-revision.sh`.
@@ -275,3 +302,22 @@ jobs:
             [x509-limbo](https://x509-limbo.com) testcases BoringSSL agrees
             with: review it before approving.
           delete-branch: true
+      # The branch name is fixed, so an open pull request is updated in place.
+      # This only closes pull requests left over on the earlier per-revision
+      # branches.
+      - name: Close superseded pull requests
+        if: steps.create-pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_PR: ${{ steps.create-pr.outputs.pull-request-number }}
+          BRANCH_PREFIX: boring-update-boringssl-
+        run: |
+          gh pr list --state open --limit 100 --json number,headRefName,author |
+            jq -r --arg prefix "$BRANCH_PREFIX" --argjson new "$NEW_PR" \
+              '.[] | select(.author.login == "app/dart-ecosystem-bot")
+                   | select(.headRefName | startswith($prefix))
+                   | select(.number != $new) | .number' |
+            while read -r pr; do
+              gh pr close "$pr" --delete-branch --comment "Superseded by #$NEW_PR."
+            done
