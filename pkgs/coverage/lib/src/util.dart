@@ -15,32 +15,34 @@ import 'package:yaml/yaml.dart';
 /// Retries the specified function with the specified interval and returns
 /// the result on successful completion.
 ///
-/// If [timeout] expires or [cancel] completes while an attempt is still in
-/// flight and that attempt later completes with a value, [onDiscard] is called
-/// with that value.
+/// If [timeout] expires while an attempt is still in flight and that attempt
+/// later completes with a value, [onDiscard] is called with that value.
 Future<dynamic> retry(
   Future Function() f,
   Duration interval, {
   Duration? timeout,
-  Future<void>? cancel,
   FutureOr<void> Function(dynamic)? onDiscard,
 }) async {
   var keepGoing = true;
-  Timer? delayTimer;
-  Completer<void>? delayCompleter;
 
-  void stop() {
-    keepGoing = false;
-    delayTimer?.cancel();
-    delayTimer = null;
-    final completer = delayCompleter;
-    delayCompleter = null;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete();
+  Future<dynamic> withTimeout(Future Function() f, {Duration? duration}) {
+    if (duration == null) {
+      return f();
     }
+
+    return f().timeout(
+      duration,
+      onTimeout: () {
+        keepGoing = false;
+        final msg = duration.inSeconds == 0
+            ? '${duration.inMilliseconds}ms'
+            : '${duration.inSeconds}s';
+        throw StateError('Failed to complete within $msg');
+      },
+    );
   }
 
-  Future<dynamic> runLoop() async {
+  return withTimeout(() async {
     while (keepGoing) {
       try {
         final result = await f();
@@ -50,40 +52,11 @@ Future<dynamic> retry(
         return result;
       } catch (_) {
         if (keepGoing) {
-          final completer = delayCompleter = Completer<void>();
-          delayTimer = Timer(interval, () {
-            if (!completer.isCompleted) {
-              completer.complete();
-            }
-          });
-          await completer.future;
+          await Future<dynamic>.delayed(interval);
         }
       }
     }
-    throw StateError('Cancelled');
-  }
-
-  var future = runLoop();
-  if (cancel != null) {
-    final cancelled = cancel.then<dynamic>((_) {
-      stop();
-      throw StateError('Cancelled');
-    });
-    future = Future.any<dynamic>([future, cancelled]);
-  }
-  if (timeout != null) {
-    future = future.timeout(
-      timeout,
-      onTimeout: () {
-        stop();
-        final msg = timeout.inSeconds == 0
-            ? '${timeout.inMilliseconds}ms'
-            : '${timeout.inSeconds}s';
-        throw StateError('Failed to complete within $msg');
-      },
-    );
-  }
-  return future;
+  }, duration: timeout);
 }
 
 /// Scrapes and returns the Dart VM service URI from a string, or null if not

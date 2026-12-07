@@ -124,53 +124,6 @@ void main() {
     );
   });
 
-  group('retry with cancel', () {
-    test('stops retrying when cancel completes', () async {
-      final cancel = Completer<void>();
-      var attempts = 0;
-
-      final future = retry(
-        () async {
-          attempts++;
-          if (attempts == 2) {
-            cancel.complete();
-          }
-          throw 'not ready';
-        },
-        _delay,
-        cancel: cancel.future,
-      );
-
-      await expectLater(future, throwsStateError);
-      final attemptsAtCancel = attempts;
-      await Future<void>.delayed(_delay * 3);
-      expect(attempts, attemptsAtCancel);
-    });
-
-    test(
-      'calls onDiscard if an in-flight attempt resolves after cancel',
-      () async {
-        final attempt = Completer<int>();
-        final cancel = Completer<void>();
-        final discarded = Completer<Object?>();
-
-        final future = retry(
-          () => attempt.future,
-          _delay,
-          cancel: cancel.future,
-          onDiscard: discarded.complete,
-        );
-
-        cancel.complete();
-        await expectLater(future, throwsStateError);
-        expect(discarded.isCompleted, isFalse);
-
-        attempt.complete(99);
-        expect(await discarded.future, 99);
-      },
-    );
-  });
-
   group('extractVMServiceUri', () {
     test('returns null when not found', () {
       expect(extractVMServiceUri('foo bar baz'), isNull);

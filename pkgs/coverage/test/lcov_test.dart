@@ -249,7 +249,7 @@ void main() {
 
       expect(
         res,
-        contains('|  var future = runLoop();'),
+        contains('|  return withTimeout(() async {'),
         reason: 'be careful if you change lib/src/util.dart',
       );
 
@@ -276,7 +276,7 @@ void main() {
 
       expect(
         res,
-        contains('|  var future = runLoop();'),
+        contains('|  return withTimeout(() async {'),
         reason: 'be careful if you change lib/src/util.dart',
       );
 

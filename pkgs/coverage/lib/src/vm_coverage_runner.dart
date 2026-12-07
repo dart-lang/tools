@@ -8,6 +8,7 @@ import 'dart:io';
 import 'collect.dart';
 import 'util.dart';
 
+const _connectTimeout = Duration(seconds: 10);
 const _earlyExitCollectTimeout = Duration(seconds: 3);
 const _nonZeroExitCollectGrace = Duration(seconds: 1);
 const _exitAfterCollectTimeout = Duration(seconds: 3);
@@ -92,26 +93,16 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
   required bool forwardOutput,
   required bool branchCoverage,
   required bool functionCoverage,
-  required Future<void> cancel,
 }) async {
-  final cancelCompleter = Completer<void>();
-  void cancelCollection() {
-    if (!cancelCompleter.isCompleted) {
-      cancelCompleter.complete();
-    }
-  }
-
-  unawaited(cancel.whenComplete(cancelCollection));
-
-  Future<Map<String, dynamic>> startCollect() => collectWithCancel(
+  Future<Map<String, dynamic>> startCollect() => collect(
     serviceUri,
     true,
     true,
     false,
     scopeOutput,
+    timeout: _connectTimeout,
     functionCoverage: functionCoverage,
     branchCoverage: branchCoverage,
-    cancel: cancelCompleter.future,
   );
 
   // When capturing output silently, suppress StdoutLog prints inside collect().
@@ -131,15 +122,11 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
   if (raced is int) {
     final lateCollection = await safeCollection.timeout(
       raced == 0 ? _earlyExitCollectTimeout : _nonZeroExitCollectGrace,
-      onTimeout: () {
-        cancelCollection();
-        return null;
-      },
+      onTimeout: () => null,
     );
     if (lateCollection is Map<String, dynamic>) {
       return (exitCode: raced, coverage: lateCollection, diagnostic: null);
     }
-    cancelCollection();
     return _earlyExitOutcome(raced, serviceReady: true);
   }
 
@@ -154,7 +141,7 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
         return 1;
       },
     );
-    if (timedOutWaitingForExit && !cancelCompleter.isCompleted) {
+    if (timedOutWaitingForExit) {
       Error.throwWithStackTrace(collected.error, collected.stackTrace);
     }
     return _earlyExitOutcome(exitCode, serviceReady: true);
@@ -197,7 +184,6 @@ Future<VmCoverageRunResult> runDartAndCollectCoverage({
   ], workingDirectory: workingDirectory);
 
   final serviceUriCompleter = Completer<Uri>();
-  final vmServiceFailedCompleter = Completer<void>();
   final subscriptions = <StreamSubscription<dynamic>>[];
   final StringBuffer? output;
   var vmServiceStartFailed = false;
@@ -214,9 +200,6 @@ Future<VmCoverageRunResult> runDartAndCollectCoverage({
     if (!vmServiceStartFailed &&
         line.contains('Could not start the VM service')) {
       vmServiceStartFailed = true;
-      if (!vmServiceFailedCompleter.isCompleted) {
-        vmServiceFailedCompleter.complete();
-      }
       process.kill(ProcessSignal.sigkill);
     }
   }
@@ -285,7 +268,6 @@ Future<VmCoverageRunResult> runDartAndCollectCoverage({
         forwardOutput: forwardOutput,
         branchCoverage: branchCoverage,
         functionCoverage: functionCoverage,
-        cancel: vmServiceFailedCompleter.future,
       );
       await drainStreams();
       outcome = vmServiceStartFailed ? _vmServiceStartFailedOutcome : collected;
