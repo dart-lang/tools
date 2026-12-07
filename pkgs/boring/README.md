@@ -70,6 +70,12 @@ BoringSSL is compiled with `OPENSSL_SMALL`, which trades slower elliptic-curve
 operations (for example about 2x slower P-256 signatures) for smaller
 precomputed tables that tree-shaking can't remove.
 
+The prebuilt Linux libraries require glibc 2.34 or later, for example Ubuntu
+22.04, Debian 12, RHEL 9, Fedora 35, or Amazon Linux 2023. On older
+distributions, and on distributions with another C library, such as musl on
+Alpine Linux, the `fetch` build mode fails with a hint to use `buildMode:
+checkout` instead, which compiles BoringSSL for the C library of the machine.
+
 ## Tree-Shaking
 
 When linking is enabled (`dart build`, and Flutter profile and release builds),
