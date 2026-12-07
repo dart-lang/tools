@@ -10,6 +10,7 @@
   `checkProvenancePolicy`.
 - Fetch the prebuilt native libraries from `dart-lang/tools` GitHub Releases,
   built and attested on `main` by the `sigstore_binaries.yaml` workflow.
+- Replace `LICENSE` with the full BSD-3-Clause license text.
 
 ## 0.2.4
 
