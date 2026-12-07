@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.5-wip
+## 0.2.5
 
 - Move to `dart-lang/tools` monorepo.
 - Add `package:sigstore/provenance.dart`, a pure-Dart library (no native
