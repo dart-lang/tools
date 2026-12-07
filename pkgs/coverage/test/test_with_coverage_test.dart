@@ -361,7 +361,7 @@ dependency_overrides:
   );
 
   test(
-    'dart run bin/test_with_coverage.dart exits 70 on collection error',
+    'dart run bin/test_with_coverage.dart exits 255 on collection error',
     () async {
       final outDir = p.join(d.sandbox, 'unwritable_out');
       Directory(p.join(outDir, 'coverage.json')).createSync(recursive: true);
@@ -380,7 +380,7 @@ dependency_overrides:
         process.stderr,
         emitsThrough(contains('coverage.json')),
       );
-      await process.shouldExit(70);
+      await process.shouldExit(255);
     },
   );
 }

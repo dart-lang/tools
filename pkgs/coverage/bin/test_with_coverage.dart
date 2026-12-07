@@ -14,7 +14,6 @@ import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as path;
-import 'package:stack_trace/stack_trace.dart';
 
 import 'format_coverage.dart' as format_coverage;
 
@@ -251,40 +250,29 @@ Future<int> _runVmTestsAndCollectCoverage(Flags flags, String outJson) async {
   });
 
   try {
-    return await Chain.capture(
-      () async {
-        final result = await runDartAndCollectCoverage(
-          command: [flags.testScript, ...flags.rest],
-          scopeOutput: resolveScopeOutput(flags.scopeOutput, flags.packageDir),
-          workingDirectory: flags.packageDir,
-          forwardOutput: true,
-          port: flags.port,
-          branchCoverage: flags.branchCoverage,
-          functionCoverage: flags.functionCoverage,
-          onProcessStarted: _allProcesses.add,
-        );
-
-        final coverage = result.coverage;
-        if (coverage == null) {
-          final diagnostic = result.diagnostic;
-          if (diagnostic != null) {
-            stderr.writeln(diagnostic);
-          }
-          await stderr.flush();
-          exit(result.exitCode);
-        }
-
-        File(outJson).writeAsStringSync(jsonEncode(coverage));
-        return result.exitCode;
-      },
-      onError: (dynamic error, Chain chain) {
-        stderr.writeln(error);
-        stderr.writeln(chain.terse);
-        // See http://www.retro11.de/ouxr/211bsd/usr/include/sysexits.h.html
-        // EX_SOFTWARE
-        exit(70);
-      },
+    final result = await runDartAndCollectCoverage(
+      command: [flags.testScript, ...flags.rest],
+      scopeOutput: resolveScopeOutput(flags.scopeOutput, flags.packageDir),
+      workingDirectory: flags.packageDir,
+      forwardOutput: true,
+      port: flags.port,
+      branchCoverage: flags.branchCoverage,
+      functionCoverage: flags.functionCoverage,
+      onProcessStarted: _allProcesses.add,
     );
+
+    final coverage = result.coverage;
+    if (coverage == null) {
+      final diagnostic = result.diagnostic;
+      if (diagnostic != null) {
+        stderr.writeln(diagnostic);
+      }
+      await stderr.flush();
+      exit(result.exitCode);
+    }
+
+    File(outJson).writeAsStringSync(jsonEncode(coverage));
+    return result.exitCode;
   } finally {
     await logSub.cancel();
   }
