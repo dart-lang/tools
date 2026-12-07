@@ -218,29 +218,6 @@ jobs:
           path: pkgs/boring/bin/*
           if-no-files-found: error
 
-  # Attests the provenance of the libraries that `precompile` built, if
-  # `changes` decided to release them. Only downloads and attests them, so no
-  # build tool runs with `id-token: write`.
-  attest:
-    name: Attest the provenance of the release libraries
-    needs: changes
-    if: needs.changes.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write # To sign the provenance attestations of the libraries.
-      attestations: write # To store the attestations with the repository.
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: binaries-*
-          path: release-assets
-          merge-multiple: true
-      # Verify with `gh attestation verify <file> --repo dart-lang/tools`.
-      - name: Attest the provenance of the release libraries
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
-          subject-path: release-assets/*
-
   # Closes an open pin pull request as soon as a new build starts on main, so a
   # stale pull request can't be merged while `precompile` is still running.
   close-stale-pin:
@@ -309,6 +286,29 @@ jobs:
              ! ./tool/check_prebuilt_binaries.sh --exit-code; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+  # Attests the provenance of the libraries that `precompile` built, if
+  # `changes` decided to release them. Only downloads and attests them, so no
+  # build tool runs with `id-token: write`.
+  attest:
+    name: Attest the provenance of the release libraries
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # To sign the provenance attestations of the libraries.
+      attestations: write # To store the attestations with the repository.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: binaries-*
+          path: release-assets
+          merge-multiple: true
+      # Verify with `gh attestation verify <file> --repo dart-lang/tools`.
+      - name: Attest the provenance of the release libraries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: release-assets/*
 
   release:
     name: Attach the binaries to a GitHub release
