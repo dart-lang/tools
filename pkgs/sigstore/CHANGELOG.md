@@ -8,6 +8,8 @@
   policy shared by `pub` and `pub.dev`: `GitHubRepository`,
   `GitHubWorkflowIdentity`, `BuildProvenance`, `TransparencyLogEntry` and
   `checkProvenancePolicy`.
+- Fetch the prebuilt native libraries from `dart-lang/tools` GitHub Releases,
+  built and attested on `main` by the `sigstore_binaries.yaml` workflow.
 
 ## 0.2.4
 
