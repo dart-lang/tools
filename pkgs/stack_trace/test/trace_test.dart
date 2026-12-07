@@ -232,6 +232,30 @@ void main() {
           trace.frames[2].uri, equals(Uri.parse('https://pub.dev/thing.js')));
     });
 
+    test('parses a single-line Firefox/Safari trace with parenthesized args',
+        () {
+      var trace =
+          Trace.parse('zip.zap(12, "@)()/<")@https://pub.dev/thing.js:1');
+      expect(trace.frames, hasLength(1));
+      expect(
+          trace.frames[0].uri, equals(Uri.parse('https://pub.dev/thing.js')));
+      expect(trace.frames[0].line, equals(1));
+      expect(trace.frames[0].member, equals('zip.zap'));
+
+      trace = Trace.parse('foo(1)/bar(2)<@https://example.com/stuff.js:42');
+      expect(trace.frames, hasLength(1));
+      expect(trace.frames[0].uri,
+          equals(Uri.parse('https://example.com/stuff.js')));
+      expect(trace.frames[0].line, equals(42));
+      expect(trace.frames[0].member, equals('foo.<fn>'));
+    });
+
+    test('does not backtrack exponentially on repeated parentheses', () {
+      var trace = Trace.parse('()' * 100);
+      expect(trace.frames, hasLength(1));
+      expect(trace.frames.single, isA<UnparsedFrame>());
+    });
+
     test('parses a package:stack_trace stack trace correctly', () {
       var trace =
           Trace.parse('https://dart.dev/foo/bar.dart 10:11  Foo.<fn>.bar\n'
