@@ -81,7 +81,12 @@ jobs:
       - name: Precompile the libraries
         env:
           RUST_TARGET: ${{ matrix.rust-target }}
-        run: dart tool/precompile_binaries.dart --target="$RUST_TARGET" --out-dir=build/binaries
+        run: |
+          dart tool/precompile_binaries.dart --target="$RUST_TARGET" --out-dir=build/binaries
+          # MSVC emits linker sidecar files (.dll.exp, .dll.lib, .pdb) next to
+          # the cdylib; remove them so only the two libraries are uploaded and
+          # attested.
+          rm -f build/binaries/*.exp build/binaries/*.lib build/binaries/*.pdb
       - name: List the libraries
         run: ls -l build/binaries
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -4,8 +4,8 @@
 # BSD-style license that can be found in the LICENSE file.
 
 # Checks that the prebuilt libraries pinned in lib/src/hook_helpers/hashes.dart
-# were built from the current native sources (rust/ and
-# tool/precompile_binaries.dart).
+# were built from the current native sources (rust/,
+# lib/src/hook_helpers/builder.dart, and tool/precompile_binaries.dart).
 #
 # Warns if the package version in pubspec.yaml is a -wip version, and fails
 # otherwise, so a release of package:sigstore can't ship stale prebuilt
@@ -33,8 +33,10 @@ if [ -z "$source_commit" ]; then
   stale=true
   message="The prebuilt libraries pinned in lib/src/hook_helpers/hashes.dart weren't built from this repository."
 else
-  git fetch --quiet --depth=1 origin "$source_commit"
-  if ! git diff --quiet "$source_commit" HEAD -- rust lib/src/hook_helpers/builder.dart tool/precompile_binaries.dart; then
+  if ! git cat-file -e "$source_commit^{commit}" 2>/dev/null; then
+    git fetch --quiet --depth=1 origin "$source_commit"
+  fi
+  if ! git diff --quiet "$source_commit" -- rust lib/src/hook_helpers/builder.dart tool/precompile_binaries.dart; then
     stale=true
     message="rust/, lib/src/hook_helpers/builder.dart, or tool/precompile_binaries.dart changed since the prebuilt libraries pinned in lib/src/hook_helpers/hashes.dart were built at $source_commit."
   fi
