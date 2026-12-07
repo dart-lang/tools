@@ -20,7 +20,7 @@ List<String> extractUncoveredRanges(HitMap hitMap) {
   int? rangeStart;
   int? rangeEnd;
   for (final line in sortedLines) {
-    if (lineHits[line] == 0) {
+    if (lineHits[line]! <= 0) {
       rangeStart ??= line;
       rangeEnd = line;
     } else if (rangeStart != null) {
@@ -39,15 +39,15 @@ List<String> extractUncoveredRanges(HitMap hitMap) {
 String _formatRange(int start, int end) =>
     start == end ? '$start' : '$start-$end';
 
-double _percent(int coveredLines, int totalLines) =>
-    totalLines == 0 ? 0.0 : (coveredLines * 10000 / totalLines).round() / 100;
+double? _percent(int coveredLines, int totalLines) =>
+    totalLines == 0 ? null : (coveredLines * 10000 / totalLines).round() / 100;
 
 /// Builds the JSON-encodable report for a successful coverage run.
 Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {
   var totalLines = 0;
   var coveredLines = 0;
   final fileEntries =
-      <({String file, HitMap hitMap, double percent, int uncovered})>[];
+      <({String file, HitMap hitMap, double? percent, int uncovered})>[];
 
   for (final MapEntry(key: file, value: hitMap) in hitMaps.entries) {
     final lineHits = hitMap.lineHits;

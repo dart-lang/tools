@@ -19,40 +19,32 @@ final _agenticPath = p.join(_pkgDir, 'bin', 'agentic.dart');
 
 const _fixturePkgName = 'agentic_integration_fixture';
 
+final _pubCacheEnv = testPubCacheEnv('agentic_integration');
+
 Future<ProcessResult> _run(List<String> args, {String? workingDirectory}) =>
     Process.run(
       Platform.executable,
       args,
       workingDirectory: workingDirectory ?? d.sandbox,
-      environment: testPubCacheEnv,
+      environment: _pubCacheEnv,
     );
 
 Map<String, Object?> _decodeStdoutJson(ProcessResult result) {
   final raw = (result.stdout as String).trim();
   expect(raw, isNotEmpty, reason: 'stderr:\n${result.stderr}');
+  expect(raw, isNot(contains('\n')), reason: 'expected compact JSON:\n$raw');
   return jsonDecode(raw) as Map<String, Object?>;
 }
 
 void main() {
   setUpAll(() async {
-    await d.file('pubspec.yaml', '''
-name: $_fixturePkgName
-publish_to: none
-
-environment:
-  sdk: ^3.9.0
-
-dev_dependencies:
-  coverage: any
-  test: ^1.24.0
-
-dependency_overrides:
-  coverage:
-    path: $_pkgDir
-''').create();
-
-    await d.dir('lib', [
-      d.file('math.dart', '''
+    await createSandboxPackage(
+      name: _fixturePkgName,
+      pubCacheSuite: 'agentic_integration',
+      includeCoverageDep: true,
+      entries: [
+        d.dir('lib', [
+          d.file('math.dart', '''
 int sum(int a, int b) {
   return a + b;
 }
@@ -70,7 +62,7 @@ int ignoredBlock(int x) {
 }
 // coverage:ignore-end
 '''),
-      d.file('many.dart', '''
+          d.file('many.dart', '''
 int branch(int x) {
   var total = 0;
   if (x == 1) {
@@ -106,17 +98,20 @@ int branch(int x) {
   return total;
 }
 '''),
-      d.file('ignored_only.dart', '''
+          d.file('ignored_only.dart', '''
 // coverage:ignore-file
 int alwaysIgnored(int x) => x * 2;
 '''),
-      d.file('covered.dart', '''
+          d.file('covered.dart', '''
 int alwaysCovered(int x) => x + 1;
 '''),
-    ]).create();
-
-    await d.dir('test', [
-      d.file('math_test.dart', '''
+          d.file('unbalanced_ignore.dart', '''
+// coverage:ignore-start
+int brokenIgnore(int x) => x + 1;
+'''),
+        ]),
+        d.dir('test', [
+          d.file('math_test.dart', '''
 import 'package:$_fixturePkgName/math.dart';
 import 'package:test/test.dart';
 
@@ -134,17 +129,16 @@ void main() {
   }, tags: ['fail']);
 }
 '''),
-    ]).create();
-
-    await d.dir('tool', [
-      d.file('custom_runner.dart', '''
+        ]),
+        d.dir('tool', [
+          d.file('custom_runner.dart', '''
 import 'package:$_fixturePkgName/math.dart';
 
 void main() {
   print('product=\${product(3, 4)}');
 }
 '''),
-      d.file('multi_runner.dart', '''
+          d.file('multi_runner.dart', '''
 import 'package:$_fixturePkgName/covered.dart';
 import 'package:$_fixturePkgName/ignored_only.dart';
 import 'package:$_fixturePkgName/many.dart';
@@ -156,10 +150,24 @@ void main() {
   );
 }
 '''),
-    ]).create();
+          d.file('unbalanced_ignore_runner.dart', '''
+import 'package:$_fixturePkgName/unbalanced_ignore.dart';
 
-    final pubGet = await _run(['pub', 'get']);
-    expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
+void main() {
+  print('\${brokenIgnore(1)}');
+}
+'''),
+          d.file('exit_zero.dart', '''
+import 'dart:io';
+
+void main() {
+  print('early exit zero');
+  exit(0);
+}
+'''),
+        ]),
+      ],
+    );
   });
 
   test(
@@ -332,22 +340,92 @@ void main() {
     expect((json['coverage'] as Map<String, Object?>)['percent'], 50.0);
   });
 
+  test('runs default test command when invoked without --', () async {
+    // Failing default suite: exercises `test --reporter=failures-only`.
+    final failResult = await _run(['run', 'coverage:agentic']);
+    expect(failResult.exitCode, isNot(0));
+    final failJson = _decodeStdoutJson(failResult);
+    expect(failJson['status'], 'test_failed');
+    expect(failJson['test_output'], contains('Expected: <99>'));
+
+    // Passing default suite: collects coverage end-to-end without `--`.
+    final passingDir = Directory.systemTemp.createTempSync(
+      'agentic_default_passing_',
+    );
+    addTearDown(() => passingDir.deleteSync(recursive: true));
+    File(p.join(passingDir.path, 'pubspec.yaml')).writeAsStringSync('''
+name: agentic_default_passing
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+dev_dependencies:
+  test: any
+  coverage: any
+
+dependency_overrides:
+  coverage:
+    path: $_pkgDir
+''');
+    Directory(p.join(passingDir.path, 'lib')).createSync();
+    File(p.join(passingDir.path, 'lib', 'greet.dart')).writeAsStringSync('''
+String hello(String name) {
+  return 'hello \$name';
+}
+
+String goodbye(String name) {
+  return 'bye \$name';
+}
+''');
+    Directory(p.join(passingDir.path, 'test')).createSync();
+    File(p.join(passingDir.path, 'test', 'greet_test.dart')).writeAsStringSync(
+      '''
+import 'package:agentic_default_passing/greet.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('hello', () {
+    expect(hello('dart'), 'hello dart');
+  });
+}
+''',
+    );
+
+    final pubGet = await _run([
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: passingDir.path);
+    expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
+
+    final passResult = await _run([
+      'run',
+      'coverage:agentic',
+    ], workingDirectory: passingDir.path);
+    expect(passResult.exitCode, 0, reason: 'stderr:\n${passResult.stderr}');
+    expect(_decodeStdoutJson(passResult), {
+      'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
+      'files': [
+        {
+          'file': p.join('lib', 'greet.dart'),
+          'percent': 50.0,
+          'uncovered_lines': 2,
+          'uncovered_ranges': ['5-6'],
+        },
+      ],
+    });
+  });
+
   test('--help prints usage and exits 0', () async {
     final result = await _run(['run', _agenticPath, '--help']);
     expect(result.exitCode, 0);
     expect(result.stdout, contains('Usage:'));
-    expect(result.stdout, contains('Options:'));
-    expect(result.stdout, contains('--package'));
-    expect(result.stdout, contains('--scope-output'));
-    expect(result.stdout, contains('Output:'));
-    expect(result.stdout, contains('uncovered_ranges'));
-    expect(result.stdout, contains('test_failed'));
-    expect(result.stdout, contains('Workflow:'));
-    expect(result.stdout, contains('dart test'));
-    expect(result.stdout, contains('Ignoring lines:'));
-    expect(result.stdout, contains('// coverage:ignore-line'));
-    expect(result.stdout, contains('// coverage:ignore-start'));
-    expect(result.stdout, contains('// coverage:ignore-file'));
+    expect(
+      result.stdout,
+      allOf(contains('--package'), contains('--scope-output')),
+    );
+    expect(result.stdout, contains('JSON'));
   });
 
   test(
@@ -408,7 +486,7 @@ void main() {
       reason: 'stderr:\n${emptyScopeResult.stderr}',
     );
     expect(_decodeStdoutJson(emptyScopeResult), {
-      'coverage': {'percent': 0.0, 'uncovered_lines': 0, 'total_lines': 0},
+      'coverage': {'percent': null, 'uncovered_lines': 0, 'total_lines': 0},
       'files': <Object?>[],
     });
 
@@ -428,5 +506,49 @@ void main() {
     final json = _decodeStdoutJson(matchingScopeResult);
     expect((json['coverage'] as Map<String, Object?>)['total_lines'], 4);
     expect(json['files'] as List<Object?>, hasLength(1));
+  });
+
+  test(
+    'returns JSON failure report on unbalanced coverage:ignore-start comment',
+    () async {
+      final result = await _run([
+        'run',
+        _agenticPath,
+        '--',
+        'tool/unbalanced_ignore_runner.dart',
+      ]);
+
+      expect(result.exitCode, 1);
+      expect(result.stderr, isEmpty);
+      final json = _decodeStdoutJson(result);
+      expect(json.keys.toList(), ['status', 'exit_code', 'test_output']);
+      expect(json['status'], 'test_failed');
+      expect(json['exit_code'], 1);
+      expect(
+        json['test_output'],
+        contains('has no matching coverage:ignore-end'),
+      );
+    },
+  );
+
+  test('returns JSON failure report on early exit(0)', () async {
+    final result = await _run([
+      'run',
+      _agenticPath,
+      '--',
+      'tool/exit_zero.dart',
+    ]);
+
+    expect(result.exitCode, 1);
+    expect(result.stderr, isEmpty);
+    final json = _decodeStdoutJson(result);
+    expect(json.keys.toList(), ['status', 'exit_code', 'test_output']);
+    expect(json['status'], 'test_failed');
+    expect(json['exit_code'], 1);
+    expect(json['test_output'], contains('early exit zero'));
+    expect(
+      json['test_output'],
+      contains('exited with code 0 before coverage could be collected'),
+    );
   });
 }

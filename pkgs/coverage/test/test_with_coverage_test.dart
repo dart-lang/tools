@@ -24,6 +24,8 @@ final _testPkgDirPath = p.join(_pkgDir, 'test', 'test_with_coverage_package');
 
 const _testPackageName = 'coverage_integration_test_for_test_with_coverage';
 
+final _pubCacheEnv = testPubCacheEnv('test_with_coverage');
+
 Iterable<File> _dartFiles(String dir) =>
     Directory(p.join(_testPkgDirPath, dir)).listSync().whereType<File>();
 
@@ -357,13 +359,37 @@ dependency_overrides:
       await process.shouldExit(isNot(0));
     },
   );
+
+  test(
+    'dart run bin/test_with_coverage.dart exits 70 on collection error',
+    () async {
+      final outDir = p.join(d.sandbox, 'unwritable_out');
+      Directory(p.join(outDir, 'coverage.json')).createSync(recursive: true);
+      final process = await _run([
+        'run',
+        _testWithCoveragePath,
+        '--port',
+        '0',
+        '--out',
+        outDir,
+        '--',
+        '-N',
+        'sum',
+      ]);
+      await expectLater(
+        process.stderr,
+        emitsThrough(contains('coverage.json')),
+      );
+      await process.shouldExit(70);
+    },
+  );
 }
 
 Future<TestProcess> _run(List<String> args) => TestProcess.start(
   Platform.executable,
   args,
   workingDirectory: d.sandbox,
-  environment: testPubCacheEnv,
+  environment: _pubCacheEnv,
 );
 
 Future<List<Map<String, dynamic>>> _runTest(

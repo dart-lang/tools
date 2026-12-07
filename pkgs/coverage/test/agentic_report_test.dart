@@ -178,10 +178,26 @@ void main() {
         {'lib/ignored.dart': HitMap({})},
       ]) {
         expect(buildAgenticReport(hitMaps), {
-          'coverage': {'percent': 0.0, 'uncovered_lines': 0, 'total_lines': 0},
+          'coverage': {'percent': null, 'uncovered_lines': 0, 'total_lines': 0},
           'files': <Object?>[],
         });
       }
+    });
+
+    test('treats non-positive hit counts consistently as uncovered', () {
+      final hitMap = HitMap({1: 1, 2: -1, 3: 0, 4: 2});
+      expect(extractUncoveredRanges(hitMap), ['2-3']);
+      expect(buildAgenticReport({'lib/a.dart': hitMap}), {
+        'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
+        'files': [
+          {
+            'file': 'lib/a.dart',
+            'percent': 50.0,
+            'uncovered_lines': 2,
+            'uncovered_ranges': ['2-3'],
+          },
+        ],
+      });
     });
 
     test('ignores branchHits when computing line counts and percentages', () {

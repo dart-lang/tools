@@ -124,6 +124,53 @@ void main() {
     );
   });
 
+  group('retry with cancel', () {
+    test('stops retrying when cancel completes', () async {
+      final cancel = Completer<void>();
+      var attempts = 0;
+
+      final future = retry(
+        () async {
+          attempts++;
+          if (attempts == 2) {
+            cancel.complete();
+          }
+          throw 'not ready';
+        },
+        _delay,
+        cancel: cancel.future,
+      );
+
+      await expectLater(future, throwsStateError);
+      final attemptsAtCancel = attempts;
+      await Future<void>.delayed(_delay * 3);
+      expect(attempts, attemptsAtCancel);
+    });
+
+    test(
+      'calls onDiscard if an in-flight attempt resolves after cancel',
+      () async {
+        final attempt = Completer<int>();
+        final cancel = Completer<void>();
+        final discarded = Completer<Object?>();
+
+        final future = retry(
+          () => attempt.future,
+          _delay,
+          cancel: cancel.future,
+          onDiscard: discarded.complete,
+        );
+
+        cancel.complete();
+        await expectLater(future, throwsStateError);
+        expect(discarded.isCompleted, isFalse);
+
+        attempt.complete(99);
+        expect(await discarded.future, 99);
+      },
+    );
+  });
+
   group('extractVMServiceUri', () {
     test('returns null when not found', () {
       expect(extractVMServiceUri('foo bar baz'), isNull);
@@ -384,6 +431,32 @@ void main() {
       unorderedEquals(['workspace_names', 'foo', 'bar', 'bar_example']),
     );
   });
+
+  test('resolveScopeOutput', () {
+    expect(
+      resolveScopeOutput(const [], 'test/workspace_names'),
+      equals({'workspace_names', 'foo', 'bar', 'bar_example'}),
+    );
+    expect(
+      resolveScopeOutput(const ['custom_a', 'custom_b', 'custom_a'], 'unused'),
+      equals({'custom_a', 'custom_b'}),
+    );
+  });
+
+  test(
+    'StandardOutExtension.lines replaces malformed UTF-8 and keeps draining',
+    () async {
+      final stream = Stream<List<int>>.fromIterable([
+        [0xff, 0xfe, 0x0a], // invalid UTF-8 bytes followed by '\n'
+        'after invalid\nline 2'.codeUnits,
+      ]);
+
+      expect(
+        await stream.lines().toList(),
+        equals(['\uFFFD\uFFFD', 'after invalid', 'line 2']),
+      );
+    },
+  );
 
   test('IgnoredLinesContains', () {
     (List<List<int>>, int) createRandomRanges(int len) {

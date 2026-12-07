@@ -43,10 +43,35 @@ class IsolatePausedListener {
   /// Starts listening and returns a future that completes when all isolates
   /// have exited.
   Future<void> waitUntilAllExited() async {
-    await listenToIsolateLifecycleEvents(_service, _onStart, _onPause, _onExit);
+    final subscriptions = <StreamSubscription<Event>>[];
+    try {
+      subscriptions.addAll(
+        await listenToIsolateLifecycleEvents(
+          _service,
+          _onStart,
+          _onPause,
+          _onExit,
+        ),
+      );
+      unawaited(
+        _service.onDone.whenComplete(() {
+          if (!_mainIsolatePausedOrAllIsolatesExited.isCompleted) {
+            _mainIsolatePausedOrAllIsolatesExited.completeError(
+              StateError(
+                'VM service connection closed before all isolates exited.',
+              ),
+            );
+          }
+        }),
+      );
 
-    await _mainIsolatePausedOrAllIsolatesExited.future;
-    _finishedListening = true;
+      await _mainIsolatePausedOrAllIsolatesExited.future;
+    } finally {
+      _finishedListening = true;
+      for (final sub in subscriptions) {
+        await sub.cancel();
+      }
+    }
 
     // Collect all remaining uncollected groups.
     final collectionTasks = _oldCollectionTasks.toList();
@@ -180,7 +205,7 @@ extension on Completer {
 ///  - [onIsolateExited] will always run after [onIsolatePaused] completes, even
 ///    if an exit event arrives while [onIsolatePaused] is being awaited.
 ///  - Each callback will only be called once per isolate.
-Future<void> listenToIsolateLifecycleEvents(
+Future<List<StreamSubscription<Event>>> listenToIsolateLifecycleEvents(
   VmService service,
   SyncIsolateCallback onIsolateStarted,
   AsyncIsolateCallback onIsolatePaused,
@@ -225,26 +250,35 @@ Future<void> listenToIsolateLifecycleEvents(
     }
   });
 
-  // Listen for isolate start/exit events.
-  service.onIsolateEvent.listen(eventBuffer.add);
-  await service.streamListen(EventStreams.kIsolate);
+  final subscriptions = <StreamSubscription<Event>>[];
+  try {
+    // Listen for isolate start/exit events.
+    subscriptions.add(service.onIsolateEvent.listen(eventBuffer.add));
+    await service.streamListen(EventStreams.kIsolate);
 
-  // Listen for isolate paused events.
-  service.onDebugEvent.listen(eventBuffer.add);
-  await service.streamListen(EventStreams.kDebug);
+    // Listen for isolate paused events.
+    subscriptions.add(service.onDebugEvent.listen(eventBuffer.add));
+    await service.streamListen(EventStreams.kDebug);
 
-  // Backfill. Add/pause isolates that existed before we subscribed.
-  for (final isolateRef in await getAllIsolates(service)) {
-    onStart(isolateRef);
-    final isolate = await service.getIsolate(isolateRef.id!);
-    if (isolate.pauseEvent?.kind == EventKind.kPauseExit) {
-      await onPause(isolateRef);
+    // Backfill. Add/pause isolates that existed before we subscribed.
+    for (final isolateRef in await getAllIsolates(service)) {
+      onStart(isolateRef);
+      final isolate = await service.getIsolate(isolateRef.id!);
+      if (isolate.pauseEvent?.kind == EventKind.kPauseExit) {
+        await onPause(isolateRef);
+      }
     }
-  }
 
-  // Flush the buffered stream events, and the start processing them as they
-  // arrive.
-  await eventBuffer.flush();
+    // Flush the buffered stream events, and the start processing them as they
+    // arrive.
+    await eventBuffer.flush();
+    return subscriptions;
+  } catch (_) {
+    for (final sub in subscriptions) {
+      await sub.cancel();
+    }
+    rethrow;
+  }
 }
 
 /// Keeps track of isolates in an isolate group.

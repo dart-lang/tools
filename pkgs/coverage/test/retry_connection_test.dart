@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:coverage/coverage.dart';
+import 'package:coverage/src/collect.dart' show collectWithCancel;
 import 'package:test/test.dart';
 
 typedef _RpcHandler =
@@ -321,4 +322,106 @@ void main() {
           fail('Expected timed-out in-flight connection to be closed'),
     );
   });
+
+  test('collectWithCancel stops retrying without timeout and disposes late '
+      'connection', () async {
+    final upgradeRequested = Completer<void>();
+    final allowUpgrade = Completer<void>();
+    final getVersionReceived = Completer<_ClientConnection>();
+    final cancel = Completer<void>();
+
+    final server = await _FakeVmServiceServer.start(
+      (connection, rpc) {
+        if (rpc['method'] != 'getVersion') {
+          connection.failUnexpectedRpc(rpc);
+        }
+        connection.reply(rpc['id'], _versionResponse);
+        if (!getVersionReceived.isCompleted) {
+          getVersionReceived.complete(connection);
+        }
+      },
+      beforeUpgrade: () async {
+        if (!upgradeRequested.isCompleted) {
+          upgradeRequested.complete();
+        }
+        await allowUpgrade.future;
+      },
+    );
+
+    final collection = collectWithCancel(
+      server.uri,
+      false,
+      false,
+      false,
+      {},
+      cancel: cancel.future,
+    );
+
+    await upgradeRequested.future;
+    cancel.complete();
+    await expectLater(collection, throwsStateError);
+
+    allowUpgrade.complete();
+    final connection = await getVersionReceived.future;
+    await connection.socket.done.timeout(
+      const Duration(seconds: 1),
+      onTimeout: () =>
+          fail('Expected cancelled in-flight connection to be closed'),
+    );
+  });
+
+  test(
+    'collectWithCancel disposes active service while waiting for pause',
+    () async {
+      final isolateQueried = Completer<void>();
+      final cancel = Completer<void>();
+
+      final server = await _FakeVmServiceServer.start((connection, rpc) {
+        final method = rpc['method'];
+        if (method == 'getVersion') {
+          connection.reply(rpc['id'], _versionResponse);
+        } else if (method == 'streamListen') {
+          connection.reply(rpc['id'], const {'type': 'Success'});
+        } else if (method == 'getVM') {
+          connection.reply(rpc['id'], _vmResponse(['isolates/1']));
+        } else if (method == 'getIsolate') {
+          connection.reply(rpc['id'], {
+            'type': 'Isolate',
+            'id': 'isolates/1',
+            'isolateGroupId': 'isolateGroups/1',
+            'name': 'main',
+            'number': '1',
+            'isSystemIsolate': false,
+          });
+          if (!isolateQueried.isCompleted) {
+            isolateQueried.complete();
+          }
+        } else {
+          connection.failUnexpectedRpc(rpc);
+        }
+      });
+
+      final collection = collectWithCancel(
+        server.uri,
+        true,
+        true,
+        false,
+        {},
+        cancel: cancel.future,
+      );
+
+      await isolateQueried.future;
+      // Allow the client to receive the getIsolate reply and enter
+      // waitUntilAllExited() before cancelling.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      cancel.complete();
+      await expectLater(collection, throwsStateError);
+      expect(server.connections, hasLength(1));
+      await server.connections.single.socket.done.timeout(
+        const Duration(seconds: 1),
+        onTimeout: () =>
+            fail('Expected cancelled active connection to be closed'),
+      );
+    },
+  );
 }

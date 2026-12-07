@@ -28,9 +28,13 @@ Isolate isolate(
   pauseEvent: pauseKind == null ? null : Event(kind: pauseKind),
 );
 
-(MockVmService, StreamController<Event>) createServiceAndEventStreams() {
+(MockVmService, StreamController<Event>) createServiceAndEventStreams({
+  Completer<void>? onDone,
+}) {
   final service = MockVmService();
+  final serviceDone = onDone ?? Completer<void>();
   when(service.streamListen(any)).thenAnswer((_) async => Success());
+  when(service.onDone).thenAnswer((_) => serviceDone.future);
 
   // The VM service events we care about come in on 2 different streams,
   // onIsolateEvent and onDebugEvent. We want to write tests that send sequences
@@ -1009,5 +1013,30 @@ void main() {
       await endTest();
       expect(lastError, isA<RPCError>());
     });
+
+    test(
+      'completes with StateError if service closes before isolates exit',
+      () async {
+        final localDone = Completer<void>();
+        final (localService, localEvents) = createServiceAndEventStreams(
+          onDone: localDone,
+        );
+        when(localService.getVM()).thenAnswer((_) async => VM());
+
+        final waiting = IsolatePausedListener(
+          localService,
+          (_, _) async {},
+          (_) {},
+        ).waitUntilAllExited();
+
+        localEvents.add(
+          event('A', kind: EventKind.kIsolateStart, groupId: '1', name: 'main'),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        localDone.complete();
+        await expectLater(waiting, throwsStateError);
+      },
+    );
   });
 }

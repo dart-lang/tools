@@ -11,8 +11,6 @@ import 'package:coverage/src/agentic_runner.dart';
 import 'package:coverage/src/util.dart';
 import 'package:path/path.dart' as p;
 
-const _jsonEncoder = JsonEncoder.withIndent('  ');
-
 ArgParser _createArgParser() => ArgParser(usageLineLength: 80)
   ..addOption(
     'package',
@@ -48,17 +46,18 @@ Usage: dart run coverage:agentic [OPTIONS...] [-- <command...>]
 
 Run from the workspace root with `--package <pkg_dir>` (omit `--package` in a
 single-package repo). Trailing arguments after `--` are passed to `dart run`
-(default: `test`).
+(default: `test --reporter=failures-only`).
 
 Options:
 ${parser.usage}
 
 Output:
-  Prints JSON with overall `coverage` (`percent`, `uncovered_lines`,
-  `total_lines`) and `files` sorted by `uncovered_lines` descending, each with
-  `uncovered_ranges` (100%-covered and ignored files are omitted). On test
-  failure, exits non-zero and prints `status: "test_failed"`, `exit_code`, and
-  `test_output`. Do not use `lcov`, `format_coverage`, or scratch scripts.
+  Prints compact JSON with overall `coverage` (`percent`, `uncovered_lines`,
+  `total_lines`; `percent` is `null` when `total_lines` is 0) and `files`
+  sorted by `uncovered_lines` descending, each with `uncovered_ranges`
+  (100%-covered and ignored files are omitted). On test failure, exits non-zero
+  and prints `status: "test_failed"`, `exit_code`, and `test_output`. Do not
+  use `lcov`, `format_coverage`, or scratch scripts.
 
 Workflow:
   1. Run `coverage:agentic` once to get the baseline JSON report. When
@@ -114,12 +113,14 @@ _Flags _parseArgs(List<String> arguments) {
     );
   }
 
-  final rawScopes = args.multiOption('scope-output');
-  final scopeOutput =
-      (rawScopes.isEmpty ? getAllWorkspaceNames(packageDir) : rawScopes)
-          .toSet();
+  final scopeOutput = resolveScopeOutput(
+    args.multiOption('scope-output'),
+    packageDir,
+  );
 
-  final command = args.rest.isEmpty ? const ['test'] : args.rest;
+  final command = args.rest.isEmpty
+      ? const ['test', '--reporter=failures-only']
+      : args.rest;
 
   return _Flags(
     packageDir: packageDir,
@@ -137,29 +138,34 @@ Future<void> main(List<String> arguments) async {
     exit(1);
   });
 
-  final result = await runAndCollectHitMap(
-    packageDir: flags.packageDir,
-    command: flags.command,
-    scopeOutput: flags.scopeOutput,
-    onProcessStarted: (process) => activeProcess = process,
-  );
+  Map<String, Object?> report;
+  int code;
+  try {
+    final result = await runAndCollectHitMaps(
+      packageDir: flags.packageDir,
+      command: flags.command,
+      scopeOutput: flags.scopeOutput,
+      onProcessStarted: (process) => activeProcess = process,
+    );
 
-  final int code;
-  switch (result) {
-    case AgenticRunFailure(exitCode: final failureCode, :final output):
-      final report = buildTestFailedReport(
-        exitCode: failureCode,
-        testOutput: output,
-      );
-      stdout.writeln(_jsonEncoder.convert(report));
-      code = failureCode;
+    switch (result) {
+      case AgenticRunFailure(exitCode: final failureCode, :final output):
+        report = buildTestFailedReport(
+          exitCode: failureCode,
+          testOutput: output,
+        );
+        code = failureCode;
 
-    case AgenticRunSuccess(:final hitMaps):
-      final report = buildAgenticReport(hitMaps);
-      stdout.writeln(_jsonEncoder.convert(report));
-      code = 0;
+      case AgenticRunSuccess(:final hitMaps):
+        report = buildAgenticReport(hitMaps);
+        code = 0;
+    }
+  } on Object catch (error) {
+    report = buildTestFailedReport(exitCode: 1, testOutput: '$error');
+    code = 1;
   }
 
+  stdout.writeln(jsonEncode(report));
   await stdout.flush();
   await stderr.flush();
   exit(code);

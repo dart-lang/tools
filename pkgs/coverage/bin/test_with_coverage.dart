@@ -10,9 +10,11 @@ import 'package:coverage/src/coverage_options.dart';
 import 'package:coverage/src/hitmap.dart';
 import 'package:coverage/src/util.dart';
 import 'package:coverage/src/vm_coverage_runner.dart';
+import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as path;
+import 'package:stack_trace/stack_trace.dart';
 
 import 'format_coverage.dart' as format_coverage;
 
@@ -242,39 +244,50 @@ Future<void> _validatePackageConfig(String packageDir) async {
   }
 }
 
-Set<String> _resolveScopes(Flags flags) =>
-    (flags.scopeOutput.isEmpty
-            ? getAllWorkspaceNames(flags.packageDir)
-            : flags.scopeOutput)
-        .toSet();
-
 Future<int> _runVmTestsAndCollectCoverage(Flags flags, String outJson) async {
-  final result = await runDartAndCollectCoverage(
-    command: [flags.testScript, ...flags.rest],
-    scopeOutput: _resolveScopes(flags),
-    workingDirectory: flags.packageDir,
-    forwardOutput: true,
-    port: flags.port,
-    branchCoverage: flags.branchCoverage,
-    functionCoverage: flags.functionCoverage,
-    onProcessStarted: _allProcesses.add,
-  );
+  Logger.root.level = Level.WARNING;
+  final logSub = Logger.root.onRecord.listen((LogRecord rec) {
+    print('${rec.level.name}: ${rec.time}: ${rec.message}');
+  });
 
-  final diagnostic = result.diagnostic;
-  final coverage = result.coverage;
-  if (coverage == null) {
-    if (diagnostic != null) {
-      stderr.writeln(diagnostic);
-    }
-    await stderr.flush();
-    exit(result.exitCode);
-  }
+  try {
+    return await Chain.capture(
+      () async {
+        final result = await runDartAndCollectCoverage(
+          command: [flags.testScript, ...flags.rest],
+          scopeOutput: resolveScopeOutput(flags.scopeOutput, flags.packageDir),
+          workingDirectory: flags.packageDir,
+          forwardOutput: true,
+          port: flags.port,
+          branchCoverage: flags.branchCoverage,
+          functionCoverage: flags.functionCoverage,
+          onProcessStarted: _allProcesses.add,
+        );
 
-  File(outJson).writeAsStringSync(jsonEncode(coverage));
-  if (diagnostic != null) {
-    stderr.writeln(diagnostic);
+        final coverage = result.coverage;
+        if (coverage == null) {
+          final diagnostic = result.diagnostic;
+          if (diagnostic != null) {
+            stderr.writeln(diagnostic);
+          }
+          await stderr.flush();
+          exit(result.exitCode);
+        }
+
+        File(outJson).writeAsStringSync(jsonEncode(coverage));
+        return result.exitCode;
+      },
+      onError: (dynamic error, Chain chain) {
+        stderr.writeln(error);
+        stderr.writeln(chain.terse);
+        // See http://www.retro11.de/ouxr/211bsd/usr/include/sysexits.h.html
+        // EX_SOFTWARE
+        exit(70);
+      },
+    );
+  } finally {
+    await logSub.cancel();
   }
-  return result.exitCode;
 }
 
 /// Writes intermediate `coverage.json` (`outJson`) for [_formatCoverage] to
@@ -299,7 +312,7 @@ Future<void> _writeWebCoverageJson(
     return;
   }
 
-  final scopes = _resolveScopes(flags);
+  final scopes = resolveScopeOutput(flags.scopeOutput, flags.packageDir);
 
   final hitmap = await HitMap.parseFiles(
     coverageFiles,

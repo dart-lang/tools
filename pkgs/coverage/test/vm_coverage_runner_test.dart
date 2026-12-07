@@ -6,8 +6,10 @@
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:coverage/src/vm_coverage_runner.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:test_descriptor/test_descriptor.dart' as d;
 
@@ -17,19 +19,12 @@ const _pkgName = 'vm_coverage_runner_fixture';
 
 void main() {
   setUpAll(() async {
-    await d.file('pubspec.yaml', '''
-name: $_pkgName
-publish_to: none
-
-environment:
-  sdk: ^3.9.0
-
-dev_dependencies:
-  test: any
-''').create();
-
-    await d.dir('lib', [
-      d.file('math.dart', '''
+    await createSandboxPackage(
+      name: _pkgName,
+      pubCacheSuite: 'vm_coverage_runner',
+      entries: [
+        d.dir('lib', [
+          d.file('math.dart', '''
 int classify(int x) {
   if (x > 0) {
     return 1;
@@ -37,10 +32,9 @@ int classify(int x) {
   return -1;
 }
 '''),
-    ]).create();
-
-    await d.dir('test', [
-      d.file('math_test.dart', '''
+        ]),
+        d.dir('test', [
+          d.file('math_test.dart', '''
 import 'package:$_pkgName/math.dart';
 import 'package:test/test.dart';
 
@@ -54,17 +48,16 @@ void main() {
   });
 }
 '''),
-    ]).create();
-
-    await d.dir('tool', [
-      d.file('run_positive.dart', '''
+        ]),
+        d.dir('tool', [
+          d.file('run_positive.dart', '''
 import 'package:$_pkgName/math.dart';
 
 void main() {
   print('classify=\${classify(5)}');
 }
 '''),
-      d.file('exit_zero.dart', '''
+          d.file('exit_zero.dart', '''
 import 'dart:io';
 
 void main() {
@@ -72,15 +65,60 @@ void main() {
   exit(0);
 }
 '''),
-    ]).create();
+          d.file('sleep_long.dart', '''
+import 'dart:async';
 
-    final pubGet = await Process.run(
-      Platform.executable,
-      ['pub', 'get'],
-      workingDirectory: d.sandbox,
-      environment: testPubCacheEnv,
+Future<void> main() async {
+  await Future<void>.delayed(const Duration(seconds: 60));
+}
+'''),
+          d.file('non_utf8_output.dart', '''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:$_pkgName/math.dart';
+
+Future<void> main() async {
+  // Emit invalid UTF-8 bytes on both stdout and stderr, followed by >100KB of
+  // output (exceeding typical 64KB OS pipe buffers) to ensure draining does not
+  // stop or deadlock.
+  stdout.add(const [0xff, 0xfe, 0x80, 0x0a]);
+  stderr.add(const [0xff, 0xfe, 0x80, 0x0a]);
+  final chunk = utf8.encode('\${'a' * 1023}\\n');
+  for (var i = 0; i < 128; i++) {
+    stdout.add(chunk);
+    stderr.add(chunk);
+  }
+  stdout.writeln('stdout_after_invalid=\${classify(5)}');
+  stderr.writeln('stderr_after_invalid');
+  await stdout.flush();
+  await stderr.flush();
+}
+'''),
+          d.file('ignore_sigterm_after_main.dart', '''
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:$_pkgName/math.dart';
+
+void _keepAlive(SendPort readyPort) {
+  final keepOpen = ReceivePort();
+  ProcessSignal.sigterm.watch().listen((_) {});
+  readyPort.send(null);
+  keepOpen.listen((_) {});
+}
+
+Future<void> main() async {
+  print('classify=\${classify(5)}');
+  final readyPort = ReceivePort();
+  await Isolate.spawn(_keepAlive, readyPort.sendPort);
+  await readyPort.first;
+  readyPort.close();
+}
+'''),
+        ]),
+      ],
     );
-    expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
   });
 
   test(
@@ -92,6 +130,9 @@ void main() {
         scopeOutput: const {_pkgName},
         workingDirectory: d.sandbox,
         forwardOutput: false,
+        port: '0',
+        branchCoverage: false,
+        functionCoverage: false,
         onProcessStarted: (p) => started = p,
       );
 
@@ -119,6 +160,7 @@ void main() {
       scopeOutput: const {_pkgName},
       workingDirectory: d.sandbox,
       forwardOutput: false,
+      port: '0',
       branchCoverage: true,
       functionCoverage: true,
     );
@@ -139,6 +181,9 @@ void main() {
       scopeOutput: const {_pkgName},
       workingDirectory: d.sandbox,
       forwardOutput: false,
+      port: '0',
+      branchCoverage: false,
+      functionCoverage: false,
     ).timeout(const Duration(seconds: 20));
 
     expect(result.exitCode, 1);
@@ -157,6 +202,9 @@ void main() {
       scopeOutput: const {_pkgName},
       workingDirectory: d.sandbox,
       forwardOutput: false,
+      port: '0',
+      branchCoverage: false,
+      functionCoverage: false,
     );
 
     expect(result.exitCode, isNot(0));
@@ -171,18 +219,70 @@ void main() {
     );
   });
 
-  test('leaves capturedOutput null when forwardOutput is true', () async {
+  test('returns non-zero exitCode with diagnostic when process exits before '
+      'VM service is ready', () async {
     final result = await runDartAndCollectCoverage(
-      command: const ['tool/run_positive.dart'],
+      command: const ['tool/does_not_exist.dart'],
       scopeOutput: const {_pkgName},
       workingDirectory: d.sandbox,
-      forwardOutput: true,
-    );
+      forwardOutput: false,
+      port: '0',
+      branchCoverage: false,
+      functionCoverage: false,
+    ).timeout(const Duration(seconds: 20));
 
-    expect(result.exitCode, 0);
-    expect(result.diagnostic, isNull);
-    expect(result.capturedOutput, isNull);
-    expect(result.coverage, isNotNull);
+    expect(result.exitCode, isNot(0));
+    expect(result.coverage, isNull);
+    expect(
+      result.diagnostic,
+      contains('exited before the VM service was ready'),
+    );
+    expect(result.capturedOutput, contains('tool/does_not_exist.dart'));
+  });
+
+  test('forwards child output and leaves capturedOutput null when '
+      'forwardOutput is true', () async {
+    final driverPath = p.join(d.sandbox, 'tool', 'forward_driver.dart');
+    File(driverPath).writeAsStringSync('''
+import 'dart:io';
+
+import 'package:coverage/src/vm_coverage_runner.dart';
+
+Future<void> main(List<String> args) async {
+  final result = await runDartAndCollectCoverage(
+    command: const ['tool/run_positive.dart'],
+    scopeOutput: const {'$_pkgName'},
+    workingDirectory: args.single,
+    forwardOutput: true,
+    port: '0',
+    branchCoverage: false,
+    functionCoverage: false,
+  );
+  if (result.exitCode != 0 ||
+      result.diagnostic != null ||
+      result.capturedOutput != null ||
+      result.coverage == null) {
+    stderr.writeln(
+      'Unexpected result: exitCode=\${result.exitCode} '
+      'diagnostic=\${result.diagnostic} '
+      'capturedOutput=\${result.capturedOutput} '
+      'hasCoverage=\${result.coverage != null}',
+    );
+    exit(1);
+  }
+}
+''');
+    addTearDown(() => File(driverPath).deleteSync());
+
+    final packageConfig = p.fromUri(Isolate.packageConfigSync!);
+    final proc = await Process.run(Platform.executable, [
+      '--packages=$packageConfig',
+      driverPath,
+      d.sandbox,
+    ]);
+
+    expect(proc.exitCode, 0, reason: 'stderr:\n${proc.stderr}');
+    expect(proc.stdout, contains('classify=1'));
   });
 
   test(
@@ -196,6 +296,8 @@ void main() {
           workingDirectory: d.sandbox,
           forwardOutput: false,
           port: '${server.port}',
+          branchCoverage: false,
+          functionCoverage: false,
         ).timeout(const Duration(seconds: 20));
 
         expect(result.exitCode, 1);
@@ -205,5 +307,102 @@ void main() {
         await server.close();
       }
     },
+  );
+
+  test(
+    'kills child process and propagates error when onProcessStarted throws',
+    () async {
+      Process? started;
+      await expectLater(
+        runDartAndCollectCoverage(
+          command: const ['tool/sleep_long.dart'],
+          scopeOutput: const {_pkgName},
+          workingDirectory: d.sandbox,
+          forwardOutput: false,
+          port: '0',
+          branchCoverage: false,
+          functionCoverage: false,
+          onProcessStarted: (p) {
+            started = p;
+            throw StateError('onProcessStarted boom');
+          },
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'onProcessStarted boom',
+          ),
+        ),
+      );
+
+      expect(started, isNotNull);
+      await started!.exitCode.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () =>
+            fail('Expected child process to be killed after callback throw'),
+      );
+    },
+  );
+
+  test(
+    'continues draining and collects coverage when child emits non-UTF8 output',
+    () async {
+      final result = await runDartAndCollectCoverage(
+        command: const ['tool/non_utf8_output.dart'],
+        scopeOutput: const {_pkgName},
+        workingDirectory: d.sandbox,
+        forwardOutput: false,
+        port: '0',
+        branchCoverage: false,
+        functionCoverage: false,
+      ).timeout(const Duration(seconds: 20));
+
+      expect(result.exitCode, 0);
+      expect(result.diagnostic, isNull);
+      expect(result.coverage, isNotNull);
+      expect(result.capturedOutput, contains('\uFFFD'));
+      expect(result.capturedOutput, contains('stdout_after_invalid=1'));
+      expect(result.capturedOutput, contains('stderr_after_invalid'));
+
+      final entries = coverageDataFromJson(result.coverage!);
+      expect(
+        entries.any((e) => e['source'] == 'package:$_pkgName/math.dart'),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'escalates to SIGKILL when child ignores SIGTERM after coverage collection',
+    () async {
+      Process? started;
+      final result = await runDartAndCollectCoverage(
+        command: const ['tool/ignore_sigterm_after_main.dart'],
+        scopeOutput: const {_pkgName},
+        workingDirectory: d.sandbox,
+        forwardOutput: false,
+        port: '0',
+        branchCoverage: false,
+        functionCoverage: false,
+        onProcessStarted: (p) => started = p,
+      ).timeout(const Duration(seconds: 20));
+
+      expect(started, isNotNull);
+      expect(result.exitCode, 0);
+      expect(result.diagnostic, isNull);
+      expect(result.coverage, isNotNull);
+      final entries = coverageDataFromJson(result.coverage!);
+      expect(
+        entries.any((e) => e['source'] == 'package:$_pkgName/math.dart'),
+        isTrue,
+      );
+      await started!.exitCode.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () =>
+            fail('Expected child process to have terminated via SIGKILL'),
+      );
+    },
+    skip: Platform.isWindows ? 'SIGTERM is not supported on Windows' : null,
   );
 }

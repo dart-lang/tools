@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:coverage/src/agentic_runner.dart';
+import 'package:coverage/src/util.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:test_descriptor/test_descriptor.dart' as d;
@@ -19,19 +20,12 @@ const _pkgName = 'agentic_runner_fixture';
 
 void main() {
   setUpAll(() async {
-    await d.file('pubspec.yaml', '''
-name: $_pkgName
-publish_to: none
-
-environment:
-  sdk: ^3.9.0
-
-dev_dependencies:
-  test: any
-''').create();
-
-    await d.dir('lib', [
-      d.file('sample.dart', '''
+    await createSandboxPackage(
+      name: _pkgName,
+      pubCacheSuite: 'agentic_runner',
+      entries: [
+        d.dir('lib', [
+          d.file('sample.dart', '''
 int add(int a, int b) {
   return a + b;
 }
@@ -50,10 +44,9 @@ int ignoredBlock(int a) {
 }
 // coverage:ignore-end
 '''),
-    ]).create();
-
-    await d.dir('test', [
-      d.file('sample_test.dart', '''
+        ]),
+        d.dir('test', [
+          d.file('sample_test.dart', '''
 import 'package:$_pkgName/sample.dart';
 import 'package:test/test.dart';
 
@@ -67,17 +60,16 @@ void main() {
   });
 }
 '''),
-    ]).create();
-
-    await d.dir('tool', [
-      d.file('runner.dart', '''
+        ]),
+        d.dir('tool', [
+          d.file('runner.dart', '''
 import 'package:$_pkgName/sample.dart';
 
 void main() {
   print('result=\${subtract(5, 2)}');
 }
 '''),
-      d.file('failing.dart', '''
+          d.file('failing.dart', '''
 import 'dart:io';
 
 void main() {
@@ -85,13 +77,13 @@ void main() {
   exit(2);
 }
 '''),
-      d.file('broken.dart', '''
+          d.file('broken.dart', '''
 void main() {
   final int x = 'not an int';
   print(x);
 }
 '''),
-      d.file('exit_zero.dart', '''
+          d.file('exit_zero.dart', '''
 import 'dart:io';
 
 void main() {
@@ -99,22 +91,16 @@ void main() {
   exit(0);
 }
 '''),
-    ]).create();
-
-    final pubGet = await Process.run(
-      Platform.executable,
-      ['pub', 'get'],
-      workingDirectory: d.sandbox,
-      environment: testPubCacheEnv,
+        ]),
+      ],
     );
-    expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
   });
 
   test('collects in-memory hitmap for dart test, respects ignores, writes no '
       'coverage dir, and prints nothing', () async {
     final printed = <String>[];
     final result = await runZoned(
-      () => runAndCollectHitMap(
+      () => runAndCollectHitMaps(
         packageDir: d.sandbox,
         command: const ['test', '-N', 'add works'],
         scopeOutput: const {_pkgName},
@@ -147,7 +133,7 @@ void main() {
   });
 
   test('collects coverage for custom Dart script command', () async {
-    final result = await runAndCollectHitMap(
+    final result = await runAndCollectHitMaps(
       packageDir: d.sandbox,
       command: const ['tool/runner.dart'],
       scopeOutput: const {_pkgName},
@@ -163,7 +149,7 @@ void main() {
   });
 
   test('returns AgenticRunFailure on failing test with output', () async {
-    final result = await runAndCollectHitMap(
+    final result = await runAndCollectHitMaps(
       packageDir: d.sandbox,
       command: const ['test', '-N', 'failing_case'],
       scopeOutput: const {_pkgName},
@@ -176,7 +162,7 @@ void main() {
   });
 
   test('returns AgenticRunFailure on failing custom script', () async {
-    final result = await runAndCollectHitMap(
+    final result = await runAndCollectHitMaps(
       packageDir: d.sandbox,
       command: const ['tool/failing.dart'],
       scopeOutput: const {_pkgName},
@@ -189,7 +175,7 @@ void main() {
   });
 
   test('fails promptly on compile error without hanging', () async {
-    final result = await runAndCollectHitMap(
+    final result = await runAndCollectHitMaps(
       packageDir: d.sandbox,
       command: const ['tool/broken.dart'],
       scopeOutput: const {_pkgName},
@@ -202,7 +188,7 @@ void main() {
   });
 
   test('fails promptly on non-existent script without hanging', () async {
-    final result = await runAndCollectHitMap(
+    final result = await runAndCollectHitMaps(
       packageDir: d.sandbox,
       command: const ['tool/does_not_exist.dart'],
       scopeOutput: const {_pkgName},
@@ -214,7 +200,7 @@ void main() {
   });
 
   test('fails promptly when script calls exit(0) without hanging', () async {
-    final result = await runAndCollectHitMap(
+    final result = await runAndCollectHitMaps(
       packageDir: d.sandbox,
       command: const ['tool/exit_zero.dart'],
       scopeOutput: const {_pkgName},
@@ -228,5 +214,154 @@ void main() {
       failure.output,
       contains('exited with code 0 before coverage could be collected'),
     );
+  });
+
+  test(
+    'resolves relative hitmap paths cleanly when packageDir is a symlink',
+    () async {
+      final linkParent = Directory.systemTemp.createTempSync(
+        'agentic_symlink_test_',
+      );
+      addTearDown(() => linkParent.deleteSync(recursive: true));
+      final linkPath = p.join(linkParent.path, 'pkg_link');
+      Link(linkPath).createSync(d.sandbox);
+
+      final result = await runAndCollectHitMaps(
+        packageDir: linkPath,
+        command: const ['tool/runner.dart'],
+        scopeOutput: const {_pkgName},
+      );
+
+      expect(result, isA<AgenticRunSuccess>());
+      final hitMaps = (result as AgenticRunSuccess).hitMaps;
+      final samplePath = p.join('lib', 'sample.dart');
+      expect(hitMaps.keys, [samplePath]);
+      final lineHits = hitMaps[samplePath]!.lineHits;
+      expect(lineHits[1], 0);
+      expect(lineHits[2], 0);
+      expect(lineHits[5], greaterThan(0));
+      expect(lineHits[6], greaterThan(0));
+    },
+    skip: Platform.isWindows
+        ? 'Symlinks may require elevated privileges on Windows'
+        : null,
+  );
+
+  test('resolves package URIs and relative paths across a multi-package pub '
+      'workspace', () async {
+    final wsDir = Directory.systemTemp.createTempSync(
+      'agentic_workspace_test_',
+    );
+    addTearDown(() => wsDir.deleteSync(recursive: true));
+
+    void writeFile(String relativePath, String content) {
+      final file = File(p.join(wsDir.path, relativePath));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(content);
+    }
+
+    writeFile('pubspec.yaml', '''
+name: ws_root
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+workspace:
+  - pkgs/pkg_a
+  - pkgs/pkg_b
+''');
+    writeFile(p.join('pkgs', 'pkg_a', 'pubspec.yaml'), '''
+name: pkg_a
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+resolution: workspace
+''');
+    writeFile(p.join('pkgs', 'pkg_a', 'lib', 'a.dart'), '''
+int doubleIt(int x) {
+  return x * 2;
+}
+
+int unusedA(int x) {
+  return x * 3;
+}
+''');
+    writeFile(p.join('pkgs', 'pkg_b', 'pubspec.yaml'), '''
+name: pkg_b
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+resolution: workspace
+
+dependencies:
+  pkg_a: any
+''');
+    writeFile(p.join('pkgs', 'pkg_b', 'lib', 'b.dart'), '''
+import 'package:pkg_a/a.dart';
+
+int doubleAndAddOne(int x) {
+  return doubleIt(x) + 1;
+}
+
+int unusedB(int x) {
+  return x - 1;
+}
+''');
+    writeFile(p.join('pkgs', 'pkg_b', 'tool', 'run_ws.dart'), '''
+import 'package:pkg_b/b.dart';
+
+void main() {
+  print(doubleAndAddOne(4));
+}
+''');
+
+    final pubGet = await Process.run(
+      Platform.executable,
+      ['pub', 'get', '--offline'],
+      workingDirectory: wsDir.path,
+      environment: testPubCacheEnv('agentic_runner'),
+    );
+    expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
+
+    // From workspace root with auto-resolved workspace scope.
+    final scope = resolveScopeOutput(const [], wsDir.path);
+    expect(scope, {'ws_root', 'pkg_a', 'pkg_b'});
+
+    final rootResult = await runAndCollectHitMaps(
+      packageDir: wsDir.path,
+      command: [p.join('pkgs', 'pkg_b', 'tool', 'run_ws.dart')],
+      scopeOutput: scope,
+    );
+    expect(rootResult, isA<AgenticRunSuccess>());
+    final rootHitMaps = (rootResult as AgenticRunSuccess).hitMaps;
+    final aRelPath = p.join('pkgs', 'pkg_a', 'lib', 'a.dart');
+    final bRelPath = p.join('pkgs', 'pkg_b', 'lib', 'b.dart');
+    expect(rootHitMaps.keys, unorderedEquals([aRelPath, bRelPath]));
+    expect(rootHitMaps[aRelPath]!.lineHits[1], greaterThan(0));
+    expect(rootHitMaps[aRelPath]!.lineHits[2], greaterThan(0));
+    expect(rootHitMaps[aRelPath]!.lineHits[5], 0);
+    expect(rootHitMaps[aRelPath]!.lineHits[6], 0);
+    expect(rootHitMaps[bRelPath]!.lineHits[3], greaterThan(0));
+    expect(rootHitMaps[bRelPath]!.lineHits[4], greaterThan(0));
+    expect(rootHitMaps[bRelPath]!.lineHits[7], 0);
+    expect(rootHitMaps[bRelPath]!.lineHits[8], 0);
+
+    // From a member package directory scoped to that member.
+    final pkgBDir = p.join(wsDir.path, 'pkgs', 'pkg_b');
+    final memberResult = await runAndCollectHitMaps(
+      packageDir: pkgBDir,
+      command: const ['tool/run_ws.dart'],
+      scopeOutput: const {'pkg_b'},
+    );
+    expect(memberResult, isA<AgenticRunSuccess>());
+    final memberHitMaps = (memberResult as AgenticRunSuccess).hitMaps;
+    expect(memberHitMaps.keys, [p.join('lib', 'b.dart')]);
+    expect(memberHitMaps[p.join('lib', 'b.dart')]!.lineHits[3], greaterThan(0));
+    expect(memberHitMaps[p.join('lib', 'b.dart')]!.lineHits[7], 0);
   });
 }

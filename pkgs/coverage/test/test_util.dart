@@ -4,20 +4,74 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:test_descriptor/test_descriptor.dart' as d;
 import 'package:test_process/test_process.dart';
 
 final String testAppPath = p.join('test', 'test_files', 'test_app.dart');
 
-/// Shared `PUB_CACHE` location for integration tests.
-///
-/// Uses a subdirectory outside `test/` so cached packages are never picked up
-/// by `dart test` if cleanup does not run.
-final String pubCachePath = p.join(p.absolute(''), 'var', 'pub-cache');
+final String _packageRoot = () {
+  final libUri = Isolate.resolvePackageUriSync(
+    Uri.parse('package:coverage/coverage.dart'),
+  );
+  if (libUri == null) {
+    throw StateError('Could not resolve package:coverage/coverage.dart');
+  }
+  return File.fromUri(libUri).parent.parent.path;
+}();
 
-final Map<String, String> testPubCacheEnv = {'PUB_CACHE': pubCachePath};
+String _pubCachePath(String suiteName) =>
+    p.join(_packageRoot, 'var', 'pub-cache', suiteName);
+
+/// Returns an isolated `PUB_CACHE` environment for the given test [suiteName].
+///
+/// Uses a per-suite subdirectory under the gitignored `var/pub-cache/` outside
+/// `test/` so cached packages are never picked up by `dart test`, parallel
+/// suites do not contend on the same cache, and `pkgs/coverage`'s
+/// `.dart_tool/package_config.json` remains valid after
+/// `dart pub global activate -s path`.
+Map<String, String> testPubCacheEnv(String suiteName) => {
+  'PUB_CACHE': _pubCachePath(suiteName),
+};
+
+/// Creates a Dart package inside [d.sandbox] with a `pubspec.yaml` and
+/// [entries], then runs `dart pub get` using [testPubCacheEnv].
+Future<void> createSandboxPackage({
+  required String name,
+  required String pubCacheSuite,
+  required List<d.Descriptor> entries,
+  bool includeCoverageDep = false,
+}) async {
+  final coverageDevDep = includeCoverageDep ? '\n  coverage: any' : '';
+  final coverageOverride = includeCoverageDep
+      ? '\ndependency_overrides:\n  coverage:\n    path: $_packageRoot\n'
+      : '';
+  await d.file('pubspec.yaml', '''
+name: $name
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+dev_dependencies:
+  test: any$coverageDevDep
+$coverageOverride''').create();
+
+  for (final entry in entries) {
+    await entry.create();
+  }
+
+  final pubGet = await Process.run(
+    Platform.executable,
+    ['pub', 'get'],
+    workingDirectory: d.sandbox,
+    environment: testPubCacheEnv(pubCacheSuite),
+  );
+  expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
+}
 
 const Duration timeout = Duration(seconds: 60);
 

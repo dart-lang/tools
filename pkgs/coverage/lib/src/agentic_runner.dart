@@ -61,7 +61,7 @@ Future<Map<String, HitMap>> _resolveRelativeHitMaps({
 /// Runs `dart run ... [command]` in [packageDir], collects line coverage in
 /// memory via the VM service without writing any files to disk, and returns
 /// either resolved relative-path hitmaps or captured failure output.
-Future<AgenticRunResult> runAndCollectHitMap({
+Future<AgenticRunResult> runAndCollectHitMaps({
   required String packageDir,
   required List<String> command,
   required Set<String> scopeOutput,
@@ -73,6 +73,9 @@ Future<AgenticRunResult> runAndCollectHitMap({
     scopeOutput: scopeOutput,
     workingDirectory: canonicalPackageDir,
     forwardOutput: false,
+    port: '0',
+    branchCoverage: false,
+    functionCoverage: false,
     onProcessStarted: onProcessStarted,
   );
 

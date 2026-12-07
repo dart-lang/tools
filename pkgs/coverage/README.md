@@ -10,6 +10,9 @@ Dart.
 `collect_coverage` collects coverage JSON from the Dart VM Service.
 `format_coverage` formats JSON coverage data into either
 [LCOV](https://github.com/linux-test-project/lcov) or pretty-printed format.
+`test_with_coverage` runs tests and writes `coverage.json` and `lcov.info`.
+`agentic` runs tests with line coverage and prints a compact JSON summary with
+per-file uncovered line ranges.
 
 #### Install coverage
 
@@ -42,6 +45,30 @@ dart pub global run coverage:format_coverage --packages=.dart_tool/package_confi
 
 For more complicated use cases, where you want to control each of these stages,
 see the sections below.
+
+#### Compact JSON coverage report (`agentic`)
+
+To run tests with line coverage and print a compact JSON summary to stdout
+without writing files to `./coverage/`, use the `agentic` script:
+
+```
+dart run coverage:agentic
+```
+
+Use `--package <pkg_dir>` to target a specific package directory,
+`--scope-output <pkg>` to filter reported packages, or pass a custom `dart run`
+command after `--` (defaults to `test --reporter=failures-only`):
+
+```
+dart run coverage:agentic --package pkgs/foo -- test test/foo_test.dart
+```
+
+On success, stdout is compact JSON containing overall `coverage` (`percent`,
+`uncovered_lines`, `total_lines`) and `files` sorted by `uncovered_lines`
+descending, each with `file`, `percent`, `uncovered_lines`, and
+`uncovered_ranges` (100%-covered and ignored files are omitted). On test
+failure, the command exits non-zero and prints JSON with
+`status: "test_failed"`, `exit_code`, and `test_output`.
 
 #### Workspaces
 
