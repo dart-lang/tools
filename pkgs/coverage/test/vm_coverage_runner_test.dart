@@ -221,8 +221,10 @@ Future<void> main() async {
     );
   });
 
-  test('returns non-zero exitCode with diagnostic when process exits before '
-      'VM service is ready', () async {
+  // Dart 3.9 starts the VM service before `dart run` rejects the invalid flag,
+  // while newer SDKs exit before starting the VM service.
+  test('returns non-zero exitCode with diagnostic when process fails early on '
+      'invalid flag', () async {
     final result = await runDartAndCollectCoverage(
       command: const ['--not-a-valid-dart-run-flag'],
       scopeOutput: const {_pkgName},
@@ -237,7 +239,10 @@ Future<void> main() async {
     expect(result.coverage, isNull);
     expect(
       result.diagnostic,
-      contains('exited before the VM service was ready'),
+      anyOf(
+        contains('exited before the VM service was ready'),
+        contains('before coverage collection finished'),
+      ),
     );
     expect(result.capturedOutput, contains('--not-a-valid-dart-run-flag'));
   });
