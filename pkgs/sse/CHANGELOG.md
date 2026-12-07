@@ -1,4 +1,4 @@
-## 5.0.0-wip
+## 5.0.0
 
 - Run `dart format`.
 - Update `fetch` requests so they can be sent from contexts where the `window` is

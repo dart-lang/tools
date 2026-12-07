@@ -14,6 +14,11 @@ import 'end_to_end_tests.dart';
 import 'file_tests.dart';
 import 'link_tests.dart';
 
+/// Tests here expect exact events, which holds only if no isolate in the test
+/// VM forks while they run: a forked child briefly holds copies of open file
+/// descriptors, so inotify's `IN_CLOSE_WRITE` for a written file can arrive
+/// late and cause an extra `modify` event. Don't run processes from tests in
+/// this package; see https://github.com/dart-lang/tools/issues/2952.
 void main() {
   watcherFactory = LinuxDirectoryWatcher.new;
 

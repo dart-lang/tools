@@ -155,10 +155,12 @@ package:api_summary/api_summary.dart:
     publicApiLibraries (getter: List<LibraryElement>)
     topLevelPublicElements (getter: Set<Element>)
   ApiSummaryCustomizer (class extends Object, base):
-    new (const constructor: ApiSummaryCustomizer Function({bool allowNonPublicTypes = false, bool includeImplicitNonPublicMembers = false, bool includeReferencedTypes = false}))
+    new (const constructor: ApiSummaryCustomizer Function({bool allowNonPublicTypes = false, bool includeImplicitNonPublicMembers = false, bool includeReferencedTypes = false, bool omitConstantValues = false, bool omitDependencyConstraints = false}))
     allowNonPublicTypes (getter: bool)
     includeImplicitNonPublicMembers (getter: bool)
     includeReferencedTypes (getter: bool)
+    omitConstantValues (getter: bool)
+    omitDependencyConstraints (getter: bool)
     initialScanComplete (method: Future<void> Function(ApiSummaryContext))
     setupComplete (method: Future<void> Function(ApiSummaryContext))
     shouldShowDetails (method: bool Function(Element, ApiSummaryContext))

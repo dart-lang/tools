@@ -78,6 +78,9 @@ dart run api_summary
   unexported primary-barrel types, exiting with code `1` on failure.
 * `--allow-non-public-types`: Allow non-public or unexported primary-barrel
   types when running `--check` (opt-out for legacy packages).
+* `--omit-constant-values`: Omit the values of public constants.
+* `--omit-dependency-constraints`: Omit the `pubspec.yaml` constraints of
+  dependencies referenced in the public API.
 * `-h, --help`: Prints usage instructions.
 
 Note: `--output`, `--write`, and `--check` are mutually exclusive.
@@ -190,3 +193,34 @@ non-public `lib/src/` types or package-owned types not exported by the primary
 Types named only by `@internal` or `@visibleForTesting` declarations and
 members are not flagged, and `@experimental` declarations and members of the
 primary barrel may name types exported by another public library.
+
+### Values that change without an API change
+
+By default, `api.txt` records public constant values and the constraints of
+dependencies referenced in the public API. If release tooling changes these
+routinely (for example a `const version = '1.2.3'` kept in sync with
+`pubspec.yaml`, or sibling package constraints in a monorepo), omit them
+so releases don't require regenerating the golden file:
+
+```dart
+void main() {
+  test(
+    'api_summary',
+    () => expectApiSummaryClean(
+      customizer: const ApiSummaryCustomizer(
+        omitConstantValues: true,
+        omitDependencyConstraints: true,
+      ),
+    ),
+  );
+}
+```
+
+Pass the matching flags when writing the golden file:
+
+```bash
+dart run api_summary --write --omit-constant-values --omit-dependency-constraints
+```
+
+On a mismatch, `expectApiSummaryClean` includes these flags in the command it
+suggests.
