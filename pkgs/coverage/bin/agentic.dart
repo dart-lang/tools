@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
-import 'package:coverage/src/agentic.dart';
+import 'package:coverage/src/agentic_report.dart';
 import 'package:coverage/src/agentic_runner.dart';
 import 'package:coverage/src/util.dart';
 import 'package:path/path.dart' as p;

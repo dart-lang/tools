@@ -2,7 +2,7 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:coverage/src/agentic.dart';
+import 'package:coverage/src/agentic_report.dart';
 import 'package:coverage/src/hitmap.dart';
 import 'package:test/test.dart';
 
