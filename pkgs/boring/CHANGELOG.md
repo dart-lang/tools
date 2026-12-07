@@ -1,4 +1,4 @@
-## 0.5.1-wip
+## 0.6.0-wip
 
 - The Linux libraries could fail to load with eager binding (`LD_BIND_NOW=1`),
   because they called libstdc++ functions without linking libstdc++:
