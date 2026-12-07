@@ -146,7 +146,7 @@ Because this package ships precompiled native binaries for multiple platforms in
 > The `analyze` job in `.github/workflows/sigstore.yaml` runs `tool/check_prebuilt_binaries.sh` to verify that `lib/src/hook_helpers/hashes.dart` was built from the current native sources. It warns on `-wip` versions and fails on release versions so a release cannot ship stale binaries.
 
 ### 1. Update Code & Regenerate Bindings (if Rust changed)
-If modifying Rust code in `rust/src/`:
+If modifying Rust code in `rust/src/` (and bumping `version` in `rust/Cargo.toml` if desired — do this before building the release binaries so `rust/` stays in sync with `sourceCommit`):
 ```bash
 dart run tool/generate_bindings.dart
 dart test
@@ -159,5 +159,5 @@ dart test
 3. Wait for CI (including `fetch-mode` across Linux, macOS, and Windows) to pass on the pin PR and merge it.
 
 ### 3. Prepare & Publish to pub.dev
-1. Update `version` in `pubspec.yaml` (and `rust/Cargo.toml` if Rust changed) and finalize `CHANGELOG.md`, then open a PR and merge it once CI and the `health / publish` check are green.
+1. Update `version` in `pubspec.yaml` and finalize `CHANGELOG.md`, then open a PR and merge it once CI and the `health / publish` check are green.
 2. Tag the release commit with `sigstore-v<version>` (or use the publish link in the `health` PR comment) to publish via the `dart-lang/tools` publishing workflow.

@@ -42,6 +42,10 @@ else
   fi
 fi
 
+if [ "$exit_code_mode" = false ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "stale=$stale" >> "$GITHUB_OUTPUT"
+fi
+
 if [ "$stale" = true ]; then
   if [ "$exit_code_mode" = true ]; then
     echo "$message"

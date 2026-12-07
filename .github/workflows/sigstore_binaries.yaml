@@ -39,13 +39,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Runs cargo / build scripts / proc macros, so it only gets `contents: read`
+  # and cannot mint OIDC tokens. The `attest` job attests the libraries.
   precompile:
     name: Precompile (${{ matrix.rust-target }})
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-      id-token: write # To sign the provenance attestations of the libraries.
-      attestations: write # To store the attestations with the repository.
     defaults:
       run:
         working-directory: pkgs/sigstore/
@@ -94,12 +94,6 @@ jobs:
           name: binaries-${{ matrix.rust-target }}
           path: pkgs/sigstore/build/binaries/*
           if-no-files-found: error
-      # Verify with `gh attestation verify <file> --repo dart-lang/tools`.
-      - name: Attest the provenance of the release libraries
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
-          subject-path: pkgs/sigstore/build/binaries/*
 
   # Skip creating a new release and pin PR when the built libraries have the
   # same hashes as the pinned ones, unless the native sources changed since
@@ -123,6 +117,7 @@ jobs:
           sdk: stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
       - name: Install dependencies
@@ -136,9 +131,32 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Attests the provenance of the libraries that `precompile` built, if
+  # `changes` decided to release them. Only downloads and attests them, so no
+  # build tool runs with `id-token: write`.
+  attest:
+    name: Attest the provenance of the release libraries
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # To sign the provenance attestations of the libraries.
+      attestations: write # To store the attestations with the repository.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: binaries-*
+          path: release-assets
+          merge-multiple: true
+      # Verify with `gh attestation verify <file> --repo dart-lang/tools`.
+      - name: Attest the provenance of the release libraries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: release-assets/*
+
   release:
     name: Attach the binaries to a GitHub release
-    needs: changes
+    needs: [changes, attest]
     if: needs.changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -149,6 +167,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
       - name: Create the GitHub release
@@ -183,9 +202,7 @@ jobs:
     needs: release
     if: github.repository_owner == 'dart-lang'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # To push the branch of the pull request.
-      pull-requests: write # To open the pull request.
+    permissions: {}
     steps:
       - name: Generate Dart Bot token
         id: generate-token
@@ -205,6 +222,7 @@ jobs:
           sdk: stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
       - name: Install dependencies
