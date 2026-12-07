@@ -109,7 +109,7 @@ jobs:
               exit 1
               ;;
           esac
-          curl -fSL -o "$RUNNER_TEMP/aarch64-linux-gnu.tar.gz" "$url"
+          curl -fsSL -o "$RUNNER_TEMP/aarch64-linux-gnu.tar.gz" "$url"
           actual="$(shasum -a 256 < "$RUNNER_TEMP/aarch64-linux-gnu.tar.gz" | cut -d' ' -f1)"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Expected SHA-256 $expected for $url, got $actual."
