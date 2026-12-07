@@ -21,11 +21,13 @@ const _fixturePkgName = 'agentic_integration_fixture';
 
 final _pubCacheEnv = testPubCacheEnv('agentic_integration');
 
+late final String _sandboxDir;
+
 Future<ProcessResult> _run(List<String> args, {String? workingDirectory}) =>
     Process.run(
       Platform.executable,
       args,
-      workingDirectory: workingDirectory ?? d.sandbox,
+      workingDirectory: workingDirectory ?? _sandboxDir,
       environment: _pubCacheEnv,
     );
 
@@ -38,7 +40,7 @@ Map<String, Object?> _decodeStdoutJson(ProcessResult result) {
 
 void main() {
   setUpAll(() async {
-    await createSandboxPackage(
+    _sandboxDir = await createSandboxPackage(
       name: _fixturePkgName,
       pubCacheSuite: 'agentic_integration',
       includeCoverageDep: true,
@@ -197,7 +199,7 @@ void main() {
         ],
       });
 
-      expect(Directory(p.join(d.sandbox, 'coverage')).existsSync(), isFalse);
+      expect(Directory(p.join(_sandboxDir, 'coverage')).existsSync(), isFalse);
     },
   );
 
@@ -349,10 +351,9 @@ void main() {
     expect(failJson['test_output'], contains('Expected: <99>'));
 
     // Passing default suite: collects coverage end-to-end without `--`.
-    final passingDir = Directory.systemTemp.createTempSync(
+    final passingDir = createTempDirWithRetryingTearDown(
       'agentic_default_passing_',
     );
-    addTearDown(() => passingDir.deleteSync(recursive: true));
     File(p.join(passingDir.path, 'pubspec.yaml')).writeAsStringSync('''
 name: agentic_default_passing
 publish_to: none
@@ -431,10 +432,10 @@ void main() {
   test(
     'rejects invalid flags on stderr with empty stdout and exit 1',
     () async {
-      await d.dir('empty_dir').create();
+      await d.dir('empty_dir').create(_sandboxDir);
       for (final badArgs in [
         const ['--package=/no/such/dir/for_agentic_test'],
-        ['--package', p.join(d.sandbox, 'empty_dir')],
+        ['--package', p.join(_sandboxDir, 'empty_dir')],
         const ['--unknown-flag'],
       ]) {
         final result = await _run(['run', _agenticPath, ...badArgs]);
@@ -451,7 +452,7 @@ void main() {
       'run',
       _agenticPath,
       '--package',
-      d.sandbox,
+      _sandboxDir,
       '--',
       'tool/custom_runner.dart',
     ], workingDirectory: _pkgDir);

@@ -19,8 +19,10 @@ import 'test_util.dart';
 const _pkgName = 'agentic_runner_fixture';
 
 void main() {
+  late final String sandboxDir;
+
   setUpAll(() async {
-    await createSandboxPackage(
+    sandboxDir = await createSandboxPackage(
       name: _pkgName,
       pubCacheSuite: 'agentic_runner',
       entries: [
@@ -101,7 +103,7 @@ void main() {
     final printed = <String>[];
     final result = await runZoned(
       () => runAndCollectHitMaps(
-        packageDir: d.sandbox,
+        packageDir: sandboxDir,
         command: const ['test', '-N', 'add works'],
         scopeOutput: const {_pkgName},
       ),
@@ -129,12 +131,12 @@ void main() {
     expect(lineHits.containsKey(15), isFalse);
 
     // No coverage/ directory written on disk.
-    expect(Directory(p.join(d.sandbox, 'coverage')).existsSync(), isFalse);
+    expect(Directory(p.join(sandboxDir, 'coverage')).existsSync(), isFalse);
   });
 
   test('collects coverage for custom Dart script command', () async {
     final result = await runAndCollectHitMaps(
-      packageDir: d.sandbox,
+      packageDir: sandboxDir,
       command: const ['tool/runner.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -150,7 +152,7 @@ void main() {
 
   test('returns AgenticRunFailure on failing test with output', () async {
     final result = await runAndCollectHitMaps(
-      packageDir: d.sandbox,
+      packageDir: sandboxDir,
       command: const ['test', '-N', 'failing_case'],
       scopeOutput: const {_pkgName},
     );
@@ -163,7 +165,7 @@ void main() {
 
   test('returns AgenticRunFailure on failing custom script', () async {
     final result = await runAndCollectHitMaps(
-      packageDir: d.sandbox,
+      packageDir: sandboxDir,
       command: const ['tool/failing.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -176,7 +178,7 @@ void main() {
 
   test('fails promptly on compile error without hanging', () async {
     final result = await runAndCollectHitMaps(
-      packageDir: d.sandbox,
+      packageDir: sandboxDir,
       command: const ['tool/broken.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -189,7 +191,7 @@ void main() {
 
   test('fails promptly on non-existent script without hanging', () async {
     final result = await runAndCollectHitMaps(
-      packageDir: d.sandbox,
+      packageDir: sandboxDir,
       command: const ['tool/does_not_exist.dart'],
       scopeOutput: const {_pkgName},
     );
@@ -201,7 +203,7 @@ void main() {
 
   test('fails promptly when script calls exit(0) without hanging', () async {
     final result = await runAndCollectHitMaps(
-      packageDir: d.sandbox,
+      packageDir: sandboxDir,
       command: const ['tool/exit_zero.dart'],
       scopeOutput: const {_pkgName},
     ).timeout(const Duration(seconds: 20));
@@ -219,12 +221,11 @@ void main() {
   test(
     'resolves relative hitmap paths cleanly when packageDir is a symlink',
     () async {
-      final linkParent = Directory.systemTemp.createTempSync(
+      final linkParent = createTempDirWithRetryingTearDown(
         'agentic_symlink_test_',
       );
-      addTearDown(() => linkParent.deleteSync(recursive: true));
       final linkPath = p.join(linkParent.path, 'pkg_link');
-      Link(linkPath).createSync(d.sandbox);
+      Link(linkPath).createSync(sandboxDir);
 
       final result = await runAndCollectHitMaps(
         packageDir: linkPath,
@@ -249,10 +250,7 @@ void main() {
 
   test('resolves package URIs and relative paths across a multi-package pub '
       'workspace', () async {
-    final wsDir = Directory.systemTemp.createTempSync(
-      'agentic_workspace_test_',
-    );
-    addTearDown(() => wsDir.deleteSync(recursive: true));
+    final wsDir = createTempDirWithRetryingTearDown('agentic_workspace_test_');
 
     void writeFile(String relativePath, String content) {
       final file = File(p.join(wsDir.path, relativePath));

@@ -30,6 +30,8 @@ Isolate isolate(
 
 (MockVmService, StreamController<Event>) createServiceAndEventStreams({
   Completer<void>? onDone,
+  StreamController<Event>? isolateEvents,
+  StreamController<Event>? debugEvents,
 }) {
   final service = MockVmService();
   final serviceDone = onDone ?? Completer<void>();
@@ -44,18 +46,18 @@ Isolate isolate(
   // the events through a single stream that gets split up. This emulates how
   // the events work in reality, since they all come from a single web socket.
   final allEvents = StreamController<Event>();
-  final isolateEvents = StreamController<Event>();
-  final debugEvents = StreamController<Event>();
+  final isolateStream = isolateEvents ?? StreamController<Event>();
+  final debugStream = debugEvents ?? StreamController<Event>();
   allEvents.stream.listen((Event e) {
     if (e.kind == EventKind.kIsolateStart ||
         e.kind == EventKind.kIsolateStart) {
-      isolateEvents.add(e);
+      isolateStream.add(e);
     } else {
-      debugEvents.add(e);
+      debugStream.add(e);
     }
   });
-  when(service.onIsolateEvent).thenAnswer((_) => isolateEvents.stream);
-  when(service.onDebugEvent).thenAnswer((_) => debugEvents.stream);
+  when(service.onIsolateEvent).thenAnswer((_) => isolateStream.stream);
+  when(service.onDebugEvent).thenAnswer((_) => debugStream.stream);
 
   return (service, allEvents);
 }
@@ -451,6 +453,36 @@ void main() {
       delayingTheOnPauseCallback.complete();
       await endTest();
       expect(received, ['Start A', 'Pause A', 'Pause done A', 'Exit A']);
+    });
+
+    test('cancels subscriptions if setup throws', () async {
+      final isolateEvents = StreamController<Event>();
+      final debugEvents = StreamController<Event>();
+      final (localService, _) = createServiceAndEventStreams(
+        isolateEvents: isolateEvents,
+        debugEvents: debugEvents,
+      );
+      var hadListenersDuringSetup = false;
+      when(localService.streamListen(EventStreams.kDebug)).thenAnswer((
+        _,
+      ) async {
+        hadListenersDuringSetup =
+            isolateEvents.hasListener && debugEvents.hasListener;
+        throw StateError('streamListen failed');
+      });
+
+      await expectLater(
+        listenToIsolateLifecycleEvents(
+          localService,
+          (_) {},
+          (_) async {},
+          (_) {},
+        ),
+        throwsStateError,
+      );
+      expect(hadListenersDuringSetup, isTrue);
+      expect(isolateEvents.hasListener, isFalse);
+      expect(debugEvents.hasListener, isFalse);
     });
   });
 
@@ -1018,8 +1050,12 @@ void main() {
       'completes with StateError if service closes before isolates exit',
       () async {
         final localDone = Completer<void>();
+        final isolateEvents = StreamController<Event>();
+        final debugEvents = StreamController<Event>();
         final (localService, localEvents) = createServiceAndEventStreams(
           onDone: localDone,
+          isolateEvents: isolateEvents,
+          debugEvents: debugEvents,
         );
         when(localService.getVM()).thenAnswer((_) async => VM());
 
@@ -1033,10 +1069,98 @@ void main() {
           event('A', kind: EventKind.kIsolateStart, groupId: '1', name: 'main'),
         );
         await Future<void>.delayed(Duration.zero);
+        expect(isolateEvents.hasListener, isTrue);
+        expect(debugEvents.hasListener, isTrue);
 
         localDone.complete();
         await expectLater(waiting, throwsStateError);
+        expect(isolateEvents.hasListener, isFalse);
+        expect(debugEvents.hasListener, isFalse);
       },
     );
+
+    test('cancels stream subscriptions after normal completion', () async {
+      final isolateEvents = StreamController<Event>();
+      final debugEvents = StreamController<Event>();
+      final (localService, localEvents) = createServiceAndEventStreams(
+        isolateEvents: isolateEvents,
+        debugEvents: debugEvents,
+      );
+      when(localService.getVM()).thenAnswer((_) async => VM());
+      when(localService.resume(any)).thenAnswer((_) async => Success());
+
+      final waiting = IsolatePausedListener(
+        localService,
+        (_, _) async {},
+        (_) {},
+      ).waitUntilAllExited();
+
+      localEvents.add(
+        event('A', kind: EventKind.kIsolateStart, groupId: '1', name: 'main'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(isolateEvents.hasListener, isTrue);
+      expect(debugEvents.hasListener, isTrue);
+
+      localEvents.add(
+        event('A', kind: EventKind.kPauseExit, groupId: '1', name: 'main'),
+      );
+      await waiting;
+      expect(isolateEvents.hasListener, isFalse);
+      expect(debugEvents.hasListener, isFalse);
+    });
+
+    test('cancels stream subscriptions if setup throws', () async {
+      final isolateEvents = StreamController<Event>();
+      final debugEvents = StreamController<Event>();
+      final (localService, _) = createServiceAndEventStreams(
+        isolateEvents: isolateEvents,
+        debugEvents: debugEvents,
+      );
+      var hadListenersDuringSetup = false;
+      when(localService.getVM()).thenAnswer((_) async {
+        hadListenersDuringSetup =
+            isolateEvents.hasListener && debugEvents.hasListener;
+        throw StateError('getVM failed');
+      });
+
+      await expectLater(
+        IsolatePausedListener(
+          localService,
+          (_, _) async {},
+          (_) {},
+        ).waitUntilAllExited(),
+        throwsStateError,
+      );
+      expect(hadListenersDuringSetup, isTrue);
+      expect(isolateEvents.hasListener, isFalse);
+      expect(debugEvents.hasListener, isFalse);
+    });
+
+    test('ignores service.onDone completing after normal completion', () async {
+      final localDone = Completer<void>();
+      final (localService, localEvents) = createServiceAndEventStreams(
+        onDone: localDone,
+      );
+      when(localService.getVM()).thenAnswer((_) async => VM());
+      when(localService.resume(any)).thenAnswer((_) async => Success());
+
+      final waiting = IsolatePausedListener(
+        localService,
+        (_, _) async {},
+        (_) {},
+      ).waitUntilAllExited();
+
+      localEvents.add(
+        event('A', kind: EventKind.kIsolateStart, groupId: '1', name: 'main'),
+      );
+      localEvents.add(
+        event('A', kind: EventKind.kPauseExit, groupId: '1', name: 'main'),
+      );
+      await waiting;
+
+      localDone.complete();
+      await Future<void>.delayed(Duration.zero);
+    });
   });
 }

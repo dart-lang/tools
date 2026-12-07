@@ -18,8 +18,10 @@ import 'test_util.dart';
 const _pkgName = 'vm_coverage_runner_fixture';
 
 void main() {
+  late final String sandboxDir;
+
   setUpAll(() async {
-    await createSandboxPackage(
+    sandboxDir = await createSandboxPackage(
       name: _pkgName,
       pubCacheSuite: 'vm_coverage_runner',
       entries: [
@@ -128,7 +130,7 @@ Future<void> main() async {
       final result = await runDartAndCollectCoverage(
         command: const ['tool/run_positive.dart'],
         scopeOutput: const {_pkgName},
-        workingDirectory: d.sandbox,
+        workingDirectory: sandboxDir,
         forwardOutput: false,
         port: '0',
         branchCoverage: false,
@@ -158,7 +160,7 @@ Future<void> main() async {
     final result = await runDartAndCollectCoverage(
       command: const ['tool/run_positive.dart'],
       scopeOutput: const {_pkgName},
-      workingDirectory: d.sandbox,
+      workingDirectory: sandboxDir,
       forwardOutput: false,
       port: '0',
       branchCoverage: true,
@@ -179,7 +181,7 @@ Future<void> main() async {
     final result = await runDartAndCollectCoverage(
       command: const ['tool/exit_zero.dart'],
       scopeOutput: const {_pkgName},
-      workingDirectory: d.sandbox,
+      workingDirectory: sandboxDir,
       forwardOutput: false,
       port: '0',
       branchCoverage: false,
@@ -200,7 +202,7 @@ Future<void> main() async {
     final result = await runDartAndCollectCoverage(
       command: const ['test', '-N', 'failing'],
       scopeOutput: const {_pkgName},
-      workingDirectory: d.sandbox,
+      workingDirectory: sandboxDir,
       forwardOutput: false,
       port: '0',
       branchCoverage: false,
@@ -222,9 +224,9 @@ Future<void> main() async {
   test('returns non-zero exitCode with diagnostic when process exits before '
       'VM service is ready', () async {
     final result = await runDartAndCollectCoverage(
-      command: const ['tool/does_not_exist.dart'],
+      command: const ['--not-a-valid-dart-run-flag'],
       scopeOutput: const {_pkgName},
-      workingDirectory: d.sandbox,
+      workingDirectory: sandboxDir,
       forwardOutput: false,
       port: '0',
       branchCoverage: false,
@@ -237,12 +239,12 @@ Future<void> main() async {
       result.diagnostic,
       contains('exited before the VM service was ready'),
     );
-    expect(result.capturedOutput, contains('tool/does_not_exist.dart'));
+    expect(result.capturedOutput, contains('--not-a-valid-dart-run-flag'));
   });
 
   test('forwards child output and leaves capturedOutput null when '
       'forwardOutput is true', () async {
-    final driverPath = p.join(d.sandbox, 'tool', 'forward_driver.dart');
+    final driverPath = p.join(sandboxDir, 'tool', 'forward_driver.dart');
     File(driverPath).writeAsStringSync('''
 import 'dart:io';
 
@@ -278,7 +280,7 @@ Future<void> main(List<String> args) async {
     final proc = await Process.run(Platform.executable, [
       '--packages=$packageConfig',
       driverPath,
-      d.sandbox,
+      sandboxDir,
     ]);
 
     expect(proc.exitCode, 0, reason: 'stderr:\n${proc.stderr}');
@@ -293,7 +295,7 @@ Future<void> main(List<String> args) async {
         final result = await runDartAndCollectCoverage(
           command: const ['tool/run_positive.dart'],
           scopeOutput: const {_pkgName},
-          workingDirectory: d.sandbox,
+          workingDirectory: sandboxDir,
           forwardOutput: false,
           port: '${server.port}',
           branchCoverage: false,
@@ -317,7 +319,7 @@ Future<void> main(List<String> args) async {
         runDartAndCollectCoverage(
           command: const ['tool/sleep_long.dart'],
           scopeOutput: const {_pkgName},
-          workingDirectory: d.sandbox,
+          workingDirectory: sandboxDir,
           forwardOutput: false,
           port: '0',
           branchCoverage: false,
@@ -351,7 +353,7 @@ Future<void> main(List<String> args) async {
       final result = await runDartAndCollectCoverage(
         command: const ['tool/non_utf8_output.dart'],
         scopeOutput: const {_pkgName},
-        workingDirectory: d.sandbox,
+        workingDirectory: sandboxDir,
         forwardOutput: false,
         port: '0',
         branchCoverage: false,
@@ -380,7 +382,7 @@ Future<void> main(List<String> args) async {
       final result = await runDartAndCollectCoverage(
         command: const ['tool/ignore_sigterm_after_main.dart'],
         scopeOutput: const {_pkgName},
-        workingDirectory: d.sandbox,
+        workingDirectory: sandboxDir,
         forwardOutput: false,
         port: '0',
         branchCoverage: false,

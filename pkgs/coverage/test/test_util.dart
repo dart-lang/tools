@@ -37,19 +37,44 @@ Map<String, String> testPubCacheEnv(String suiteName) => {
   'PUB_CACHE': _pubCachePath(suiteName),
 };
 
-/// Creates a Dart package inside [d.sandbox] with a `pubspec.yaml` and
-/// [entries], then runs `dart pub get` using [testPubCacheEnv].
-Future<void> createSandboxPackage({
+/// Creates a temporary directory with [prefix] and registers teardown cleanup
+/// that retries [FileSystemException]s (e.g. transient Windows file locks left
+/// briefly after child processes exit).
+Directory createTempDirWithRetryingTearDown(String prefix) {
+  final dir = Directory.systemTemp.createTempSync(prefix);
+  addTearDown(() async {
+    const maxAttempts = 15;
+    for (var attempt = 1; ; attempt++) {
+      if (!dir.existsSync()) return;
+      try {
+        await dir.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt >= maxAttempts) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+  });
+  return dir;
+}
+
+/// Creates a Dart package in a fresh temporary directory with a `pubspec.yaml`
+/// and [entries], runs `dart pub get` using [testPubCacheEnv], and registers
+/// retrying teardown cleanup.
+Future<String> createSandboxPackage({
   required String name,
   required String pubCacheSuite,
   required List<d.Descriptor> entries,
   bool includeCoverageDep = false,
 }) async {
+  final dir = createTempDirWithRetryingTearDown('coverage_sandbox_');
+
   final coverageDevDep = includeCoverageDep ? '\n  coverage: any' : '';
   final coverageOverride = includeCoverageDep
       ? '\ndependency_overrides:\n  coverage:\n    path: $_packageRoot\n'
       : '';
-  await d.file('pubspec.yaml', '''
+  await d
+      .file('pubspec.yaml', '''
 name: $name
 publish_to: none
 
@@ -58,19 +83,21 @@ environment:
 
 dev_dependencies:
   test: any$coverageDevDep
-$coverageOverride''').create();
+$coverageOverride''')
+      .create(dir.path);
 
   for (final entry in entries) {
-    await entry.create();
+    await entry.create(dir.path);
   }
 
   final pubGet = await Process.run(
     Platform.executable,
     ['pub', 'get'],
-    workingDirectory: d.sandbox,
+    workingDirectory: dir.path,
     environment: testPubCacheEnv(pubCacheSuite),
   );
   expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}\n${pubGet.stderr}');
+  return dir.path;
 }
 
 const Duration timeout = Duration(seconds: 60);
