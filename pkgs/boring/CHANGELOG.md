@@ -1,16 +1,23 @@
-## 0.5.1-wip
+## 0.6.0
 
+- **Breaking**: Update BoringSSL to
+  [3ee9d4fa](https://boringssl.googlesource.com/boringssl/+/3ee9d4fa365890a2d180ee809764895c8e4f007f):
+  removes `ASN1_digest` and `X509_V_FLAG_USE_MTC_DRAFT_PLANTS_07`, and changes
+  the return type of `ASN1_STRING_data` from `Pointer<UnsignedChar>` to
+  `Pointer<Uint8>`.
 - The Linux libraries could fail to load with eager binding (`LD_BIND_NOW=1`),
   because they called libstdc++ functions without linking libstdc++:
   `std::__throw_out_of_range_fmt`, and also `std::__glibcxx_assert_fail` when
   building with `_GLIBCXX_ASSERTIONS`. BoringSSL is built without the C++
   runtime, so these calls now abort, like on the other platforms.
+- The `fetch` build mode retries transient HTTP, network, and timeout failures
+  with exponential backoff (honoring `Retry-After`) and enforces connection and
+  download timeouts when downloading the prebuilt libraries.
 - The `fetch` build mode only follows redirects to `https` URLs when
   downloading the prebuilt libraries.
 - BoringSSL is compiled with `OPENSSL_SMALL`, which for example makes the
   tree-shaken library of `package:webcrypto` about 19% smaller, and P-256
   operations about 2x slower.
-- Update BoringSSL to [3ee9d4fa](https://boringssl.googlesource.com/boringssl/+/3ee9d4fa365890a2d180ee809764895c8e4f007f).
 
 ## 0.5.0
 
