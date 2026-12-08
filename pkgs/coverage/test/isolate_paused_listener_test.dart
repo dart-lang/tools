@@ -978,12 +978,13 @@ void main() {
       expect(lastError, isA<RPCError>());
     });
 
-    // Reproduces the teardown race where an isolate exits in the window
-    // between the pause callback completing and resume() being sent. The VM
-    // service reports this as a SentinelException (isolate collected) or
-    // RPCError kIsolateMustBePaused (isolate already resumed and running
-    // toward exit). These errors are benign and must not crash the listener
-    // or prevent the remaining isolates from resuming.
+    // Reproduces the teardown race where an isolate or the VM service exits in
+    // the window between the pause callback completing and resume() being sent.
+    // The VM service reports this as a SentinelException (isolate collected),
+    // RPCError kIsolateMustBePaused (isolate already resumed and running toward
+    // exit), or RPCError kServerError 'Service connection disposed' (VM service
+    // connection closed). These errors are benign and must not crash the
+    // listener or prevent the remaining isolates from resuming.
     for (final (description, errorBuilder) in [
       (
         'RPCError ${RPCErrorKind.kIsolateMustBePaused.code} '
@@ -1000,6 +1001,15 @@ void main() {
           'type': 'Sentinel',
           'kind': 'Collected',
         }),
+      ),
+      (
+        'RPCError ${RPCErrorKind.kServerError.code} '
+            '(service connection disposed)',
+        (String id) => RPCError(
+          'resume',
+          RPCErrorKind.kServerError.code,
+          'Service connection disposed',
+        ),
       ),
     ]) {
       test('$description when resuming exited isolate is ignored', () async {
@@ -1024,6 +1034,35 @@ void main() {
         ]);
       });
     }
+
+    test('RPCError (service connection disposed) during pause callback on '
+        'teardown is ignored', () async {
+      delayTheOnPauseCallback = (String isoId) async {
+        if (isoId == 'other') {
+          throw RPCError(
+            'getSourceReport',
+            RPCErrorKind.kServerError.code,
+            'Service connection disposed',
+          );
+        }
+      };
+      resumeFailures = {'other'};
+      resumeErrorBuilder = (id) => RPCError(
+        'resume',
+        RPCErrorKind.kServerError.code,
+        'Service connection disposed',
+      );
+
+      startEvent('main', '1');
+      startEvent('other', '2');
+      pauseEvent('other', '2');
+      exitEvent('other', '2');
+      pauseEvent('main', '1');
+      exitEvent('main', '1');
+
+      await endTest();
+      expect(lastError, isNull);
+    });
 
     test('RPCError ${RPCErrorKind.kIsolateMustBeRunnable.code} '
         '(isolate must be runnable) when resuming other isolate is not '

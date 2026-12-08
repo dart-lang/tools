@@ -129,16 +129,22 @@ class IsolatePausedListener {
         collectionTask = _onIsolatePaused(isolateRef, isLastIsolateInGroup);
         _oldCollectionTasks.add(collectionTask);
         await collectionTask;
+      } on RPCError catch (e) {
+        if (!_isServiceDisposedError(e)) {
+          rethrow;
+        }
       } finally {
         _oldCollectionTasks.remove(collectionTask);
         group.exit(isolateRef);
         if (!_finishedListening) {
-          // The isolate can exit in the window between the pause callback
-          // completing and this resume request reaching the VM. Ignore the
-          // errors that this benign race produces:
+          // The isolate or VM service can exit in the window between the pause
+          // callback completing and this resume request reaching the VM. Ignore
+          // the errors that this benign race produces:
           // - SentinelException: the isolate has exited and been collected.
           // - kIsolateMustBePaused: the isolate is no longer paused (e.g. it
           //   was already resumed and is running toward exit).
+          // - Service connection disposed: the VM service connection closed
+          //   during teardown.
           // Any other error may indicate a logical bug in isolate lifecycle
           // management, so let it propagate.
           try {
@@ -146,7 +152,8 @@ class IsolatePausedListener {
           } on SentinelException {
             // Ignore.
           } on RPCError catch (e) {
-            if (e.code != RPCErrorKind.kIsolateMustBePaused.code) {
+            if (e.code != RPCErrorKind.kIsolateMustBePaused.code &&
+                !_isServiceDisposedError(e)) {
               rethrow;
             }
           }
@@ -193,6 +200,12 @@ extension on Completer {
     if (!isCompleted) complete();
   }
 }
+
+// `package:vm_service` throws `RPCErrorKind.kServerError` (-32000) with
+// message 'Service connection disposed' when a connection is disposed.
+bool _isServiceDisposedError(RPCError error) =>
+    error.code == RPCErrorKind.kServerError.code &&
+    error.message == 'Service connection disposed';
 
 /// Listens to isolate start and pause events, and backfills events for isolates
 /// that existed before listening started.
