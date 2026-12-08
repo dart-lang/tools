@@ -39,20 +39,7 @@ class PolyFill {
   }
 
   void processVars(StyleSheet styleSheet) {
-    // Build list of all var definitions.
-    var mainStyleSheetVarDefs = (_VarDefAndUsage(_messages, _allVarDefinitions)
-          ..visitTree(styleSheet))
-        .varDefs;
-
-    // Resolve all definitions to a non-VarUsage (terminal expression).
-    mainStyleSheetVarDefs.forEach((key, value) {
-      if (value.expression is Expressions) {
-        for (var _ in (value.expression as Expressions).expressions.toList()) {
-          mainStyleSheetVarDefs[key] =
-              _findTerminalVarDefinition(_allVarDefinitions, value);
-        }
-      }
-    });
+    _VarDefAndUsage(_messages, _allVarDefinitions).visitTree(styleSheet);
   }
 }
 
@@ -85,7 +72,6 @@ class _VarDefinitionsIncludes extends Visitor {
 class _VarDefAndUsage extends Visitor {
   final Messages _messages;
   final Map<String, VarDefinition> _knownVarDefs;
-  final varDefs = <String, VarDefinition>{};
 
   VarDefinition? currVarDefinition;
 
@@ -111,7 +97,6 @@ class _VarDefAndUsage extends Visitor {
     currVarDefinition = node;
 
     _knownVarDefs[node.definedName] = node;
-    varDefs[node.definedName] = node;
 
     _resolving.add(node.definedName);
     super.visitVarDefinition(node);
@@ -199,42 +184,4 @@ class _RemoveVarDefinitions extends Visitor {
     node.declarations.removeWhere((e) => e is VarDefinition);
     super.visitDeclarationGroup(node);
   }
-}
-
-/// Find terminal definition (non VarUsage implies real CSS value).
-VarDefinition _findTerminalVarDefinition(
-    Map<String, VarDefinition> varDefs, VarDefinition varDef,
-    [Set<VarDefinition>? visited]) {
-  visited ??= <VarDefinition>{};
-  if (!visited.add(varDef)) return varDef;
-  if (varDef.expression is! Expressions) return varDef;
-  var expressions = varDef.expression as Expressions;
-  for (var expr in expressions.expressions) {
-    if (expr is VarUsage) {
-      var usageName = expr.name;
-      var foundDef = varDefs[usageName];
-
-      // If foundDef is unknown check if defaultValues; if it exist then resolve
-      // to terminal value.
-      if (foundDef == null || visited.contains(foundDef)) {
-        // We're either a VarUsage or terminal definition if in varDefs;
-        // either way replace VarUsage with it's default value because the
-        // VarDefinition isn't found.
-        var defaultValues = expr.defaultValues;
-        var replaceExprs = expressions.expressions;
-        var idx = replaceExprs.indexOf(expr);
-        if (idx != -1) {
-          replaceExprs.replaceRange(idx, idx + 1, defaultValues);
-        }
-        return varDef;
-      }
-      return _findTerminalVarDefinition(varDefs, foundDef, visited);
-    } else {
-      // Return real CSS property.
-      return varDef;
-    }
-  }
-
-  // Didn't point to a var definition that existed.
-  return varDef;
 }

@@ -968,6 +968,22 @@ void cycles() {
       contains('Circular or too deep var() resolution'));
 }
 
+void longChain() {
+  final errors = <Message>[];
+  final definitions = [
+    for (var i = 0; i < 100000; i++) 'var-v$i: var(v${i + 1})'
+  ];
+  final include = parseCss(':root { ${definitions.join(';')} }',
+      errors: errors, opts: simpleOptions);
+  final stylesheet = compileCss(
+      ':root { var-a: var(undefined) var(v0); } x { c: var(a, 1); }',
+      errors: errors,
+      opts: simpleOptions,
+      polyfill: true,
+      includes: [include]);
+  expect(compactOutput(stylesheet), ':root{}x{c:1}');
+}
+
 void sharedDefinitions() {
   final errors = <Message>[];
   final include = parseCss(':root { var-a: f(7 0 8) 8 2; var-b: var(a) 2; }',
@@ -992,5 +1008,6 @@ void main() {
   test('Polyfill', polyfill);
   test('Multi-file', includes);
   test('Cycles', cycles);
+  test('Long chain of definitions', longChain);
   test('Definition used in several places', sharedDefinitions);
 }
