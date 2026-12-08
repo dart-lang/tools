@@ -1,5 +1,7 @@
 ## 1.0.3-wip
 
+- Rules, at-rule bodies, expression terms and pseudo selectors nested more than
+  256 levels deep are reported as an error instead of overflowing the stack.
 - Speed up tokenizing by indexing unit and directive keywords by length.
 - Reduce allocations when tokenizing identifiers.
 - Avoid recursive tokenizer calls when skipping CSS comments and whitespace,
