@@ -446,6 +446,31 @@ void main() {
     },
   );
 
+  test('rejects empty or malformed pubspec.yaml on stderr with empty stdout '
+      'and exit 1', () async {
+    for (final (label, content) in const [
+      ('empty', ''),
+      ('missing_workspace_member', 'name: pkg\nworkspace:\n  - missing\n'),
+    ]) {
+      final badDir = createTempDirWithRetryingTearDown('agentic_bad_$label');
+      File(p.join(badDir.path, 'pubspec.yaml')).writeAsStringSync(content);
+
+      final result = await _run([
+        'run',
+        _agenticPath,
+        '--package',
+        badDir.path,
+      ]);
+      expect(
+        result.exitCode,
+        1,
+        reason: 'case=$label\nstderr:\n${result.stderr}',
+      );
+      expect(result.stdout, isEmpty, reason: 'case=$label');
+      expect(result.stderr, contains('Error:'), reason: 'case=$label');
+    }
+  });
+
   test('--package runs against a target package from a different working '
       'directory', () async {
     final result = await _run([

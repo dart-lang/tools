@@ -113,10 +113,17 @@ _Flags _parseArgs(List<String> arguments) {
     );
   }
 
-  final scopeOutput = resolveScopeOutput(
-    args.multiOption('scope-output'),
-    packageDir,
-  );
+  final Set<String> scopeOutput;
+  try {
+    scopeOutput = resolveScopeOutput(
+      args.multiOption('scope-output'),
+      packageDir,
+    );
+  } on FormatException catch (e) {
+    fail('Invalid pubspec.yaml: ${e.message}');
+  } on FileSystemException catch (e) {
+    fail('Failed to read ${e.path}: ${e.message}');
+  }
 
   final command = args.rest.isEmpty
       ? const ['test', '--reporter=failures-only']

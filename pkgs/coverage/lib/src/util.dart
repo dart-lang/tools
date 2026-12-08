@@ -213,18 +213,37 @@ Set<String> resolveScopeOutput(List<String> scopeOutput, String packageDir) =>
         .toSet();
 
 List<String> _getAllWorkspaceNames(String packageRoot, List<String> results) {
-  final pubspec = _loadPubspec(packageRoot);
-  results.add(pubspec['name'] as String);
-  for (final workspace in pubspec['workspace'] as YamlList? ?? []) {
-    _getAllWorkspaceNames(path.join(packageRoot, workspace as String), results);
+  final pubspecPath = getPubspecPath(packageRoot);
+  final pubspec = _loadPubspec(pubspecPath);
+  final name = pubspec['name'];
+  if (name is! String || name.isEmpty) {
+    throw FormatException('Missing or invalid "name" in $pubspecPath.');
+  }
+  results.add(name);
+  final workspace = pubspec['workspace'];
+  if (workspace != null) {
+    if (workspace is! YamlList) {
+      throw FormatException('Expected "workspace" list in $pubspecPath.');
+    }
+    for (final entry in workspace) {
+      if (entry is! String || entry.isEmpty) {
+        throw FormatException(
+          'Expected non-empty string entries in "workspace" in $pubspecPath.',
+        );
+      }
+      _getAllWorkspaceNames(path.join(packageRoot, entry), results);
+    }
   }
   return results;
 }
 
-YamlMap _loadPubspec(String packageRoot) {
-  final pubspecPath = getPubspecPath(packageRoot);
+YamlMap _loadPubspec(String pubspecPath) {
   final yaml = File(pubspecPath).readAsStringSync();
-  return loadYaml(yaml, sourceUrl: Uri.file(pubspecPath)) as YamlMap;
+  final doc = loadYaml(yaml, sourceUrl: Uri.file(pubspecPath));
+  if (doc is! YamlMap) {
+    throw FormatException('Expected a YAML map in $pubspecPath.');
+  }
+  return doc;
 }
 
 extension ScopedOutput on Set<String> {

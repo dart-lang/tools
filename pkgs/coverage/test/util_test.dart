@@ -5,10 +5,14 @@
 // ignore_for_file: only_throw_errors
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:coverage/src/util.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import 'test_util.dart';
 
 const _failCount = 5;
 const _delay = Duration(milliseconds: 10);
@@ -383,6 +387,28 @@ void main() {
       getAllWorkspaceNames('test/workspace_names'),
       unorderedEquals(['workspace_names', 'foo', 'bar', 'bar_example']),
     );
+  });
+
+  test('getAllWorkspaceNames throws FormatException on invalid pubspec', () {
+    for (final (label, content) in const [
+      ('empty', ''),
+      ('non_map', '- item1\n- item2\n'),
+      ('invalid_yaml', 'name: [unclosed'),
+      ('missing_name', 'description: no name\n'),
+      ('empty_name', 'name: ""\n'),
+      ('non_string_name', 'name: 123\n'),
+      ('non_list_workspace', 'name: pkg\nworkspace: not_a_list\n'),
+      ('non_string_workspace_entry', 'name: pkg\nworkspace:\n  - 42\n'),
+      ('empty_workspace_entry', 'name: pkg\nworkspace:\n  - ""\n'),
+    ]) {
+      final dir = createTempDirWithRetryingTearDown('util_bad_pubspec_$label');
+      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(content);
+      expect(
+        () => getAllWorkspaceNames(dir.path),
+        throwsFormatException,
+        reason: 'case=$label',
+      );
+    }
   });
 
   test('resolveScopeOutput', () {
