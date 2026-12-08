@@ -2,7 +2,11 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+@Tags(['integration'])
+library;
+
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:coverage/coverage.dart';
 import 'package:coverage/src/uncovered.dart';
@@ -164,6 +168,78 @@ void b() {
         contains(funcs || branches ? '       |  print(2);' : '      0|  print'),
       );
     }
+  });
+
+  test('files with nothing to execute are left out', () {
+    write('lib/src/interface.dart', '''
+typedef Callback = void Function(String);
+
+const names = ['a => b', 'f() {'];
+
+// bool f() => true;
+abstract class Shape {
+  double get area;
+  void draw({bool fill});
+}
+
+enum Color { red, green }
+''');
+    write('lib/src/data.dart', '''
+class Point {
+  final int x;
+  Point(this.x);
+}
+''');
+    write('lib/src/globs.dart', '''
+const pattern = 'lib/**';
+
+int zero() => 0;
+''');
+
+    final files = findUncoveredFiles(
+      hitmap,
+      resolver,
+      include: FileHitMapsFormatter.isInLibSrc,
+    );
+
+    expect(files.keys.map(p.basename), [
+      'data.dart',
+      'globs.dart',
+      'uncovered.dart',
+    ]);
+  });
+
+  test('only nested packages in the workspace are searched', () {
+    write('pkgs/member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+    write('pkgs/member/lib/src/member.dart', 'void d() {}\n');
+    write('example/pubspec.yaml', 'name: example\n');
+    write('example/lib/src/example.dart', 'void e() {}\n');
+
+    final files = findUncoveredFiles(
+      hitmap,
+      resolver,
+      include: FileHitMapsFormatter.isInLibSrc,
+    );
+
+    expect(files.keys.map(p.basename), ['uncovered.dart', 'member.dart']);
+  });
+
+  test('format_coverage --bazel does not search for files', () async {
+    final input = write(
+      'coverage.json',
+      '{"type": "CodeCoverage", "coverage": []}',
+    );
+
+    final process = await TestProcess.start(Platform.resolvedExecutable, [
+      '--packages=${await Isolate.packageConfig}',
+      p.absolute('bin', 'format_coverage.dart'),
+      '--lcov',
+      '--bazel',
+      '--in=$input',
+    ], workingDirectory: root);
+
+    expect(await process.stdout.rest.toList(), isEmpty);
+    await process.shouldExit(0);
   });
 
   test(

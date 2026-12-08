@@ -102,9 +102,11 @@ Future<void> main(List<String> arguments) async {
   final globContext = p.Context(
     current: resolver.resolveSymbolicLinks(packageDir) ?? packageDir,
   );
+  // Bazel paths can't be compared with the files found on disk.
   final uncoveredGlobs = [
-    for (final pattern in env.includeUncovered)
-      if (pattern.isNotEmpty) Glob(pattern, context: globContext),
+    if (!env.bazel)
+      for (final pattern in env.includeUncovered)
+        if (pattern.isNotEmpty) Glob(pattern, context: globContext),
   ];
   final includeUncovered = uncoveredGlobs.isEmpty
       ? null
@@ -290,7 +292,8 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
           'Report Dart files that were never loaded, and so are missing from '
           'the coverage data, if they match these glob patterns. Searches '
           '--report-on, or else --package. Pass an empty value '
-          '(--include-uncovered=) to turn this off.',
+          '(--include-uncovered=) to turn this off. Not supported with '
+          '--bazel.',
     )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'show this help');
 

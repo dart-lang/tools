@@ -125,9 +125,13 @@ this off:
 dart run coverage:test_with_coverage --include-uncovered='**/lib/**'
 ```
 
-The option takes glob patterns, relative to the package directory. The VM never
-saw these files, so their executable lines are approximated as every line that
-isn't blank, a comment, a directive or only punctuation.
+The option takes glob patterns, relative to the package directory. Nested
+packages that are not part of a workspace, such as example apps, are not
+searched, and neither is anything with `--bazel`.
+
+The VM never saw these files, so their executable lines are approximated as every
+line that isn't blank, a comment, a directive or only punctuation. Files with
+nothing to execute, such as interfaces, constants and exports, are left out.
 
 #### Function and branch coverage
 
