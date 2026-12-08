@@ -9,11 +9,12 @@ import 'yaml_exception.dart';
 
 /// A listener that is notified of [YamlException]s during scanning/parsing.
 ///
-/// Pass an instance to the `errorListener` parameter of `loadYaml` (and
-/// related functions) together with `recover: true` to observe the errors
-/// that parsing recovered from, instead of only seeing the first one thrown.
-/// This is useful for tools (like linters or IDEs) that want to report every
-/// problem in a document rather than stopping at the first.
+/// Pass an instance to the `errorListener` parameter of `loadYaml`,
+/// `loadYamlNode` or `loadYamlDocument` together with `recover: true` to
+/// observe the errors that parsing recovered from. This is useful for tools
+/// (like linters or IDEs) that want to report multiple recoverable errors
+/// rather than stopping at the first. Not every error is recoverable: other
+/// malformed YAML still throws a [YamlException].
 ///
 /// ```dart
 /// final listener = ErrorCollector();
@@ -41,9 +42,6 @@ abstract class ErrorListener {
 /// ```
 class ErrorCollector extends ErrorListener {
   /// The errors reported so far, in the order they were encountered.
-  ///
-  /// This list is empty until parsing reports its first error, so read it
-  /// after the `load*` call that was given this collector has returned.
   final List<YamlException> errors = [];
 
   @override
