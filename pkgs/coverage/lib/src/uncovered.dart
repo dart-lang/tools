@@ -44,7 +44,8 @@ Map<String, HitMap> findUncoveredFiles(
       if (loaded.contains(p.canonicalize(path)) || !include(path)) continue;
 
       final lines = File(path).readAsLinesSync();
-      if (!_hasExecutableCode(lines)) continue;
+      final code = _stripStringsAndComments(lines);
+      if (!_executableCode.hasMatch(code)) continue;
       final ignored = checkIgnoredLines
           ? getIgnoredLines(path, lines)
           : <List<int>>[];
@@ -52,7 +53,7 @@ Map<String, HitMap> findUncoveredFiles(
       if (ignored == null) continue;
 
       final lineHits = {
-        for (final line in _codeLines(lines))
+        for (final line in _codeLines(code))
           if (!ignored.any((r) => line >= r.first && line <= r.last)) line: 0,
       };
       if (lineHits.isNotEmpty) result[path] = HitMap(lineHits);
@@ -117,32 +118,36 @@ final _executableCode = RegExp(
   r'=>'
   r'|\)\s*(?:async\*?|sync\*)?\s*\{'
   r'|\bget\s+\w+\s*(?:async\*?|sync\*)?\s*\{'
-  r'|^\s*(?:factory\s+)?_?[A-Z]\w*(?:\.\w+)?\([^;{}]*\)\s*[;:{]',
+  r'|^\s*(?:factory\s+)?_?[A-Z]\w*(?:\.\w+)?\([^;]*?\)\s*[;:{]',
   multiLine: true,
 );
 
-bool _hasExecutableCode(List<String> lines) => _executableCode.hasMatch(
-  lines.join('\n').replaceAll(_stringsAndComments, ' '),
-);
+/// The source in [lines] without comments or string contents. Line numbers are
+/// kept.
+String _stripStringsAndComments(List<String> lines) =>
+    lines.join('\n').replaceAllMapped(_stringsAndComments, (match) {
+      final text = match[0]!;
+      final replacement = text.startsWith('/') ? ' ' : "''";
+      return replacement + '\n' * '\n'.allMatches(text).length;
+    });
 
-final _directive = RegExp(r'^(import|export|part|library)\b');
+final _directive = RegExp(
+  r"^(?:(?:import|export|part)\s*'"
+  r'|part\s+of\b'
+  r'|library(?:\s+[\w.]+)?\s*;'
+  r'|(?:import|export|library|part)$)',
+);
 final _punctuation = RegExp(r'^[\[\](){};,]*$');
 
-/// The 1-based numbers of the lines in [lines] that look like code.
-Iterable<int> _codeLines(List<String> lines) sync* {
-  var inBlockComment = false;
+/// The 1-based numbers of the lines in [code] that look like they run.
+Iterable<int> _codeLines(String code) sync* {
+  final lines = code.split('\n');
   var inDirective = false;
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i].trim();
-    if (inBlockComment) {
-      inBlockComment = !line.contains('*/');
-    } else if (inDirective) {
+    if (inDirective || _directive.hasMatch(line)) {
       inDirective = !line.contains(';');
-    } else if (line.startsWith('/*')) {
-      inBlockComment = !line.contains('*/');
-    } else if (_directive.hasMatch(line)) {
-      inDirective = !line.contains(';');
-    } else if (!line.startsWith('//') && !_punctuation.hasMatch(line)) {
+    } else if (!_punctuation.hasMatch(line)) {
       yield i + 1;
     }
   }

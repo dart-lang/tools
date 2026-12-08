@@ -209,6 +209,43 @@ int zero() => 0;
     ]);
   });
 
+  test('a constructor with named parameters counts as code', () {
+    write('lib/src/named.dart', '''
+class Point {
+  final int x;
+  Point({required this.x});
+}
+''');
+
+    final files = findUncoveredFiles(
+      hitmap,
+      resolver,
+      include: (path) => path.endsWith('named.dart'),
+    );
+
+    expect(files.keys.map(p.basename), ['named.dart']);
+  });
+
+  test('code that looks like a directive or follows a comment counts', () {
+    write('lib/src/lines.dart', '''
+void f(List part) {
+  part.clear();
+  /* before */ print(part);
+  print(part); /* a comment
+  still the comment
+  */
+}
+''');
+
+    final files = findUncoveredFiles(
+      hitmap,
+      resolver,
+      include: (path) => path.endsWith('lines.dart'),
+    );
+
+    expect(files.values.single.lineHits.keys, [1, 2, 3, 4]);
+  });
+
   test('only nested packages in the workspace are searched', () {
     write('pkgs/member/pubspec.yaml', 'name: member\nresolution: workspace\n');
     write('pkgs/member/lib/src/member.dart', 'void d() {}\n');
