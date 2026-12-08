@@ -1,8 +1,8 @@
 ## 1.17.0-wip
 
-- Add the `coverage:agentic` executable (`dart run coverage:agentic`) to run
-  tests with line coverage and emit a compact JSON coverage report with per-file
-  uncovered line ranges.
+- Add an experimental `coverage:agentic_coverage` script
+  (`dart run coverage:agentic_coverage`) to run tests with line coverage and
+  emit a compact JSON coverage report with per-file uncovered line ranges.
 
 ## 1.16.2
 

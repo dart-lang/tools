@@ -15,7 +15,7 @@ import 'package:test_descriptor/test_descriptor.dart' as d;
 import 'test_util.dart';
 
 final _pkgDir = p.absolute('');
-final _agenticPath = p.join(_pkgDir, 'bin', 'agentic.dart');
+final _agenticPath = p.join(_pkgDir, 'bin', 'agentic_coverage.dart');
 
 const _fixturePkgName = 'agentic_integration_fixture';
 
@@ -326,10 +326,10 @@ void main() {
     });
   });
 
-  test('works when invoked via dart run coverage:agentic', () async {
+  test('works when invoked via dart run coverage:agentic_coverage', () async {
     final result = await _run([
       'run',
-      'coverage:agentic',
+      'coverage:agentic_coverage',
       '--',
       'test',
       '-N',
@@ -344,7 +344,7 @@ void main() {
 
   test('runs default test command when invoked without --', () async {
     // Failing default suite: exercises `test --reporter=failures-only`.
-    final failResult = await _run(['run', 'coverage:agentic']);
+    final failResult = await _run(['run', 'coverage:agentic_coverage']);
     expect(failResult.exitCode, isNot(0));
     final failJson = _decodeStdoutJson(failResult);
     expect(failJson['status'], 'test_failed');
@@ -402,7 +402,7 @@ void main() {
 
     final passResult = await _run([
       'run',
-      'coverage:agentic',
+      'coverage:agentic_coverage',
     ], workingDirectory: passingDir.path);
     expect(passResult.exitCode, 0, reason: 'stderr:\n${passResult.stderr}');
     expect(_decodeStdoutJson(passResult), {

@@ -11,8 +11,8 @@ Dart.
 `format_coverage` formats JSON coverage data into either
 [LCOV](https://github.com/linux-test-project/lcov) or pretty-printed format.
 `test_with_coverage` runs tests and writes `coverage.json` and `lcov.info`.
-`agentic` runs tests with line coverage and prints a compact JSON summary with
-per-file uncovered line ranges.
+`agentic_coverage` (experimental) runs tests with line coverage and prints a
+compact JSON summary with per-file uncovered line ranges.
 
 #### Install coverage
 
@@ -46,13 +46,14 @@ dart pub global run coverage:format_coverage --packages=.dart_tool/package_confi
 For more complicated use cases, where you want to control each of these stages,
 see the sections below.
 
-#### Compact JSON coverage report (`agentic`)
+#### Compact JSON coverage report (`agentic_coverage`)
 
 To run tests with line coverage and print a compact JSON summary to stdout
-without writing files to `./coverage/`, use the `agentic` script:
+without writing files to `./coverage/`, use the experimental `agentic_coverage`
+script:
 
 ```
-dart run coverage:agentic
+dart run coverage:agentic_coverage
 ```
 
 Use `--package <pkg_dir>` to target a specific package directory,
@@ -60,7 +61,7 @@ Use `--package <pkg_dir>` to target a specific package directory,
 command after `--` (defaults to `test --reporter=failures-only`):
 
 ```
-dart run coverage:agentic --package pkgs/foo -- test test/foo_test.dart
+dart run coverage:agentic_coverage --package pkgs/foo -- test test/foo_test.dart
 ```
 
 On success, stdout is compact JSON containing overall `coverage` (`percent`,

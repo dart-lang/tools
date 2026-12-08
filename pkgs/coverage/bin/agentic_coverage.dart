@@ -42,7 +42,7 @@ String _usageText(ArgParser parser) =>
 Runs tests with line coverage and prints a compact JSON coverage summary with
 per-file uncovered line ranges.
 
-Usage: dart run coverage:agentic [OPTIONS...] [-- <command...>]
+Usage: dart run coverage:agentic_coverage [OPTIONS...] [-- <command...>]
 
 Run from the workspace root with `--package <pkg_dir>` (omit `--package` in a
 single-package repo). Trailing arguments after `--` are passed to `dart run`
@@ -60,17 +60,17 @@ Output:
   use `lcov`, `format_coverage`, or scratch scripts.
 
 Workflow:
-  1. Run `coverage:agentic` once to get the baseline JSON report. When
+  1. Run `coverage:agentic_coverage` once to get the baseline JSON report. When
      delegating to subagents, pass the baseline JSON directly so they do not
      re-run baseline coverage.
   2. Inspect `lib/` code at `uncovered_ranges` and batch new tests by file or
      feature.
   3. Iterate on test failures, `dart format`, and `dart analyze --fatal-infos`
      using plain `dart test` first, as it is faster.
-  4. Re-run `coverage:agentic` sequentially only after tests pass (never in
-     parallel with `dart test`, and skip re-running coverage after lint-only or
-     formatting edits to test files). Repeat until `files` is empty or the
-     target coverage is met.
+  4. Re-run `coverage:agentic_coverage` sequentially only after tests pass
+     (never in parallel with `dart test`, and skip re-running coverage after
+     lint-only or formatting edits to test files). Repeat until `files` is empty
+     or the target coverage is met.
 
 Ignoring lines:
   For genuinely unreachable or untestable code, coverage respects:

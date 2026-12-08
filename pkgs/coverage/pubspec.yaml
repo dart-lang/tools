@@ -31,7 +31,6 @@ dev_dependencies:
   test_process: ^2.0.0
 
 executables:
-  agentic:
   collect_coverage:
   format_coverage:
   test_with_coverage:
