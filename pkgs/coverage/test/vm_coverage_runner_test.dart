@@ -118,6 +118,20 @@ Future<void> main() async {
   readyPort.close();
 }
 '''),
+          d.file('stderr_vm_service_message.dart', '''
+import 'dart:developer';
+import 'dart:io';
+
+import 'package:$_pkgName/math.dart';
+
+Future<void> main() async {
+  print('classify=\${classify(5)}');
+  await Service.getInfo();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  stderr.writeln('Could not start the VM service: simulated child log');
+  await stderr.flush();
+}
+'''),
         ]),
       ],
     );
@@ -411,5 +425,35 @@ Future<void> main(List<String> args) async {
       );
     },
     skip: Platform.isWindows ? 'SIGTERM is not supported on Windows' : null,
+  );
+
+  test(
+    'ignores VM service error text printed to stderr after VM service starts',
+    () async {
+      final result = await runDartAndCollectCoverage(
+        command: const ['tool/stderr_vm_service_message.dart'],
+        scopeOutput: const {_pkgName},
+        workingDirectory: sandboxDir,
+        forwardOutput: false,
+        port: '0',
+        branchCoverage: false,
+        functionCoverage: false,
+      ).timeout(const Duration(seconds: 20));
+
+      expect(result.exitCode, 0);
+      expect(result.diagnostic, isNull);
+      expect(result.coverage, isNotNull);
+      expect(result.capturedOutput, contains('classify=1'));
+      expect(
+        result.capturedOutput,
+        contains('Could not start the VM service: simulated child log'),
+      );
+
+      final entries = coverageDataFromJson(result.coverage!);
+      expect(
+        entries.map((e) => e['source']),
+        contains('package:$_pkgName/math.dart'),
+      );
+    },
   );
 }

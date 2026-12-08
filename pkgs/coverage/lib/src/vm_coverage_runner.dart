@@ -197,7 +197,8 @@ Future<VmCoverageRunResult> runDartAndCollectCoverage({
   }
 
   void handleStderrLine(String line) {
-    if (!vmServiceStartFailed &&
+    if (!serviceUriCompleter.isCompleted &&
+        !vmServiceStartFailed &&
         line.contains('Could not start the VM service')) {
       vmServiceStartFailed = true;
       process.kill(ProcessSignal.sigkill);
@@ -270,7 +271,7 @@ Future<VmCoverageRunResult> runDartAndCollectCoverage({
         functionCoverage: functionCoverage,
       );
       await drainStreams();
-      outcome = vmServiceStartFailed ? _vmServiceStartFailedOutcome : collected;
+      outcome = collected;
     }
 
     return VmCoverageRunResult(
