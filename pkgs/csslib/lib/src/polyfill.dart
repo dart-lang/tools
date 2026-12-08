@@ -88,7 +88,15 @@ class _VarDefAndUsage extends Visitor {
   final varDefs = <String, VarDefinition>{};
 
   VarDefinition? currVarDefinition;
-  List<Expression>? currentExpressions;
+
+  /// Names of the variables whose values are being substituted.
+  final _resolving = <String>{};
+
+  /// Nesting of [_resolve] calls.
+  int _depth = 0;
+
+  /// Number of expressions substituted into the outermost [Expressions].
+  int _expansions = 0;
 
   _VarDefAndUsage(this._messages, this._knownVarDefs);
 
@@ -105,7 +113,9 @@ class _VarDefAndUsage extends Visitor {
     _knownVarDefs[node.definedName] = node;
     varDefs[node.definedName] = node;
 
+    _resolving.add(node.definedName);
     super.visitVarDefinition(node);
+    _resolving.remove(node.definedName);
 
     currVarDefinition = null;
   }
@@ -117,126 +127,57 @@ class _VarDefAndUsage extends Visitor {
 
   @override
   void visitExpressions(Expressions node) {
-    var oldExpressions = currentExpressions;
-    var expressions = node.expressions;
-    currentExpressions = expressions;
-    final initialLength = expressions.length;
-    var index = 0;
-    var stepsAtIndex = 0;
-    while (index < expressions.length) {
-      var current = expressions[index];
-      current.visit(this);
-      if (index < expressions.length &&
-          identical(expressions[index], current)) {
-        index++;
-        stepsAtIndex = 0;
-      } else {
-        stepsAtIndex++;
-        if (stepsAtIndex >= _maxExpansionDepth) {
-          _messages.error('Circular or too deep var() resolution', node.span);
-          index++;
-          stepsAtIndex = 0;
-        } else if (expressions.length - initialLength > _maxExpansions) {
-          _messages.error('Maximum var() expansion size reached', node.span);
-          break;
-        }
-      }
-    }
-    currentExpressions = oldExpressions;
+    if (_depth == 0) _expansions = 0;
+    final resolved = _resolve(node.expressions);
+    node.expressions
+      ..clear()
+      ..addAll(resolved);
   }
 
-  @override
-  void visitVarUsage(VarUsage node) {
-    if (currVarDefinition != null && currVarDefinition!.badUsage) return;
-
-    // Don't process other var() inside of a varUsage.  That implies that the
-    // default is a var() too.  Also, don't process any var() inside of a
-    // varDefinition (they're just place holders until we've resolved all real
-    // usages.
-    var expressions = currentExpressions;
-    if (expressions == null) return;
-    var index = expressions.indexOf(node);
-    if (index < 0) return;
-    var def = _knownVarDefs[node.name];
-    if (def == currVarDefinition) {
-      def = null;
-    }
-    if (def != null && !def.badUsage) {
-      _resolveVarUsage(currentExpressions!, index,
-          _findTerminalVarDefinition(_knownVarDefs, def));
-    } else if (node.defaultValues.any((e) => e is VarUsage)) {
-      // Don't have a VarDefinition need to use default values resolve all
-      // default values.
-      var terminalDefaults = <Expression>[];
-      for (var defaultValue in node.defaultValues) {
-        if (defaultValue is VarUsage) {
-          terminalDefaults.addAll(resolveUsageTerminal(defaultValue));
-        } else {
-          terminalDefaults.add(defaultValue);
-        }
-      }
-      expressions.replaceRange(index, index + 1, terminalDefaults);
-    } else if (node.defaultValues.isNotEmpty) {
-      // No VarDefinition but default value is a terminal expression; use it.
-      expressions.replaceRange(index, index + 1, node.defaultValues);
-    } else {
-      if (currVarDefinition != null) {
-        currVarDefinition!.badUsage = true;
-        var mainStyleSheetDef = varDefs[node.name];
-        if (mainStyleSheetDef != null) {
-          varDefs.remove(currVarDefinition!.property);
-        }
-      }
-      // Remove var usage that points at an undefined definition.
-      expressions.removeAt(index);
-      if (def == null) {
-        _messages.warning('Variable is not defined.', node.span);
-      }
-    }
-
-    var oldExpressions = currentExpressions;
-    currentExpressions = node.defaultValues;
-    super.visitVarUsage(node);
-    currentExpressions = oldExpressions;
-  }
-
-  List<Expression> resolveUsageTerminal(VarUsage usage,
-      [Set<VarDefinition>? visited]) {
-    var result = <Expression>[];
-    visited ??= <VarDefinition>{};
-
-    var varDef = _knownVarDefs[usage.name];
-    if (varDef != null && (varDef.badUsage || !visited.add(varDef))) {
-      varDef = null;
-    }
-    List<Expression> expressions;
-    if (varDef == null) {
-      // VarDefinition not found try the defaultValues.
-      expressions = usage.defaultValues;
-    } else if (varDef.expression is Expressions) {
-      // Use the VarDefinition found.
-      expressions = (varDef.expression as Expressions).expressions;
-    } else {
-      expressions = const <Expression>[];
-    }
-
-    for (var expr in expressions) {
-      if (expr is VarUsage) {
-        // Get terminal value.
-        result.addAll(resolveUsageTerminal(expr, visited));
-      } else {
+  /// Returns [expressions] with each `var()` replaced by its value.
+  ///
+  /// A `var()` is replaced by a copy of the value of its definition. If it has
+  /// no definition, or refers to a variable that is being substituted, it is
+  /// replaced by its default values, or removed if it has none.
+  List<Expression> _resolve(List<Expression> expressions) {
+    _depth++;
+    final result = <Expression>[];
+    for (final expr in expressions) {
+      if (expr is! VarUsage || (currVarDefinition?.badUsage ?? false)) {
+        // Resolves any var() in the arguments of a function.
+        expr.visit(this);
         result.add(expr);
+        continue;
+      }
+      final def =
+          _resolving.contains(expr.name) ? null : _knownVarDefs[expr.name];
+      if (def != null && !def.badUsage) {
+        final value = def.expression;
+        if (value is! Expressions) {
+          result.add(expr);
+        } else if (_depth > _maxExpansionDepth) {
+          _messages.error('Circular or too deep var() resolution', expr.span);
+        } else if (_expansions + value.expressions.length > _maxExpansions) {
+          _messages.error('Maximum var() expansion size reached', expr.span);
+        } else {
+          _expansions += value.expressions.length;
+          _resolving.add(expr.name);
+          result
+              .addAll(_resolve([for (final e in value.expressions) e.clone()]));
+          _resolving.remove(expr.name);
+        }
+      } else if (expr.defaultValues.isNotEmpty) {
+        result.addAll(_resolve(expr.defaultValues));
+      } else {
+        // Remove var usage that points at an undefined definition.
+        currVarDefinition?.badUsage = true;
+        if (def == null) {
+          _messages.warning('Variable is not defined.', expr.span);
+        }
       }
     }
-
+    _depth--;
     return result;
-  }
-
-  void _resolveVarUsage(
-      List<Expression> expressions, int index, VarDefinition def) {
-    if (def.expression is! Expressions) return;
-    var defExpressions = (def.expression as Expressions).expressions;
-    expressions.replaceRange(index, index + 1, defExpressions);
   }
 }
 

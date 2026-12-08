@@ -937,6 +937,48 @@ void includes() {
   expect(prettyPrint(stylesheet2), generated2);
 }
 
+void cycles() {
+  final errors = <Message>[];
+
+  // A cycle between the main style sheet and an included style sheet.
+  var include =
+      parseCss(':root { var-b: var(a); }', errors: errors, opts: simpleOptions);
+  var stylesheet = compileCss(':root { var-a: var(b); } x { c: var(a, 1); }',
+      errors: errors, opts: simpleOptions, polyfill: true, includes: [include]);
+  expect(compactOutput(stylesheet), ':root{}x{c:1}');
+
+  // A definition that refers to itself in default values.
+  include = parseCss(':root { var-c: var(a, var(c) 1) var(c, var(c)); }',
+      errors: errors, opts: simpleOptions);
+  stylesheet = compileCss('x { c: var(c); }',
+      errors: errors, opts: simpleOptions, polyfill: true, includes: [include]);
+  expect(compactOutput(stylesheet), 'x{c:1}');
+  expect(errors, isEmpty);
+
+  // Definitions whose nesting adds up when substituted into each other.
+  final definitions = [
+    for (var i = 0; i < 70; i++)
+      'var-v$i: ${'f(' * 250}var(v${i + 1})${')' * 250}'
+  ];
+  include = parseCss(':root { ${definitions.join(';')} }',
+      errors: errors, opts: simpleOptions);
+  compileCss('x { c: var(v0); }',
+      errors: errors, opts: simpleOptions, polyfill: true, includes: [include]);
+  expect(errors.map((e) => e.message),
+      contains('Circular or too deep var() resolution'));
+}
+
+void sharedDefinitions() {
+  final errors = <Message>[];
+  final include = parseCss(':root { var-a: f(7 0 8) 8 2; var-b: var(a) 2; }',
+      errors: errors, opts: simpleOptions);
+  final stylesheet = compileCss('x { p: var(b) f(0); q: var(b); }',
+      errors: errors, opts: simpleOptions, polyfill: true, includes: [include]);
+  expect(
+      compactOutput(stylesheet), 'x{p:f(7 0 8) 8 2 2 f(0);q:f(7 0 8) 8 2 2}');
+  expect(errors, isEmpty);
+}
+
 void main() {
   glyph.ascii = true;
   test('Simple var', simpleVar);
@@ -949,4 +991,6 @@ void main() {
   test('Less syntax', testLess);
   test('Polyfill', polyfill);
   test('Multi-file', includes);
+  test('Cycles', cycles);
+  test('Definition used in several places', sharedDefinitions);
 }
