@@ -17,17 +17,27 @@ The [`package:boring binaries`](../../.github/workflows/boring_binaries.yaml)
 workflow builds the prebuilt libraries (`tool/precompile_binaries.dart`) from
 the vendored BoringSSL whenever a change to the native sources (`src/`,
 `third_party/boringssl/`, or `tool/REVISION`) lands on `main`, attaches them to
-a `boring-binaries-<date>-<commit>` pre-release with a provenance attestation
-(`gh attestation verify <file> --repo dart-lang/tools`), and opens a pull
-request (`tool/regenerate_hashes.dart`) that pins their SHA-256 hashes in
+a `boring-binaries-<date>-<commit>` pre-release with a provenance attestation,
+and opens a pull request (`tool/regenerate_hashes.dart`) that pins their
+SHA-256 hashes in
 [`lib/src/hook_helpers/hashes.dart`](lib/src/hook_helpers/hashes.dart).
-The release also has the attestation bundle in `provenance.intoto.jsonl`,
-so copies of the libraries can be verified offline (`gh attestation verify
-<file> --repo dart-lang/tools --bundle provenance.intoto.jsonl`).
 
-`tool/regenerate_hashes.dart` only pins libraries whose provenance attestation
-shows that this workflow built them on `main` from the pinned `sourceCommit`,
-which it checks with the [GitHub CLI](https://cli.github.com) (`gh`). Pass
+To verify that this workflow built a library on `main` from `<commit>`, the
+commit that its release is tagged at:
+
+```sh
+gh attestation verify <file> --repo dart-lang/tools \
+  --signer-workflow dart-lang/tools/.github/workflows/boring_binaries.yaml \
+  --source-ref refs/heads/main --source-digest <commit> \
+  --deny-self-hosted-runners
+```
+
+The release also has the attestation bundle in `provenance.intoto.jsonl`, so
+copies of the libraries can be verified offline by adding
+`--bundle provenance.intoto.jsonl`.
+
+`tool/regenerate_hashes.dart` only pins libraries that pass this check, which
+it runs with the [GitHub CLI](https://cli.github.com) (`gh`). Pass
 `--no-verify-attestations` to skip the check if you don't have `gh`.
 
 CI (`tool/check_prebuilt_binaries.sh`) checks that a release of this package

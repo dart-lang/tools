@@ -313,10 +313,11 @@ Future<String> _sourceCommit({
   return commit;
 }
 
-/// Checks with `gh attestation verify` that each of [assetFiles] has a
-/// provenance attestation from [_binariesWorkflow] of [repository], run on
-/// main for [sourceCommit] on a GitHub-hosted runner, or throws an
-/// [_AbortException].
+/// Verifies the provenance attestation of each of [assetFiles].
+///
+/// Checks with `gh attestation verify` that [_binariesWorkflow] of [repository]
+/// built the asset on main from [sourceCommit] on a GitHub-hosted runner, and
+/// throws an [_AbortException] otherwise.
 Future<void> _verifyAttestations({
   required String repository,
   required String sourceCommit,
