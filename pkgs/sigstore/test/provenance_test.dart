@@ -181,10 +181,10 @@ void main() {
         provenance.builder!.workflow,
         'dart-lang/setup-dart/.github/workflows/publish.yml',
       );
+      expect(provenance.runnerEnvironment, githubHostedRunnerEnvironment);
       // Not recorded in this statement.
       expect(provenance.repositoryId, isNull);
       expect(provenance.repositoryOwnerId, isNull);
-      expect(provenance.runnerEnvironment, githubHostedRunnerEnvironment);
       expect(provenance.runUrl, isNull);
     });
 

@@ -74,9 +74,7 @@ String buildProvenanceBundleJson({
             'path': workflowPath,
           },
         },
-        if (repositoryId != null ||
-            repositoryOwnerId != null ||
-            runnerEnvironment != null)
+        if ((repositoryId ?? repositoryOwnerId ?? runnerEnvironment) != null)
           'internalParameters': {
             'github': {
               'repository_id': ?repositoryId,

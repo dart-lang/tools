@@ -20,7 +20,11 @@ import 'provenance.dart';
 ///   builder, it must agree with [signer]. With [requireGitHubHostedRunner]
 ///   [BuildProvenance.runnerEnvironment] must be
 ///   [githubHostedRunnerEnvironment], rejecting workflows routed to a
-///   self-hosted runner (e.g. via a custom `ubuntu-latest` runner label).
+///   self-hosted runner (e.g. via a custom `ubuntu-latest` runner label). This
+///   currently checks the DSSE statement rather than the Fulcio
+///   `Runner Environment` certificate extension (`1.3.6.1.4.1.57264.1.11`), so
+///   it catches unmodified self-hosted runs rather than a compromised runner
+///   that alters the statement it signs.
 /// * *What was signed?* A subject of [provenance] must be named
 ///   `<packageName>-<packageVersion>.tar.gz` or `package.tar.gz`, and its
 ///   digest must be [archiveSha256]. If the `pubspec.yaml` inside the archive
@@ -100,9 +104,9 @@ List<String> checkProvenancePolicy({
       'signed by "${signer.workflow}".',
     );
   }
-  // TODO(https://github.com/dart-lang/pub/issues/4942): Also check the
+  // TODO(https://github.com/dart-lang/tools/issues/2973): Also check the
   // `Runner Environment` certificate extension (`1.3.6.1.4.1.57264.1.11`) once
-  // `package:sigstore` exposes certificate extensions: a compromised
+  // `package:sigstore` exposes Fulcio CI claims over FFI: a compromised
   // self-hosted runner could alter the provenance statement it signs.
   if (requireGitHubHostedRunner) {
     final runnerEnvironment = provenance.runnerEnvironment;
