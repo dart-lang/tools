@@ -39,8 +39,10 @@ List<String> extractUncoveredRanges(HitMap hitMap) {
 String _formatRange(int start, int end) =>
     start == end ? '$start' : '$start-$end';
 
-double? _percent(int coveredLines, int totalLines) =>
-    totalLines == 0 ? null : (coveredLines * 10000 / totalLines).round() / 100;
+double? _percent(int coveredLines, int totalLines) {
+  if (totalLines == 0) return null;
+  return (coveredLines * 10000 ~/ totalLines) / 100;
+}
 
 /// Builds the JSON-encodable report for a successful coverage run.
 Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {

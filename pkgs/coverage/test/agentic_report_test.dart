@@ -147,7 +147,7 @@ void main() {
       });
     });
 
-    test('rounds per-file and overall percent to at most 2 decimal places', () {
+    test('floors per-file and overall percent to at most 2 decimal places', () {
       final report = buildAgenticReport({
         'lib/one_third.dart': HitMap({1: 1, 2: 0, 3: 0}),
         'lib/two_thirds.dart': HitMap({1: 1, 2: 1, 3: 0}),
@@ -164,11 +164,48 @@ void main() {
           },
           {
             'file': 'lib/two_thirds.dart',
-            'percent': 66.67,
+            'percent': 66.66,
             'uncovered_lines': 1,
             'uncovered_ranges': ['3'],
           },
         ],
+      });
+    });
+
+    test('never reports 100.0 when uncovered lines remain', () {
+      // 20000 / 20001 = 99.99500025%, which floors to 99.99.
+      final almostCovered = HitMap({
+        for (var line = 1; line <= 20000; line++) line: 1,
+        20001: 0,
+      });
+      final report = buildAgenticReport({'lib/almost.dart': almostCovered});
+      expect(report, {
+        'coverage': {
+          'percent': 99.99,
+          'uncovered_lines': 1,
+          'total_lines': 20001,
+        },
+        'files': [
+          {
+            'file': 'lib/almost.dart',
+            'percent': 99.99,
+            'uncovered_lines': 1,
+            'uncovered_ranges': ['20001'],
+          },
+        ],
+      });
+
+      // True 100% coverage still reports 100.0.
+      final fullyCovered = HitMap({
+        for (var line = 1; line <= 20001; line++) line: 1,
+      });
+      expect(buildAgenticReport({'lib/full.dart': fullyCovered}), {
+        'coverage': {
+          'percent': 100.0,
+          'uncovered_lines': 0,
+          'total_lines': 20001,
+        },
+        'files': <Object?>[],
       });
     });
 
