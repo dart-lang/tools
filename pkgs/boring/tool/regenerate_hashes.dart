@@ -331,42 +331,59 @@ Future<void> _verifyAttestations({
     'Verifying the provenance attestations of the ${assetFiles.length} '
     'assets...',
   );
-  // Each check takes a few seconds, mostly waiting for the network, so run
-  // them concurrently. This waits for all of them before throwing the first
-  // failure, so no `gh` is still reading the assets when they get deleted.
-  await Future.wait([
-    for (final MapEntry(key: assetName, value: file) in assetFiles.entries)
-      _verifyAttestation(
-        repository: repository,
-        sourceCommit: sourceCommit,
-        assetName: assetName,
-        file: file,
-      ),
-  ]);
+  // Without a trusted root, every `gh attestation verify` fetches the Sigstore
+  // trusted root itself, which takes most of its time. Fetch it once instead.
+  final trustedRootDir = await Directory.systemTemp.createTemp(
+    'boring_trusted_root_',
+  );
+  try {
+    final trustedRoot = File.fromUri(
+      trustedRootDir.uri.resolve('trusted_root.jsonl'),
+    );
+    final rootResult = await _runGh(['attestation', 'trusted-root']);
+    if (rootResult.exitCode != 0) {
+      throw _AbortException(
+        'Not updating $_hashesFile: failed to fetch the Sigstore trusted root '
+        'to verify the provenance attestations with:\n${rootResult.stderr}',
+      );
+    }
+    await trustedRoot.writeAsString(rootResult.stdout as String);
+
+    for (final MapEntry(key: assetName, value: file) in assetFiles.entries) {
+      final result = await _runGh([
+        'attestation',
+        'verify',
+        file.path,
+        '--repo',
+        repository,
+        '--signer-workflow',
+        '$repository/$_binariesWorkflow',
+        '--source-ref',
+        'refs/heads/main',
+        '--source-digest',
+        sourceCommit,
+        '--deny-self-hosted-runners',
+        '--custom-trusted-root',
+        trustedRoot.path,
+      ]);
+      if (result.exitCode != 0) {
+        throw _AbortException(
+          'Not updating $_hashesFile: failed to verify that $assetName was '
+          'built from $sourceCommit by $_binariesWorkflow:\n'
+          '${result.stdout}${result.stderr}',
+        );
+      }
+      stdout.writeln('  $assetName: verified');
+    }
+  } finally {
+    await trustedRootDir.delete(recursive: true);
+  }
 }
 
-Future<void> _verifyAttestation({
-  required String repository,
-  required String sourceCommit,
-  required String assetName,
-  required File file,
-}) async {
-  final ProcessResult result;
+/// Runs the GitHub CLI, or throws an [_AbortException] if it isn't installed.
+Future<ProcessResult> _runGh(List<String> arguments) async {
   try {
-    result = await Process.run('gh', [
-      'attestation',
-      'verify',
-      file.path,
-      '--repo',
-      repository,
-      '--signer-workflow',
-      '$repository/$_binariesWorkflow',
-      '--source-ref',
-      'refs/heads/main',
-      '--source-digest',
-      sourceCommit,
-      '--deny-self-hosted-runners',
-    ]);
+    return await Process.run('gh', arguments);
   } on ProcessException catch (e) {
     throw _AbortException(
       'Not updating $_hashesFile: failed to run the GitHub CLI to verify '
@@ -375,14 +392,6 @@ Future<void> _verifyAttestation({
       '--no-verify-attestations.',
     );
   }
-  if (result.exitCode != 0) {
-    throw _AbortException(
-      'Not updating $_hashesFile: failed to verify that $assetName was '
-      'built from $sourceCommit by $_binariesWorkflow:\n'
-      '${result.stdout}${result.stderr}',
-    );
-  }
-  stdout.writeln('  $assetName: verified');
 }
 
 Future<List<int>?> _readLocal(Directory directory, String assetName) async {
