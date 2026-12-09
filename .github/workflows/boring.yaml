@@ -200,12 +200,14 @@ jobs:
         run: ./tool/bump-boringssl-revision.sh "$(cat tool/REVISION)"
       # Also checks that every prebuilt target's asset exists in the pinned
       # release, since `fetch` fails for a target without a hash, and that the
-      # assets' provenance attestations match the pinned `sourceCommit`.
+      # assets' provenance attestations match the pinned `sourceCommit`. Passes
+      # the repository instead of using the pinned one, so that this fails if
+      # hashes.dart pins a release of another repository.
       - name: Regenerate the hashes of the pinned release
         env:
           # For `gh attestation verify`.
           GH_TOKEN: ${{ github.token }}
-        run: dart run tool/regenerate_hashes.dart
+        run: dart run tool/regenerate_hashes.dart --repository dart-lang/tools
       - name: Check for changes
         run: |
           if [ -n "$(git status --porcelain -- .)" ]; then

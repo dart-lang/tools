@@ -321,8 +321,8 @@ jobs:
         with:
           subject-path: release-assets/*
       # The release job publishes the attestation bundle with the libraries, so
-      # copies of them, such as on a mirror, can be verified offline by adding
-      # `--bundle provenance.intoto.jsonl` to the command above.
+      # copies of them, such as on a mirror, can be verified without the GitHub
+      # API by adding `--bundle provenance.intoto.jsonl` to the command above.
       - name: Format the provenance attestation bundle
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
@@ -364,7 +364,7 @@ jobs:
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --prerelease --target "$COMMIT" \
               --title "package:boring binaries $tag" \
-              --notes "The prebuilt BoringSSL libraries for package:boring, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Verify a library with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/boring_binaries.yaml --source-ref refs/heads/main --source-digest $COMMIT --deny-self-hosted-runners\`, or offline by adding \`--bundle provenance.intoto.jsonl\`."
+              --notes "The prebuilt BoringSSL libraries for package:boring, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Verify a library with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/boring_binaries.yaml --source-ref refs/heads/main --source-digest $COMMIT --deny-self-hosted-runners\`, or without the GitHub API by adding \`--bundle provenance.intoto.jsonl\`."
           fi
           # lib/src/hook_helpers/hashes.dart pins the hashes of the assets, so
           # never replace them. Delete a failed release to rebuild a commit.

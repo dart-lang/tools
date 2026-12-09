@@ -34,12 +34,13 @@ const _binariesWorkflow = '.github/workflows/boring_binaries.yaml';
 /// can't break the `fetch` build mode for that target. Releases built elsewhere
 /// (`sourceCommit` is empty) may predate some targets.
 ///
-/// For releases built by that workflow, also fails without writing anything
-/// unless `gh attestation verify` confirms that every asset has a provenance
-/// attestation from that workflow on main, built from `sourceCommit`, so that
-/// only libraries that this repository built from its own sources get pinned.
-/// This requires the GitHub CLI (`gh`); pass `--no-verify-attestations` to
-/// skip the check, for example when `gh` isn't available.
+/// Also fails without writing anything unless `gh attestation verify` confirms
+/// that every asset has a provenance attestation from that workflow on main,
+/// built from `sourceCommit`, so that only libraries that this repository
+/// built from its own sources get pinned. Releases built elsewhere have no
+/// such attestation, so they fail this check. This requires the GitHub CLI
+/// (`gh`); pass `--no-verify-attestations` to skip the check, for example when
+/// `gh` isn't available.
 Future<void> main(List<String> args) async {
   final parser = ArgParser()
     ..addOption(
@@ -62,8 +63,9 @@ Future<void> main(List<String> args) async {
     ..addFlag(
       'verify-attestations',
       help:
-          'Verify the provenance attestations of the assets of releases built '
-          'by $_binariesWorkflow with `gh attestation verify`.',
+          'Verify with `gh attestation verify` that $_binariesWorkflow built '
+          'the assets from the source commit. Releases built elsewhere fail '
+          'this check.',
       defaultsTo: true,
     )
     ..addFlag('help', abbr: 'h', negatable: false);
@@ -91,20 +93,22 @@ Future<void> main(List<String> args) async {
       options.option('source-commit') ??
       await _sourceCommit(repository: repository, tag: tag);
 
+  final verifyAttestations = options.flag('verify-attestations');
+  if (verifyAttestations && sourceCommit.isEmpty) {
+    stderr.writeln(
+      'Not updating $_hashesFile: release $tag of $repository wasn\'t built '
+      'by $_binariesWorkflow, so it has no provenance attestation to verify. '
+      'Pass --no-verify-attestations to pin it anyway.',
+    );
+    exitCode = 1;
+    return;
+  }
+
   stdout.writeln(
     assetsDir == null
         ? 'Hashing the assets of release $tag of $repository...'
         : 'Hashing the assets of release $tag of $repository in $assetsDir...',
   );
-
-  final verifyAttestations =
-      options.flag('verify-attestations') && sourceCommit.isNotEmpty;
-  if (options.flag('verify-attestations') && sourceCommit.isEmpty) {
-    stdout.writeln(
-      'Not verifying provenance attestations: the release wasn\'t built by '
-      '$_binariesWorkflow of this repository.',
-    );
-  }
 
   final fileHashes = <String, String>{};
   final missing = <String>[];
@@ -327,40 +331,58 @@ Future<void> _verifyAttestations({
     'Verifying the provenance attestations of the ${assetFiles.length} '
     'assets...',
   );
-  for (final MapEntry(key: assetName, value: file) in assetFiles.entries) {
-    final ProcessResult result;
-    try {
-      result = await Process.run('gh', [
-        'attestation',
-        'verify',
-        file.path,
-        '--repo',
-        repository,
-        '--signer-workflow',
-        '$repository/$_binariesWorkflow',
-        '--source-ref',
-        'refs/heads/main',
-        '--source-digest',
-        sourceCommit,
-        '--deny-self-hosted-runners',
-      ]);
-    } on ProcessException catch (e) {
-      throw _AbortException(
-        'Not updating $_hashesFile: failed to run the GitHub CLI to verify '
-        'the provenance attestations: $e\n'
-        'Install it (https://cli.github.com), or pass '
-        '--no-verify-attestations.',
-      );
-    }
-    if (result.exitCode != 0) {
-      throw _AbortException(
-        'Not updating $_hashesFile: failed to verify that $assetName was '
-        'built from $sourceCommit by $_binariesWorkflow:\n'
-        '${result.stdout}${result.stderr}',
-      );
-    }
-    stdout.writeln('  $assetName: verified');
+  // Each check takes a few seconds, mostly waiting for the network, so run
+  // them concurrently. This waits for all of them before throwing the first
+  // failure, so no `gh` is still reading the assets when they get deleted.
+  await Future.wait([
+    for (final MapEntry(key: assetName, value: file) in assetFiles.entries)
+      _verifyAttestation(
+        repository: repository,
+        sourceCommit: sourceCommit,
+        assetName: assetName,
+        file: file,
+      ),
+  ]);
+}
+
+Future<void> _verifyAttestation({
+  required String repository,
+  required String sourceCommit,
+  required String assetName,
+  required File file,
+}) async {
+  final ProcessResult result;
+  try {
+    result = await Process.run('gh', [
+      'attestation',
+      'verify',
+      file.path,
+      '--repo',
+      repository,
+      '--signer-workflow',
+      '$repository/$_binariesWorkflow',
+      '--source-ref',
+      'refs/heads/main',
+      '--source-digest',
+      sourceCommit,
+      '--deny-self-hosted-runners',
+    ]);
+  } on ProcessException catch (e) {
+    throw _AbortException(
+      'Not updating $_hashesFile: failed to run the GitHub CLI to verify '
+      'the provenance attestations: $e\n'
+      'Install it (https://cli.github.com), or pass '
+      '--no-verify-attestations.',
+    );
   }
+  if (result.exitCode != 0) {
+    throw _AbortException(
+      'Not updating $_hashesFile: failed to verify that $assetName was '
+      'built from $sourceCommit by $_binariesWorkflow:\n'
+      '${result.stdout}${result.stderr}',
+    );
+  }
+  stdout.writeln('  $assetName: verified');
 }
 
 Future<List<int>?> _readLocal(Directory directory, String assetName) async {

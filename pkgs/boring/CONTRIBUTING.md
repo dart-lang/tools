@@ -33,12 +33,16 @@ gh attestation verify <file> --repo dart-lang/tools \
 ```
 
 The release also has the attestation bundle in `provenance.intoto.jsonl`, so
-copies of the libraries can be verified offline by adding
-`--bundle provenance.intoto.jsonl`.
+copies of the libraries can be verified without the GitHub API by adding
+`--bundle provenance.intoto.jsonl`. To verify fully offline, also add
+`--custom-trusted-root` with the output of `gh attestation trusted-root`.
 
 `tool/regenerate_hashes.dart` only pins libraries that pass this check, which
 it runs with the [GitHub CLI](https://cli.github.com) (`gh`). Pass
-`--no-verify-attestations` to skip the check if you don't have `gh`.
+`--no-verify-attestations` to skip the check if you don't have `gh`, or to pin
+a release that this workflow didn't build. The `generated` job of
+[`boring.yaml`](../../.github/workflows/boring.yaml) repeats the check for the
+pinned release.
 
 CI (`tool/check_prebuilt_binaries.sh`) checks that a release of this package
 pins libraries built from the sources it vendors, so `fetch` and `checkout`
