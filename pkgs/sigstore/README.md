@@ -134,55 +134,30 @@ Compiles the standalone conformance CLI executable and runs the upstream `sigsto
 
 ### Precompiling Release Binaries & Hashes
 ```bash
-dart run tool/precompile_binaries.dart
-dart run tool/regenerate_hashes.dart <github-release-tag>
+dart tool/precompile_binaries.dart --out-dir=build/binaries
+dart tool/regenerate_hashes.dart --repository dart-lang/tools <github-release-tag>
 ```
 
 ## Releasing & Updating the Library
 
-Because this package ships precompiled native binaries for multiple platforms in `fetch` mode, releases follow a simple 4-step workflow to ensure binary hashes are calculated and committed before publishing to `pub.dev`.
+Because this package ships precompiled native binaries for multiple platforms in `fetch` mode, changes to the Rust FFI layer must have matching binaries built and pinned before publishing to `pub.dev`.
 
 > [!IMPORTANT]
-> Steps 2 and 3 are not optional. Consumers use `fetch` mode by default, so a version published while `lib/src/hook_helpers/hashes.dart` still points at the previous `binaries-v*` release ships binaries that do not match its Dart bindings and fails at runtime with `Failed to lookup symbol ...`. The `Fetch Mode Tests` CI jobs run the test suite from a consumer package against the pinned binaries, so they stay red on `main` until step 3 is merged.
+> The `analyze` job in `.github/workflows/sigstore.yaml` runs `tool/check_prebuilt_binaries.sh` to verify that `lib/src/hook_helpers/hashes.dart` was built from the current native sources. It warns on `-wip` versions and fails on release versions so a release cannot ship stale binaries.
 
 ### 1. Update Code & Regenerate Bindings (if Rust changed)
-If modifying Rust code in `rust/src/`:
+If modifying Rust code in `rust/src/` (and bumping `version` in `rust/Cargo.toml` if desired — do this before building the release binaries so `rust/` stays in sync with `sourceCommit`):
 ```bash
 dart run tool/generate_bindings.dart
 dart test
 ./tool/run_conformance_tests.sh
 ```
 
-### 2. Bump Version & Build Precompiled Binaries
-1. Update `version` in `pubspec.yaml` and `rust/Cargo.toml` and document changes in `CHANGELOG.md` (e.g., `0.2.1`), then merge that into `main`.
-2. Trigger the GitHub Actions binary build for `binaries-v<version>` from the merged commit:
-   ```bash
-   git tag binaries-v0.2.1 && git push origin binaries-v0.2.1
-   ```
-   *(Or trigger manually in GitHub under **Actions &rarr; Release Binaries &rarr; Run workflow** with the tag as input)*
-3. Wait for the workflow to finish building across Linux, macOS, and Windows runners and attaching assets to the `binaries-v0.2.1` GitHub Release. The build fails if any of the targets in `lib/src/hook_helpers/builder.dart` is missing.
+### 2. Merge to `main` & Merge the Auto-Generated Pin PR
+1. Merge your changes into `main`.
+2. When changes under `pkgs/sigstore/rust/`, `pkgs/sigstore/lib/src/hook_helpers/builder.dart`, or `pkgs/sigstore/tool/precompile_binaries.dart` land on `main` (or when triggered manually via **Actions &rarr; package:sigstore binaries &rarr; Run workflow**), `.github/workflows/sigstore_binaries.yaml` builds all targets in `lib/src/hook_helpers/builder.dart`, attests them with `actions/attest-build-provenance`, publishes a `sigstore-binaries-<date>-<commit>` pre-release on `dart-lang/tools`, and opens a pull request updating `lib/src/hook_helpers/hashes.dart`.
+3. Wait for CI (including `fetch-mode` across Linux, macOS, and Windows) to pass on the pin PR and merge it.
 
-### 3. Regenerate Hashes & Open PR
-1. Run the hash generator to download the newly built binaries and populate `lib/src/hook_helpers/hashes.dart` (it refuses to write a partial table):
-   ```bash
-   dart run tool/regenerate_hashes.dart binaries-v0.2.1
-   ```
-2. Commit your changes to a feature branch and open a PR:
-   ```bash
-   git checkout -b release-v0.2.1
-   git add lib/src/hook_helpers/hashes.dart
-   git commit -m "chore: prepare for 0.2.1 release"
-   git push -u origin release-v0.2.1
-   gh pr create --title "Release v0.2.1" --body "Prepare release 0.2.1"
-   ```
-3. CI will verify the checks, including downloading and testing the precompiled binaries across Linux, macOS, and Windows. The `dart-lang/ecosystem` publish bot will validate the package and comment that it is `ready to publish`.
-
-### 4. Merge & Publish to pub.dev
-1. Merge the PR into `main`.
-2. Tag the release commit and push the tag:
-   ```bash
-   git checkout main && git pull origin main
-   git tag v0.2.1
-   git push origin v0.2.1
-   ```
-3. The `.github/workflows/publish.yaml` workflow will automatically authenticate with `pub.dev` via OIDC and publish the package.
+### 3. Prepare & Publish to pub.dev
+1. Update `version` in `pubspec.yaml` and finalize `CHANGELOG.md`, then open a PR and merge it once CI and the `health / publish` check are green.
+2. Tag the release commit with `sigstore-v<version>` (or use the publish link in the `health` PR comment) to publish via the `dart-lang/tools` publishing workflow.

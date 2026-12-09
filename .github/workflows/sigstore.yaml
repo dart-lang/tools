@@ -26,6 +26,8 @@ jobs:
   # Check Dart and Rust formatting and static analysis on a single OS (linux).
   analyze:
     runs-on: ubuntu-latest
+    outputs:
+      prebuilt-binaries-stale: ${{ steps.check-binaries.outputs.stale }}
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +47,14 @@ jobs:
         if: always() && steps.install.outcome == 'success'
       - name: Analyze code
         run: dart analyze --fatal-infos
+        if: always() && steps.install.outcome == 'success'
+      # The `fetch` build mode downloads the libraries pinned in hashes.dart,
+      # which sigstore_binaries.yaml builds from the Rust sources on main. A
+      # release of package:sigstore mustn't ship stale libraries, so this fails
+      # once the version is no longer a -wip one.
+      - id: check-binaries
+        name: Check that the prebuilt libraries match the native sources
+        run: ./tool/check_prebuilt_binaries.sh
         if: always() && steps.install.outcome == 'success'
       - name: Check Rust formatting
         run: cargo fmt --check --manifest-path rust/Cargo.toml
@@ -83,13 +93,15 @@ jobs:
   # package with the default `fetch` build mode, which downloads the
   # precompiled binaries pinned in lib/src/hook_helpers/hashes.dart.
   #
-  # On pull requests this job is advisory: a PR that changes the FFI surface
-  # fails here until the matching binaries are released and hashes.dart points
-  # at them (see "Releasing" in pkgs/sigstore/README.md).
+  # On pull requests whose native sources are ahead of the pinned binaries,
+  # this job is advisory: a PR that changes the FFI surface fails here until
+  # the matching binaries are released and hashes.dart points at them (see
+  # "Releasing" in pkgs/sigstore/README.md). On pin PRs and release PRs (where
+  # the pinned binaries match the native sources), this job is required.
   fetch-mode:
     needs: analyze
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    continue-on-error: ${{ github.event_name == 'pull_request' && needs.analyze.outputs.prebuilt-binaries-stale == 'true' }}
     strategy:
       fail-fast: false
       matrix:
