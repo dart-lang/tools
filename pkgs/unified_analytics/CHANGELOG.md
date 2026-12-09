@@ -18,6 +18,8 @@
   field.
 - Removed `Event.migrateEvent` and `DashEvent.migrateEvent`. Use
   `Event.migrateRun` and `Event.migrateRound` instead.
+- Fix typos in doc comments, and correct the grammar of
+  `GAClient.sendData`'s description of a `500` response.
 
 ## 8.4.0
 
