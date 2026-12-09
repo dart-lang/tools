@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.5-wip
+## 0.2.6-wip
+
+- Add `BuildProvenance.runnerEnvironment` and `githubHostedRunnerEnvironment`,
+  and require `github-hosted` runners by default in `checkProvenancePolicy`
+  (`requireGitHubHostedRunner`).
+
+## 0.2.5
 
 - Move to `dart-lang/tools` monorepo.
 - Add `package:sigstore/provenance.dart`, a pure-Dart library (no native
@@ -10,6 +16,7 @@
   `checkProvenancePolicy`.
 - Fetch the prebuilt native libraries from `dart-lang/tools` GitHub Releases,
   built and attested on `main` by the `sigstore_binaries.yaml` workflow.
+- Replace `LICENSE` with the full BSD-3-Clause license text.
 
 ## 0.2.4
 
