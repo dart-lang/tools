@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6-wip
+
+- Add `BuildProvenance.runnerEnvironment` and `githubHostedRunnerEnvironment`,
+  and require `github-hosted` runners by default in `checkProvenancePolicy`
+  (`requireGitHubHostedRunner`).
+
 ## 0.2.5
 
 - Move to `dart-lang/tools` monorepo.
