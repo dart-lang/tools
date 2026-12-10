@@ -14,6 +14,9 @@ import 'package:crypto/crypto.dart' show sha256;
 
 const _hashesFile = 'lib/src/hook_helpers/hashes.dart';
 
+/// The workflow that builds, attests, and releases the prebuilt libraries.
+const _binariesWorkflow = '.github/workflows/boring_binaries.yaml';
+
 /// Pins the prebuilt libraries of a GitHub release in
 /// lib/src/hook_helpers/hashes.dart: the repository, the tag, the commit they
 /// were built from, and the SHA-256 hashes of the release assets built by
@@ -30,6 +33,14 @@ const _hashesFile = 'lib/src/hook_helpers/hashes.dart';
 /// from a release built by that workflow, so that a failed or partial release
 /// can't break the `fetch` build mode for that target. Releases built elsewhere
 /// (`sourceCommit` is empty) may predate some targets.
+///
+/// Also fails without writing anything unless `gh attestation verify` confirms
+/// that every asset has a provenance attestation from that workflow on main,
+/// built from `sourceCommit`, so that only libraries that this repository
+/// built from its own sources get pinned. Releases built elsewhere have no
+/// such attestation, so they fail this check. This requires the GitHub CLI
+/// (`gh`); pass `--no-verify-attestations` to skip the check, for example when
+/// `gh` isn't available.
 Future<void> main(List<String> args) async {
   final parser = ArgParser()
     ..addOption(
@@ -48,6 +59,14 @@ Future<void> main(List<String> args) async {
       help:
           'A directory with the release assets to hash instead of downloading '
           'them.',
+    )
+    ..addFlag(
+      'verify-attestations',
+      help:
+          'Verify with `gh attestation verify` that $_binariesWorkflow built '
+          'the assets from the source commit. Releases built elsewhere fail '
+          'this check.',
+      defaultsTo: true,
     )
     ..addFlag('help', abbr: 'h', negatable: false);
   final ArgResults options;
@@ -74,6 +93,17 @@ Future<void> main(List<String> args) async {
       options.option('source-commit') ??
       await _sourceCommit(repository: repository, tag: tag);
 
+  final verifyAttestations = options.flag('verify-attestations');
+  if (verifyAttestations && sourceCommit.isEmpty) {
+    stderr.writeln(
+      'Not updating $_hashesFile: release $tag of $repository wasn\'t built '
+      'by $_binariesWorkflow, so it has no provenance attestation to verify. '
+      'Pass --no-verify-attestations to pin it anyway.',
+    );
+    exitCode = 1;
+    return;
+  }
+
   stdout.writeln(
     assetsDir == null
         ? 'Hashing the assets of release $tag of $repository...'
@@ -82,6 +112,12 @@ Future<void> main(List<String> args) async {
 
   final fileHashes = <String, String>{};
   final missing = <String>[];
+  // The files to verify the provenance attestations of, by asset name.
+  final assetFiles = <String, File>{};
+  // Holds the downloaded assets while their attestations are verified.
+  final downloadDir = verifyAttestations && assetsDir == null
+      ? await Directory.systemTemp.createTemp('boring_release_assets_')
+      : null;
   final httpClient = HttpClient()
     ..connectionTimeout = defaultConnectionTimeout
     ..findProxy = HttpClient.findProxyFromEnvironment;
@@ -94,22 +130,16 @@ Future<void> main(List<String> args) async {
           iosSdk: iosSdk,
           static: static,
         );
-        final List<int>? bytes;
-        try {
-          bytes = assetsDir != null
-              ? await _readLocal(Directory(assetsDir), assetName)
-              : await _fetch(
-                  httpClient,
-                  releaseAssetUrl(
-                    repository: repository,
-                    tag: tag,
-                    assetName: assetName,
-                  ),
-                );
-        } on _DownloadException catch (e) {
-          stderr.writeln('Not updating $_hashesFile: $e');
-          exit(1);
-        }
+        final bytes = assetsDir != null
+            ? await _readLocal(Directory(assetsDir), assetName)
+            : await _fetch(
+                httpClient,
+                releaseAssetUrl(
+                  repository: repository,
+                  tag: tag,
+                  assetName: assetName,
+                ),
+              );
         if (bytes == null) {
           missing.add(assetName);
           continue;
@@ -117,24 +147,51 @@ Future<void> main(List<String> args) async {
         final hash = sha256.convert(bytes).toString();
         fileHashes[assetName] = hash;
         stdout.writeln('  $assetName: $hash');
+        if (verifyAttestations) {
+          if (downloadDir != null) {
+            final file = File.fromUri(downloadDir.uri.resolve(assetName));
+            await file.writeAsBytes(bytes);
+            assetFiles[assetName] = file;
+          } else {
+            assetFiles[assetName] = File.fromUri(
+              Directory(assetsDir!).uri.resolve(assetName),
+            );
+          }
+        }
       }
     }
+
+    if (missing.isNotEmpty) {
+      final summary =
+          '${missing.length} of the ${fileHashes.length + missing.length} '
+          'assets of the prebuilt targets are missing from release $tag of '
+          '$repository:\n  ${missing.join('\n  ')}';
+      if (sourceCommit.isNotEmpty) {
+        throw _AbortException('Not updating $_hashesFile: $summary');
+      }
+      stdout.writeln(
+        'Warning: $summary\nThe release wasn\'t built by this repository.',
+      );
+    }
+
+    if (verifyAttestations) {
+      await _verifyAttestations(
+        repository: repository,
+        sourceCommit: sourceCommit,
+        assetFiles: assetFiles,
+      );
+    }
+  } on _DownloadException catch (e) {
+    stderr.writeln('Not updating $_hashesFile: $e');
+    exitCode = 1;
+    return;
+  } on _AbortException catch (e) {
+    stderr.writeln(e.message);
+    exitCode = 1;
+    return;
   } finally {
     httpClient.close(force: true);
-  }
-
-  if (missing.isNotEmpty) {
-    final summary =
-        '${missing.length} of the ${fileHashes.length + missing.length} '
-        'assets of the prebuilt targets are missing from release $tag of '
-        '$repository:\n  ${missing.join('\n  ')}';
-    if (sourceCommit.isNotEmpty) {
-      stderr.writeln('Not updating $_hashesFile: $summary');
-      exit(1);
-    }
-    stdout.writeln(
-      'Warning: $summary\nThe release wasn\'t built by this repository.',
-    );
+    await downloadDir?.delete(recursive: true);
   }
 
   final buffer = StringBuffer()
@@ -260,6 +317,83 @@ Future<String> _sourceCommit({
   return commit;
 }
 
+/// Verifies the provenance attestation of each of [assetFiles].
+///
+/// Checks with `gh attestation verify` that [_binariesWorkflow] of [repository]
+/// built the asset on main from [sourceCommit] on a GitHub-hosted runner, and
+/// throws an [_AbortException] otherwise.
+Future<void> _verifyAttestations({
+  required String repository,
+  required String sourceCommit,
+  required Map<String, File> assetFiles,
+}) async {
+  stdout.writeln(
+    'Verifying the provenance attestations of the ${assetFiles.length} '
+    'assets...',
+  );
+  // Without a trusted root, every `gh attestation verify` fetches the Sigstore
+  // trusted root itself, which takes most of its time. Fetch it once instead.
+  final trustedRootDir = await Directory.systemTemp.createTemp(
+    'boring_trusted_root_',
+  );
+  try {
+    final trustedRoot = File.fromUri(
+      trustedRootDir.uri.resolve('trusted_root.jsonl'),
+    );
+    final rootResult = await _runGh(['attestation', 'trusted-root']);
+    if (rootResult.exitCode != 0) {
+      throw _AbortException(
+        'Not updating $_hashesFile: failed to fetch the Sigstore trusted root '
+        'to verify the provenance attestations with:\n${rootResult.stderr}',
+      );
+    }
+    await trustedRoot.writeAsString(rootResult.stdout as String);
+
+    for (final MapEntry(key: assetName, value: file) in assetFiles.entries) {
+      final result = await _runGh([
+        'attestation',
+        'verify',
+        file.path,
+        '--repo',
+        repository,
+        '--signer-workflow',
+        '$repository/$_binariesWorkflow',
+        '--source-ref',
+        'refs/heads/main',
+        '--source-digest',
+        sourceCommit,
+        '--deny-self-hosted-runners',
+        '--custom-trusted-root',
+        trustedRoot.path,
+      ]);
+      if (result.exitCode != 0) {
+        throw _AbortException(
+          'Not updating $_hashesFile: failed to verify that $assetName was '
+          'built from $sourceCommit by $_binariesWorkflow:\n'
+          '${result.stdout}${result.stderr}',
+        );
+      }
+      stdout.writeln('  $assetName: verified');
+    }
+  } finally {
+    await trustedRootDir.delete(recursive: true);
+  }
+}
+
+/// Runs the GitHub CLI, or throws an [_AbortException] if it isn't installed.
+Future<ProcessResult> _runGh(List<String> arguments) async {
+  try {
+    return await Process.run('gh', arguments);
+  } on ProcessException catch (e) {
+    throw _AbortException(
+      'Not updating $_hashesFile: failed to run the GitHub CLI to verify '
+      'the provenance attestations: $e\n'
+      'Install it (https://cli.github.com), or pass '
+      '--no-verify-attestations.',
+    );
+  }
+}
+
 Future<List<int>?> _readLocal(Directory directory, String assetName) async {
   final file = File.fromUri(directory.uri.resolve(assetName));
   if (!await file.exists()) {
@@ -293,6 +427,15 @@ Future<List<int>?> _fetch(HttpClient client, Uri url) async {
     throw _DownloadException('$url returned status ${response.statusCode}.');
   }
   return response.bytes;
+}
+
+class _AbortException implements Exception {
+  final String message;
+
+  _AbortException(this.message);
+
+  @override
+  String toString() => message;
 }
 
 class _DownloadException implements Exception {

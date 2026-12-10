@@ -274,13 +274,19 @@ jobs:
           sdk: stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
       - name: Install dependencies
         run: dart pub get
+      # Only compares the hashes of the libraries that `precompile` just built
+      # with the pinned ones. They aren't built from the pinned `sourceCommit`,
+      # so don't verify their attestations here. The `pin` job verifies them
+      # against this commit before pinning them.
       - id: diff
         run: |
-          dart run tool/regenerate_hashes.dart --assets "$GITHUB_WORKSPACE/release-assets"
+          dart run tool/regenerate_hashes.dart --no-verify-attestations \
+            --assets "$GITHUB_WORKSPACE/release-assets"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
              ! git diff --exit-code ||
              ! ./tool/check_prebuilt_binaries.sh --exit-code; then
@@ -304,11 +310,28 @@ jobs:
           pattern: binaries-*
           path: release-assets
           merge-multiple: true
-      # Verify with `gh attestation verify <file> --repo dart-lang/tools`.
+      # Verify like tool/regenerate_hashes.dart does, with:
+      # `gh attestation verify <file> --repo dart-lang/tools
+      #   --signer-workflow dart-lang/tools/.github/workflows/boring_binaries.yaml
+      #   --source-ref refs/heads/main --source-digest <commit>
+      #   --deny-self-hosted-runners`.
       - name: Attest the provenance of the release libraries
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: release-assets/*
+      # The release job publishes the attestation bundle with the libraries, so
+      # copies of them, such as on a mirror, can be verified without the GitHub
+      # API by adding `--bundle provenance.intoto.jsonl` to the command above.
+      - name: Format the provenance attestation bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: jq -c . "$BUNDLE" > "$RUNNER_TEMP/provenance.intoto.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance
+          path: ${{ runner.temp }}/provenance.intoto.jsonl
+          if-no-files-found: error
 
   release:
     name: Attach the binaries to a GitHub release
@@ -322,8 +345,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: provenance
+          path: release-assets
       - name: Create the GitHub release
         id: release
         env:
@@ -336,7 +364,7 @@ jobs:
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --prerelease --target "$COMMIT" \
               --title "package:boring binaries $tag" \
-              --notes "The prebuilt BoringSSL libraries for package:boring, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Verify a library with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+              --notes "The prebuilt BoringSSL libraries for package:boring, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Verify a library with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/boring_binaries.yaml --source-ref refs/heads/main --source-digest $COMMIT --deny-self-hosted-runners\`, or without the GitHub API by adding \`--bundle provenance.intoto.jsonl\`."
           fi
           # lib/src/hook_helpers/hashes.dart pins the hashes of the assets, so
           # never replace them. Delete a failed release to rebuild a commit.
@@ -378,6 +406,7 @@ jobs:
           sdk: stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: binaries-*
           path: release-assets
           merge-multiple: true
       - name: Install dependencies
@@ -389,6 +418,8 @@ jobs:
           TAG: ${{ needs.release.outputs.tag }}
           COMMIT: ${{ github.sha }}
           GH_REPO: ${{ github.repository }}
+          # For `gh attestation verify`.
+          GH_TOKEN: ${{ github.token }}
         run: dart run tool/regenerate_hashes.dart --repository "$GH_REPO" --source-commit "$COMMIT" --assets "$GITHUB_WORKSPACE/release-assets" "$TAG"
       - name: Create pull request
         id: create-pr
