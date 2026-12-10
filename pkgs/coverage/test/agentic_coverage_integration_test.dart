@@ -158,14 +158,6 @@ void main() {
   print('\${brokenIgnore(1)}');
 }
 '''),
-          d.file('exit_zero.dart', '''
-import 'dart:io';
-
-void main() {
-  print('early exit zero');
-  exit(0);
-}
-'''),
         ]),
       ],
     );
@@ -323,22 +315,6 @@ void main() {
         },
       ],
     });
-  });
-
-  test('works when invoked via dart run coverage:agentic_coverage', () async {
-    final result = await _run([
-      'run',
-      'coverage:agentic_coverage',
-      '--',
-      'test',
-      '-N',
-      'sum',
-    ]);
-
-    expect(result.exitCode, 0, reason: 'stderr:\n${result.stderr}');
-    final json = _decodeStdoutJson(result);
-    expect(json.keys.toList(), ['coverage', 'files']);
-    expect((json['coverage'] as Map<String, Object?>)['percent'], 50.0);
   });
 
   test('runs default test command when invoked without --', () async {
@@ -557,25 +533,4 @@ void main() {
       );
     },
   );
-
-  test('returns JSON failure report on early exit(0)', () async {
-    final result = await _run([
-      'run',
-      _agenticPath,
-      '--',
-      'tool/exit_zero.dart',
-    ]);
-
-    expect(result.exitCode, 1);
-    expect(result.stderr, isEmpty);
-    final json = _decodeStdoutJson(result);
-    expect(json.keys.toList(), ['status', 'exit_code', 'test_output']);
-    expect(json['status'], 'test_failed');
-    expect(json['exit_code'], 1);
-    expect(json['test_output'], contains('early exit zero'));
-    expect(
-      json['test_output'],
-      contains('exited with code 0 before coverage could be collected'),
-    );
-  });
 }

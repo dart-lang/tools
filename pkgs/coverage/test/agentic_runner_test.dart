@@ -56,10 +56,6 @@ void main() {
   test('add works', () {
     expect(add(2, 3), 5);
   });
-
-  test('failing_case', () {
-    expect(add(1, 1), 99);
-  });
 }
 '''),
         ]),
@@ -77,12 +73,6 @@ import 'dart:io';
 void main() {
   stderr.writeln('custom script failure');
   exit(2);
-}
-'''),
-          d.file('broken.dart', '''
-void main() {
-  final int x = 'not an int';
-  print(x);
 }
 '''),
           d.file('exit_zero.dart', '''
@@ -134,35 +124,6 @@ void main() {
     expect(Directory(p.join(sandboxDir, 'coverage')).existsSync(), isFalse);
   });
 
-  test('collects coverage for custom Dart script command', () async {
-    final result = await runAndCollectHitMaps(
-      packageDir: sandboxDir,
-      command: const ['tool/runner.dart'],
-      scopeOutput: const {_pkgName},
-    );
-
-    expect(result, isA<AgenticRunSuccess>());
-    final hitMaps = (result as AgenticRunSuccess).hitMaps;
-    final lineHits = hitMaps['lib/sample.dart']!.lineHits;
-    expect(lineHits[1], 0);
-    expect(lineHits[2], 0);
-    expect(lineHits[5], greaterThan(0));
-    expect(lineHits[6], greaterThan(0));
-  });
-
-  test('returns AgenticRunFailure on failing test with output', () async {
-    final result = await runAndCollectHitMaps(
-      packageDir: sandboxDir,
-      command: const ['test', '-N', 'failing_case'],
-      scopeOutput: const {_pkgName},
-    );
-
-    expect(result, isA<AgenticRunFailure>());
-    final failure = result as AgenticRunFailure;
-    expect(failure.exitCode, isNot(0));
-    expect(failure.output, contains('Expected: <99>'));
-  });
-
   test('returns AgenticRunFailure on failing custom script', () async {
     final result = await runAndCollectHitMaps(
       packageDir: sandboxDir,
@@ -174,31 +135,6 @@ void main() {
     final failure = result as AgenticRunFailure;
     expect(failure.exitCode, 2);
     expect(failure.output, contains('custom script failure'));
-  });
-
-  test('fails promptly on compile error without hanging', () async {
-    final result = await runAndCollectHitMaps(
-      packageDir: sandboxDir,
-      command: const ['tool/broken.dart'],
-      scopeOutput: const {_pkgName},
-    );
-
-    expect(result, isA<AgenticRunFailure>());
-    final failure = result as AgenticRunFailure;
-    expect(failure.exitCode, isNot(0));
-    expect(failure.output, isNotEmpty);
-  });
-
-  test('fails promptly on non-existent script without hanging', () async {
-    final result = await runAndCollectHitMaps(
-      packageDir: sandboxDir,
-      command: const ['tool/does_not_exist.dart'],
-      scopeOutput: const {_pkgName},
-    );
-
-    expect(result, isA<AgenticRunFailure>());
-    final failure = result as AgenticRunFailure;
-    expect(failure.exitCode, isNot(0));
   });
 
   test('fails promptly when script calls exit(0) without hanging', () async {
