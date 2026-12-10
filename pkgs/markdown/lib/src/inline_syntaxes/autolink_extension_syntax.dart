@@ -72,9 +72,12 @@ class AutolinkExtensionSyntax extends InlineSyntax {
     // When it is a link and it is not at the beginning of a line, or preceded
     // by whitespace, `*`, `_`, `~`, `(`, or `>`, it is invalid. See
     // https://github.github.com/gfm/#autolinks-extension-.
+    // As in cmark-gfm, it is also invalid while a `[` or `![` is open, so that
+    // a URL in the text of a link or image does not consume its `](...)`.
     final validLinkStart =
-        startMatchPos == 0 ||
-        _validPrecedingChars.contains(parser.charAt(startMatchPos - 1));
+        !parser.isInBracket &&
+        (startMatchPos == 0 ||
+            _validPrecedingChars.contains(parser.charAt(startMatchPos - 1)));
 
     final startMatch = (validLinkStart ? pattern : _emailOnly).matchAsPrefix(
       parser.source,
