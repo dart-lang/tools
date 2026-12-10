@@ -39,8 +39,8 @@ List<String> extractUncoveredRanges(HitMap hitMap) {
 String _formatRange(int start, int end) =>
     start == end ? '$start' : '$start-$end';
 
-double? _percent(int coveredLines, int totalLines) {
-  if (totalLines == 0) return null;
+double _percent(int coveredLines, int totalLines) {
+  assert(totalLines > 0);
   return (coveredLines * 10000 ~/ totalLines) / 100;
 }
 
@@ -49,7 +49,7 @@ Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {
   var totalLines = 0;
   var coveredLines = 0;
   final fileEntries =
-      <({String file, HitMap hitMap, double? percent, int uncovered})>[];
+      <({String file, HitMap hitMap, double percent, int uncovered})>[];
 
   for (final MapEntry(key: file, value: hitMap) in hitMaps.entries) {
     final lineHits = hitMap.lineHits;
@@ -77,7 +77,7 @@ Map<String, Object?> buildAgenticReport(Map<String, HitMap> hitMaps) {
 
   return {
     'coverage': {
-      'percent': _percent(coveredLines, totalLines),
+      'percent': totalLines == 0 ? null : _percent(coveredLines, totalLines),
       'uncovered_lines': totalLines - coveredLines,
       'total_lines': totalLines,
     },
