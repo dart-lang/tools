@@ -1,4 +1,4 @@
-## 7.4.1-wip
+## 7.4.0
 
 * Split a fenced code block info string at the first space or tab, so a
   tab no longer ends up inside the `language-` class (matching cmark and
@@ -96,9 +96,6 @@
   link reference definitions is limited to the larger of the input size and
   100,000 characters per document, matching cmark; further reference links are
   rendered as text.
-
-## 7.4.0
-
 * Adds `linkBuilder`/`imageLinkBuilder` alternatives to `linkResolver`/  
   `imageLinkResolver` for handling unmatched reference links.
   Allows access to the parsed markdown content of `[_content_][reference]`,
