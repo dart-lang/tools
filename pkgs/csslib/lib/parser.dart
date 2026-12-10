@@ -279,10 +279,10 @@ class _Parser {
   }
 
   /// Runs [parse], returns `null` and reports an error if nested too deeply.
-  T? _stopIfNestedTooDeep<T>(T? Function() parse) {
+  T? _stopIfNestedTooDeep<T>(T? Function() body) {
     final outerMessages = messages;
     try {
-      return parse();
+      return body();
     } on _NestingTooDeep catch (e) {
       // Look ahead in [_nestedSelector] may have replaced [messages].
       messages = outerMessages;
@@ -505,9 +505,11 @@ class _Parser {
   ///     supports:           '@supports' supports_condition group_rule_body
   Directive? processDirective() {
     _enterNesting();
-    final directive = _processDirective();
-    _nestingDepth--;
-    return directive;
+    try {
+      return _processDirective();
+    } finally {
+      _nestingDepth--;
+    }
   }
 
   Directive? _processDirective() {
@@ -1285,9 +1287,11 @@ class _Parser {
 
   DeclarationGroup processDeclarations({bool checkBrace = true}) {
     _enterNesting();
-    final declarations = _processDeclarations(checkBrace: checkBrace);
-    _nestingDepth--;
-    return declarations;
+    try {
+      return _processDeclarations(checkBrace: checkBrace);
+    } finally {
+      _nestingDepth--;
+    }
   }
 
   DeclarationGroup _processDeclarations({required bool checkBrace}) {
@@ -1627,9 +1631,11 @@ class _Parser {
 
   SimpleSelector? processPseudoSelector(FileSpan start) {
     _enterNesting();
-    final selector = _processPseudoSelector(start);
-    _nestingDepth--;
-    return selector;
+    try {
+      return _processPseudoSelector(start);
+    } finally {
+      _nestingDepth--;
+    }
   }
 
   SimpleSelector? _processPseudoSelector(FileSpan start) {
@@ -2324,9 +2330,11 @@ class _Parser {
   dynamic /* Expression | List<Expression> | ... */ processTerm(
       [bool ieFilter = false]) {
     _enterNesting();
-    final term = _processTerm(ieFilter);
-    _nestingDepth--;
-    return term;
+    try {
+      return _processTerm(ieFilter);
+    } finally {
+      _nestingDepth--;
+    }
   }
 
   dynamic /* Expression | List<Expression> | ... */ _processTerm(

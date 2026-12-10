@@ -5,8 +5,9 @@
 - Cyclic `var()` definitions no longer make the polyfill overflow the stack,
   hang or throw, and values are no longer dropped when a definition is used in
   several places.
-- Rules, at-rule bodies, expression terms and pseudo selectors nested more than
-  256 levels deep are reported as an error instead of overflowing the stack.
+- Parsing stops with an error when blocks, expression terms and pseudo
+  selectors are nested more than 256 levels deep in total, instead of
+  overflowing the stack.
 - Speed up tokenizing by indexing unit and directive keywords by length.
 - Reduce allocations when tokenizing identifiers.
 - Avoid recursive tokenizer calls when skipping CSS comments and whitespace,

@@ -8,7 +8,8 @@ import 'package:test/test.dart';
 const _tooDeep = 'Nesting exceeded maximum depth of 256';
 
 void main() {
-  test('nesting up to the maximum depth is parsed', () {
+  test('blocks and terms count towards the maximum depth', () {
+    // 255 blocks and the term of the declaration are 256 levels.
     final errors = <Message>[];
     parse('${'a{' * 255}b:c${'}' * 255}', errors: errors);
     expect(errors, isEmpty);
