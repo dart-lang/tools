@@ -2,36 +2,34 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:mirrors';
+import 'dart:io';
+import 'dart:isolate';
 
 import 'package:test/test.dart';
 import 'package:unified_analytics/src/enums.dart';
 import 'package:unified_analytics/src/event.dart';
-import 'package:unified_analytics/unified_analytics.dart';
 
 void main() {
   test('Event.analysisStatistics constructed', () {
     Event generateEvent() => Event.analysisStatistics(
-          workingDuration: 'workingDuration',
-          withFineDependencies: false,
-          changedFileEventCount: 1,
-          removedFileEventCount: 2,
-          changedFileUniqueCount: 3,
-          removedFileUniqueCount: 4,
-          immediateFileCountPercentiles: 'immediateFileCountPercentiles',
-          immediateFileLineCountPercentiles:
-              'immediateFileLineCountPercentiles',
-          transitiveFileCountPercentiles: 'transitiveFileCountPercentiles',
-          transitiveFileLineCountPercentiles:
-              'transitiveFileLineCountPercentiles',
-          produceErrorsPotentialFileCount: 10,
-          produceErrorsPotentialFileLineCount: 11,
-          produceErrorsActualFileCount: 12,
-          produceErrorsActualFileLineCount: 13,
-          produceErrorsDurationMs: 14,
-          produceErrorsElementsDurationMs: 15,
-          libraryDiagnosticsBundleFailures: 'id1:1,id2:2',
-        );
+      workingDuration: 'workingDuration',
+      withFineDependencies: false,
+      changedFileEventCount: 1,
+      removedFileEventCount: 2,
+      changedFileUniqueCount: 3,
+      removedFileUniqueCount: 4,
+      immediateFileCountPercentiles: 'immediateFileCountPercentiles',
+      immediateFileLineCountPercentiles: 'immediateFileLineCountPercentiles',
+      transitiveFileCountPercentiles: 'transitiveFileCountPercentiles',
+      transitiveFileLineCountPercentiles: 'transitiveFileLineCountPercentiles',
+      produceErrorsPotentialFileCount: 10,
+      produceErrorsPotentialFileLineCount: 11,
+      produceErrorsActualFileCount: 12,
+      produceErrorsActualFileLineCount: 13,
+      produceErrorsDurationMs: 14,
+      produceErrorsElementsDurationMs: 15,
+      libraryDiagnosticsBundleFailures: 'id1:1,id2:2',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -43,17 +41,27 @@ void main() {
     expect(constructedEvent.eventData['removedFileEventCount'], 2);
     expect(constructedEvent.eventData['changedFileUniqueCount'], 3);
     expect(constructedEvent.eventData['removedFileUniqueCount'], 4);
-    expect(constructedEvent.eventData['immediateFileCountPercentiles'],
-        'immediateFileCountPercentiles');
-    expect(constructedEvent.eventData['immediateFileLineCountPercentiles'],
-        'immediateFileLineCountPercentiles');
-    expect(constructedEvent.eventData['transitiveFileCountPercentiles'],
-        'transitiveFileCountPercentiles');
-    expect(constructedEvent.eventData['transitiveFileLineCountPercentiles'],
-        'transitiveFileLineCountPercentiles');
+    expect(
+      constructedEvent.eventData['immediateFileCountPercentiles'],
+      'immediateFileCountPercentiles',
+    );
+    expect(
+      constructedEvent.eventData['immediateFileLineCountPercentiles'],
+      'immediateFileLineCountPercentiles',
+    );
+    expect(
+      constructedEvent.eventData['transitiveFileCountPercentiles'],
+      'transitiveFileCountPercentiles',
+    );
+    expect(
+      constructedEvent.eventData['transitiveFileLineCountPercentiles'],
+      'transitiveFileLineCountPercentiles',
+    );
     expect(constructedEvent.eventData['produceErrorsPotentialFileCount'], 10);
     expect(
-        constructedEvent.eventData['produceErrorsPotentialFileLineCount'], 11);
+      constructedEvent.eventData['produceErrorsPotentialFileLineCount'],
+      11,
+    );
     expect(constructedEvent.eventData['produceErrorsActualFileCount'], 12);
     expect(constructedEvent.eventData['produceErrorsActualFileLineCount'], 13);
     expect(constructedEvent.eventData['produceErrorsDurationMs'], 14);
@@ -78,10 +86,10 @@ void main() {
 
   test('Event.clientNotification constructed', () {
     Event generateEvent() => Event.clientNotification(
-          duration: 'duration',
-          latency: 'latency',
-          method: 'method',
-        );
+      duration: 'duration',
+      latency: 'latency',
+      method: 'method',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -95,16 +103,16 @@ void main() {
 
   test('Event.clientRequest constructed', () {
     Event generateEvent() => Event.clientRequest(
-          duration: 'duration',
-          latency: 'latency',
-          method: 'method',
-          added: 'added',
-          excluded: 'excluded',
-          files: 'files',
-          included: 'included',
-          openWorkspacePaths: 'openWorkspacePaths',
-          removed: 'removed',
-        );
+      duration: 'duration',
+      latency: 'latency',
+      method: 'method',
+      added: 'added',
+      excluded: 'excluded',
+      files: 'files',
+      included: 'included',
+      openWorkspacePaths: 'openWorkspacePaths',
+      removed: 'removed',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -118,16 +126,15 @@ void main() {
     expect(constructedEvent.eventData['files'], 'files');
     expect(constructedEvent.eventData['included'], 'included');
     expect(
-        constructedEvent.eventData['openWorkspacePaths'], 'openWorkspacePaths');
+      constructedEvent.eventData['openWorkspacePaths'],
+      'openWorkspacePaths',
+    );
     expect(constructedEvent.eventData['removed'], 'removed');
     expect(constructedEvent.eventData.length, 9);
   });
 
   test('Event.commandExecuted constructed', () {
-    Event generateEvent() => Event.commandExecuted(
-          count: 5,
-          name: 'name',
-        );
+    Event generateEvent() => Event.commandExecuted(count: 5, name: 'name');
 
     final constructedEvent = generateEvent();
 
@@ -140,18 +147,18 @@ void main() {
 
   test('Event.contextStructure constructed', () {
     Event generateEvent() => Event.contextStructure(
-          immediateFileCount: 1,
-          immediateFileLineCount: 2,
-          numberOfContexts: 3,
-          transitiveFileCount: 4,
-          transitiveFileLineCount: 5,
-          transitiveFileUniqueCount: 6,
-          transitiveFileUniqueLineCount: 7,
-          libraryCycleLibraryCounts: 'a',
-          libraryCycleLineCounts: 'b',
-          contextWorkspaceType: '[0,1,2]',
-          numberOfPackagesInWorkspace: '32',
-        );
+      immediateFileCount: 1,
+      immediateFileLineCount: 2,
+      numberOfContexts: 3,
+      transitiveFileCount: 4,
+      transitiveFileLineCount: 5,
+      transitiveFileUniqueCount: 6,
+      transitiveFileUniqueLineCount: 7,
+      libraryCycleLibraryCounts: 'a',
+      libraryCycleLineCounts: 'b',
+      contextWorkspaceType: '[0,1,2]',
+      numberOfPackagesInWorkspace: '32',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -168,15 +175,60 @@ void main() {
     expect(constructedEvent.eventData['libraryCycleLineCounts'], 'b');
     expect(constructedEvent.eventData['contextWorkspaceType'], '[0,1,2]');
     expect(constructedEvent.eventData['numberOfPackagesInWorkspace'], '32');
-    expect(constructedEvent.eventData.length, 11);
+    expect(constructedEvent.eventData['minSdkConstraints'], '');
+    expect(constructedEvent.eventData['languageVersionOverrides'], '');
+    expect(constructedEvent.eventData.length, 13);
+  });
+
+  test('Event.contextStructure constructed with optional parameters', () {
+    Event generateEvent() => Event.contextStructure(
+      immediateFileCount: 1,
+      immediateFileLineCount: 2,
+      numberOfContexts: 3,
+      transitiveFileCount: 4,
+      transitiveFileLineCount: 5,
+      transitiveFileUniqueCount: 6,
+      transitiveFileUniqueLineCount: 7,
+      libraryCycleLibraryCounts: 'a',
+      libraryCycleLineCounts: 'b',
+      contextWorkspaceType: '[0,1,2]',
+      numberOfPackagesInWorkspace: '32',
+      minSdkConstraints: '{"2.12.0":5,"3.0.0":2}',
+      languageVersionOverrides: '{"2.12":5,"3.10":2}',
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.contextStructure);
+    expect(constructedEvent.eventData['immediateFileCount'], 1);
+    expect(constructedEvent.eventData['immediateFileLineCount'], 2);
+    expect(constructedEvent.eventData['numberOfContexts'], 3);
+    expect(constructedEvent.eventData['transitiveFileCount'], 4);
+    expect(constructedEvent.eventData['transitiveFileLineCount'], 5);
+    expect(constructedEvent.eventData['transitiveFileUniqueCount'], 6);
+    expect(constructedEvent.eventData['transitiveFileUniqueLineCount'], 7);
+    expect(constructedEvent.eventData['libraryCycleLibraryCounts'], 'a');
+    expect(constructedEvent.eventData['libraryCycleLineCounts'], 'b');
+    expect(constructedEvent.eventData['contextWorkspaceType'], '[0,1,2]');
+    expect(constructedEvent.eventData['numberOfPackagesInWorkspace'], '32');
+    expect(
+      constructedEvent.eventData['minSdkConstraints'],
+      '{"2.12.0":5,"3.0.0":2}',
+    );
+    expect(
+      constructedEvent.eventData['languageVersionOverrides'],
+      '{"2.12":5,"3.10":2}',
+    );
+    expect(constructedEvent.eventData.length, 13);
   });
 
   test('Event.dartCliCommandExecuted constructed', () {
     Event generateEvent() => Event.dartCliCommandExecuted(
-          name: 'name',
-          enabledExperiments: 'enabledExperiments',
-          exitCode: 0,
-        );
+      name: 'name',
+      enabledExperiments: 'enabledExperiments',
+      exitCode: 0,
+    );
 
     final constructedEvent = generateEvent();
 
@@ -184,19 +236,203 @@ void main() {
     expect(constructedEvent.eventName, DashEvent.dartCliCommandExecuted);
     expect(constructedEvent.eventData['name'], 'name');
     expect(
-        constructedEvent.eventData['enabledExperiments'], 'enabledExperiments');
+      constructedEvent.eventData['enabledExperiments'],
+      'enabledExperiments',
+    );
     expect(constructedEvent.eventData['exitCode'], 0);
     expect(constructedEvent.eventData.length, 3);
   });
 
+  test('Event.dartCliCommandExecuted constructed with Set of dependencies', () {
+    final deps = {'path', 'meta', 'collection'};
+    Event generateEvent() => Event.dartCliCommandExecuted(
+      name: 'name',
+      enabledExperiments: 'enabledExperiments',
+      exitCode: 0,
+      pubspecHasFlutterSdk: true,
+      pubspecDependencies: deps,
+      pubspecEnvironmentSdk: '^3.0.0',
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.dartCliCommandExecuted);
+    expect(constructedEvent.eventData['name'], 'name');
+    expect(
+      constructedEvent.eventData['enabledExperiments'],
+      'enabledExperiments',
+    );
+    expect(constructedEvent.eventData['exitCode'], 0);
+    expect(constructedEvent.eventData['pubspec_has_flutter_sdk'], true);
+    expect(constructedEvent.eventData['pubspec_environment_sdk'], '^3.0.0');
+
+    // Delegates chunking to chunkDependencies
+    final expectedChunks = chunkDependencies(deps);
+    expect(
+      constructedEvent.eventData['pubspec_dep_0'],
+      expectedChunks['pubspec_dep_0'],
+    );
+    expect(constructedEvent.eventData.length, 6);
+  });
+
+  test('Event.dartCliCommandExecuted delegates to chunkDependencies', () {
+    final deps = <String>{};
+    for (var i = 1; i <= 50; i++) {
+      deps.add('dep_$i');
+    }
+
+    final event = Event.dartCliCommandExecuted(
+      name: 'name',
+      enabledExperiments: 'enabledExperiments',
+      pubspecDependencies: deps,
+    );
+
+    final expected = chunkDependencies(deps);
+    for (final entry in expected.entries) {
+      expect(event.eventData[entry.key], entry.value);
+    }
+  });
+
+  group('chunkDependencies', () {
+    test('empty set returns empty map', () {
+      expect(chunkDependencies({}), isEmpty);
+    });
+
+    test('sorts deterministically using salted FNV-1a hash values', () {
+      final deps = {'path', 'meta', 'collection', 'args', 'yaml', 'http'};
+
+      // Verification of determinism across multiple calls
+      final result1 = chunkDependencies(deps);
+      final result2 = chunkDependencies(deps);
+      expect(result1, result2);
+
+      // Verify that it is NOT sorted alphabetically.
+      // Alphabetical order would be: args, collection, http, meta, path, yaml
+      final alphabeticalList = deps.toList()..sort();
+      final reportedList = result1['pubspec_dep_0']!.split(',');
+      expect(reportedList, isNot(alphabeticalList));
+    });
+
+    test(
+      'salts ordering by dependency set to eliminate ecosystem-wide starvation',
+      () {
+        final depsA = {
+          'path',
+          'meta',
+          'collection',
+          'args',
+          'yaml',
+          'http',
+          'shelf',
+        };
+        final depsB = {
+          'path',
+          'meta',
+          'collection',
+          'args',
+          'yaml',
+          'http',
+          'async',
+        };
+
+        final resultA = chunkDependencies(depsA);
+        final resultB = chunkDependencies(depsB);
+
+        // Both results are deterministic across repeated runs
+        expect(resultA, chunkDependencies(depsA));
+        expect(resultB, chunkDependencies(depsB));
+
+        // The common packages ('path', 'meta', 'collection', etc.) should have
+        // different relative orderings between project A and project B because
+        // each project computes a unique dependency-set salt.
+        final commonInA = resultA['pubspec_dep_0']!
+            .split(',')
+            .where((p) => p != 'shelf')
+            .toList();
+        final commonInB = resultB['pubspec_dep_0']!
+            .split(',')
+            .where((p) => p != 'async')
+            .toList();
+        expect(commonInA, isNot(commonInB));
+      },
+    );
+
+    test('chunks correctly based on 100-character limit', () {
+      // 10 dependencies, each 16 characters.
+      // Delimited by ',' means 17 characters per dep (except last).
+      final deps = <String>{};
+      for (var i = 1; i <= 10; i++) {
+        deps.add('dep_${i.toString().padLeft(2, '0')}_123456789');
+      }
+
+      final result = chunkDependencies(deps);
+
+      // Since each dep is 16 chars, 6 deps would be 6 * 16 + 5 = 101 chars,
+      // which is > 100. So max 5 deps fit in a single chunk
+      // (5 * 16 + 4 = 84 chars). Therefore, it must be split across
+      // exactly 2 chunks.
+      expect(result.containsKey('pubspec_dep_0'), isTrue);
+      expect(result.containsKey('pubspec_dep_1'), isTrue);
+      expect(result.containsKey('pubspec_dep_2'), isFalse);
+
+      expect(result['pubspec_dep_0']!.length, lessThanOrEqualTo(100));
+      expect(result['pubspec_dep_1']!.length, lessThanOrEqualTo(100));
+
+      final allReported = <String>{
+        ...result['pubspec_dep_0']!.split(','),
+        ...result['pubspec_dep_1']!.split(','),
+      };
+      expect(allReported, deps);
+    });
+
+    test('caps at 20 chunks', () {
+      // Generate 150 dependencies, each 15 characters.
+      // This would require ~24 chunks, but must be capped at 20.
+      final deps = <String>{};
+      for (var i = 1; i <= 150; i++) {
+        deps.add('dep_${i.toString().padLeft(3, '0')}_12345678');
+      }
+
+      final result = chunkDependencies(deps);
+
+      expect(result.containsKey('pubspec_dep_0'), isTrue);
+      expect(result.containsKey('pubspec_dep_19'), isTrue);
+      expect(result.containsKey('pubspec_dep_20'), isFalse);
+      expect(result.length, 20);
+    });
+
+    test('guards against and skips package names > 100 characters', () {
+      final longName = 'a' * 101;
+      final result = chunkDependencies({longName, 'path'});
+
+      expect(result['pubspec_dep_0'], 'path');
+      expect(result.length, 1);
+    });
+  });
+
+  test('Event.diagnosticReportedCount constructed', () {
+    final expectedCode = 'some_diagnostic_code';
+    final expectedCount = 27;
+    Event generateEvent() =>
+        Event.diagnosticReportedCount(code: expectedCode, count: expectedCount);
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.diagnosticReportedCount);
+    expect(constructedEvent.eventData['code'], expectedCode);
+    expect(constructedEvent.eventData['count'], expectedCount);
+  });
+
   test('Event.doctorValidatorResult constructed', () {
     Event generateEvent() => Event.doctorValidatorResult(
-          validatorName: 'validatorName',
-          result: 'success',
-          partOfGroupedValidator: false,
-          doctorInvocationId: 123,
-          statusInfo: 'statusInfo',
-        );
+      validatorName: 'validatorName',
+      result: 'success',
+      partOfGroupedValidator: false,
+      doctorInvocationId: 123,
+      statusInfo: 'statusInfo',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -222,10 +458,7 @@ void main() {
   });
 
   test('Event.lintUsageCount constructed', () {
-    Event generateEvent() => Event.lintUsageCount(
-          count: 5,
-          name: 'name',
-        );
+    Event generateEvent() => Event.lintUsageCount(count: 5, name: 'name');
 
     final constructedEvent = generateEvent();
 
@@ -237,11 +470,8 @@ void main() {
   });
 
   test('Event.memoryInfo constructed', () {
-    Event generateEvent() => Event.memoryInfo(
-          rss: 4,
-          periodSec: 5,
-          mbPerSec: 5.55,
-        );
+    Event generateEvent() =>
+        Event.memoryInfo(rss: 4, periodSec: 5, mbPerSec: 5.55);
 
     final constructedEvent = generateEvent();
 
@@ -253,12 +483,126 @@ void main() {
     expect(constructedEvent.eventData.length, 3);
   });
 
+  test('Event.migrateRound constructed', () {
+    Event generateEvent() => Event.migrateRound(
+      fromSdkVersion: '3.12',
+      packagesAtStart: 3,
+      packagesAtEnd: 1,
+      failures: '{"b2":1,"h1":1}',
+      prepareDurationMs: 10,
+      bumpDurationMs: 20,
+      cleanupDurationMs: 30,
+      totalDurationMs: 70,
+      migrateSessionId: 1761501474000,
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.migrateRound);
+    expect(
+      constructedEvent.eventData,
+      equals({
+        'fromSdkVersion': '3.12',
+        'packagesAtStart': 3,
+        'packagesAtEnd': 1,
+        'failures': '{"b2":1,"h1":1}',
+        'prepareDurationMs': 10,
+        'bumpDurationMs': 20,
+        'cleanupDurationMs': 30,
+        'totalDurationMs': 70,
+        'migrateSessionId': 1761501474000,
+      }),
+    );
+  });
+
+  test('Event.migrateRound constructed without optional fields', () {
+    final constructedEvent = Event.migrateRound(
+      fromSdkVersion: '3.12',
+      packagesAtStart: 1,
+      packagesAtEnd: 1,
+      totalDurationMs: 5,
+      migrateSessionId: 1761501474000,
+    );
+
+    expect(
+      constructedEvent.eventData,
+      equals({
+        'fromSdkVersion': '3.12',
+        'packagesAtStart': 1,
+        'packagesAtEnd': 1,
+        'totalDurationMs': 5,
+        'migrateSessionId': 1761501474000,
+      }),
+    );
+  });
+
+  test('Event.migrateRun constructed', () {
+    Event generateEvent() => Event.migrateRun(
+      fromSdkVersion: '3.11',
+      toSdkVersion: '3.13',
+      targetSdk: true,
+      prepare: true,
+      bump: true,
+      cleanup: false,
+      apply: false,
+      durationMs: 5321,
+      cleanupCheckDurationMs: 2100,
+      migrateSessionId: 1761501474000,
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.migrateRun);
+    expect(
+      constructedEvent.eventData,
+      equals({
+        'fromSdkVersion': '3.11',
+        'toSdkVersion': '3.13',
+        'targetSdk': true,
+        'prepare': true,
+        'bump': true,
+        'cleanup': false,
+        'apply': false,
+        'durationMs': 5321,
+        'cleanupCheckDurationMs': 2100,
+        'migrateSessionId': 1761501474000,
+      }),
+    );
+  });
+
+  test('Event.migrateRun constructed without optional fields', () {
+    final constructedEvent = Event.migrateRun(
+      targetSdk: false,
+      prepare: true,
+      bump: true,
+      cleanup: false,
+      apply: false,
+      durationMs: 1,
+      migrateSessionId: 1761501474000,
+    );
+
+    expect(
+      constructedEvent.eventData,
+      equals({
+        'targetSdk': false,
+        'prepare': true,
+        'bump': true,
+        'cleanup': false,
+        'apply': false,
+        'durationMs': 1,
+        'migrateSessionId': 1761501474000,
+      }),
+    );
+  });
+
   test('Event.pluginRequest constructed', () {
     Event generateEvent() => Event.pluginRequest(
-          duration: 'duration',
-          method: 'method',
-          pluginId: 'pluginId',
-        );
+      duration: 'duration',
+      method: 'method',
+      pluginId: 'pluginId',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -272,12 +616,12 @@ void main() {
 
   test('Event.plugins constructed', () {
     Event generateEvent() => Event.plugins(
-          count: 5,
-          lintRuleCounts: 'lintRuleCounts',
-          warningRuleCounts: 'warningRuleCounts',
-          fixCounts: 'fixCounts',
-          assistCounts: 'assistCounts',
-        );
+      count: 5,
+      lintRuleCounts: 'lintRuleCounts',
+      warningRuleCounts: 'warningRuleCounts',
+      fixCounts: 'fixCounts',
+      assistCounts: 'assistCounts',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -286,18 +630,17 @@ void main() {
     expect(constructedEvent.eventData['count'], 5);
     expect(constructedEvent.eventData['lintRuleCounts'], 'lintRuleCounts');
     expect(
-        constructedEvent.eventData['warningRuleCounts'], 'warningRuleCounts');
+      constructedEvent.eventData['warningRuleCounts'],
+      'warningRuleCounts',
+    );
     expect(constructedEvent.eventData['fixCounts'], 'fixCounts');
     expect(constructedEvent.eventData['assistCounts'], 'assistCounts');
     expect(constructedEvent.eventData, hasLength(5));
   });
 
   test('Event.pluginUse constructed', () {
-    Event generateEvent() => Event.pluginUse(
-          count: 5,
-          enabled: 'enabled',
-          pluginId: 'pluginId',
-        );
+    Event generateEvent() =>
+        Event.pluginUse(count: 5, enabled: 'enabled', pluginId: 'pluginId');
 
     final constructedEvent = generateEvent();
 
@@ -311,10 +654,10 @@ void main() {
 
   test('Event.pubGet constructed', () {
     Event generateEvent() => Event.pubGet(
-          packageName: 'packageName',
-          version: 'version',
-          dependencyType: 'dependencyType',
-        );
+      packageName: 'packageName',
+      version: 'version',
+      dependencyType: 'dependencyType',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -328,12 +671,12 @@ void main() {
 
   test('Event.serverSession constructed', () {
     Event generateEvent() => Event.serverSession(
-          clientId: 'clientId',
-          clientVersion: 'clientVersion',
-          duration: 5,
-          flags: 'flags',
-          parameters: 'parameters',
-        );
+      clientId: 'clientId',
+      clientVersion: 'clientVersion',
+      duration: 5,
+      flags: 'flags',
+      parameters: 'parameters',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -344,14 +687,47 @@ void main() {
     expect(constructedEvent.eventData['duration'], 5);
     expect(constructedEvent.eventData['flags'], 'flags');
     expect(constructedEvent.eventData['parameters'], 'parameters');
-    expect(constructedEvent.eventData.length, 5);
+    expect(constructedEvent.eventData['ideName'], '');
+    expect(constructedEvent.eventData['ideVersion'], '');
+    expect(constructedEvent.eventData['pluginName'], '');
+    expect(constructedEvent.eventData['pluginVersion'], '');
+    expect(constructedEvent.eventData.length, 9);
+  });
+
+  test('Event.serverSession constructed with optional parameters', () {
+    Event generateEvent() => Event.serverSession(
+      clientId: 'clientId',
+      clientVersion: 'clientVersion',
+      duration: 5,
+      flags: 'flags',
+      parameters: 'parameters',
+      ideName: 'ideName',
+      ideVersion: 'ideVersion',
+      pluginName: 'pluginName',
+      pluginVersion: 'pluginVersion',
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.serverSession);
+    expect(constructedEvent.eventData['clientId'], 'clientId');
+    expect(constructedEvent.eventData['clientVersion'], 'clientVersion');
+    expect(constructedEvent.eventData['duration'], 5);
+    expect(constructedEvent.eventData['flags'], 'flags');
+    expect(constructedEvent.eventData['parameters'], 'parameters');
+    expect(constructedEvent.eventData['ideName'], 'ideName');
+    expect(constructedEvent.eventData['ideVersion'], 'ideVersion');
+    expect(constructedEvent.eventData['pluginName'], 'pluginName');
+    expect(constructedEvent.eventData['pluginVersion'], 'pluginVersion');
+    expect(constructedEvent.eventData.length, 9);
   });
 
   test('Event.severityAdjustment constructed', () {
     Event generateEvent() => Event.severityAdjustment(
-          diagnostic: 'diagnostic',
-          adjustments: 'adjustments',
-        );
+      diagnostic: 'diagnostic',
+      adjustments: 'adjustments',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -363,10 +739,8 @@ void main() {
   });
 
   test('Event.surveyAction constructed', () {
-    Event generateEvent() => Event.surveyAction(
-          surveyId: 'surveyId',
-          status: 'status',
-        );
+    Event generateEvent() =>
+        Event.surveyAction(surveyId: 'surveyId', status: 'status');
 
     final constructedEvent = generateEvent();
 
@@ -390,12 +764,12 @@ void main() {
 
   test('Event.flutterBuildInfo constructed', () {
     Event generateEvent() => Event.flutterBuildInfo(
-          label: 'label',
-          buildType: 'buildType',
-          command: 'command',
-          settings: 'settings',
-          error: 'error',
-        );
+      label: 'label',
+      buildType: 'buildType',
+      command: 'command',
+      settings: 'settings',
+      error: 'error',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -411,26 +785,26 @@ void main() {
 
   test('Event.hotRunnerInfo constructed', () {
     Event generateEvent() => Event.hotRunnerInfo(
-          label: 'label',
-          targetPlatform: 'targetPlatform',
-          sdkName: 'sdkName',
-          emulator: false,
-          fullRestart: true,
-          reason: 'reason',
-          finalLibraryCount: 5,
-          syncedLibraryCount: 6,
-          syncedClassesCount: 7,
-          syncedProceduresCount: 8,
-          syncedBytes: 9,
-          invalidatedSourcesCount: 10,
-          transferTimeInMs: 11,
-          overallTimeInMs: 12,
-          compileTimeInMs: 13,
-          findInvalidatedTimeInMs: 14,
-          scannedSourcesCount: 15,
-          reassembleTimeInMs: 16,
-          reloadVMTimeInMs: 17,
-        );
+      label: 'label',
+      targetPlatform: 'targetPlatform',
+      sdkName: 'sdkName',
+      emulator: false,
+      fullRestart: true,
+      reason: 'reason',
+      finalLibraryCount: 5,
+      syncedLibraryCount: 6,
+      syncedClassesCount: 7,
+      syncedProceduresCount: 8,
+      syncedBytes: 9,
+      invalidatedSourcesCount: 10,
+      transferTimeInMs: 11,
+      overallTimeInMs: 12,
+      compileTimeInMs: 13,
+      findInvalidatedTimeInMs: 14,
+      scannedSourcesCount: 15,
+      reassembleTimeInMs: 16,
+      reloadVMTimeInMs: 17,
+    );
 
     final constructedEvent = generateEvent();
 
@@ -460,11 +834,12 @@ void main() {
 
   test('Event.flutterCommandResult constructed', () {
     Event generateEvent() => Event.flutterCommandResult(
-          commandPath: 'commandPath',
-          result: 'result',
-          commandHasTerminal: true,
-          maxRss: 123,
-        );
+      commandPath: 'commandPath',
+      result: 'result',
+      commandHasTerminal: true,
+      hostArch: 'arm64',
+      maxRss: 123,
+    );
 
     final constructedEvent = generateEvent();
 
@@ -473,18 +848,42 @@ void main() {
     expect(constructedEvent.eventData['commandPath'], 'commandPath');
     expect(constructedEvent.eventData['result'], 'result');
     expect(constructedEvent.eventData['commandHasTerminal'], true);
+    expect(constructedEvent.eventData['hostArch'], 'arm64');
     expect(constructedEvent.eventData['maxRss'], 123);
-    expect(constructedEvent.eventData.length, 4);
+    expect(constructedEvent.eventData.length, 5);
   });
+
+  test(
+    'Event.flutterCommandResult constructed with optional values omitted',
+    () {
+      Event generateEvent() => Event.flutterCommandResult(
+        commandPath: 'commandPath',
+        result: 'result',
+        commandHasTerminal: true,
+      );
+
+      final constructedEvent = generateEvent();
+
+      expect(generateEvent, returnsNormally);
+      expect(constructedEvent.eventName, DashEvent.flutterCommandResult);
+      expect(constructedEvent.eventData['commandPath'], 'commandPath');
+      expect(constructedEvent.eventData['result'], 'result');
+      expect(constructedEvent.eventData['commandHasTerminal'], true);
+      expect(constructedEvent.eventData['hostArch'], isNull);
+      expect(constructedEvent.eventData['maxRss'], isNull);
+      expect(constructedEvent.eventData.length, 3);
+    },
+  );
 
   test('Event.flutterWasmDryRunPackage constructed', () {
     Event generateEvent() => Event.flutterWasmDryRunPackage(
-            result: 'success',
-            exitCode: 123,
-            findingsInfo: {
-              '0': '-ph,pkg1:1.2.3,pkg2:5.4.3',
-              '1': '-p,pkg3:9.2.44,pkg4:6.4.3',
-            });
+      result: 'success',
+      exitCode: 123,
+      findingsInfo: {
+        '0': '-ph,pkg1:1.2.3,pkg2:5.4.3',
+        '1': '-p,pkg3:9.2.44,pkg4:6.4.3',
+      },
+    );
 
     final constructedEvent1 = generateEvent();
 
@@ -499,16 +898,16 @@ void main() {
 
   test('Event.flutterInjectDarwinPlugins constructed', () {
     Event generateEvent() => Event.flutterInjectDarwinPlugins(
-          platform: 'ios',
-          isModule: true,
-          swiftPackageManagerUsable: true,
-          swiftPackageManagerFeatureEnabled: true,
-          projectDisabledSwiftPackageManager: false,
-          projectHasSwiftPackageManagerIntegration: true,
-          pluginCount: 123,
-          swiftPackageCount: 456,
-          podCount: 678,
-        );
+      platform: 'ios',
+      isModule: true,
+      swiftPackageManagerUsable: true,
+      swiftPackageManagerFeatureEnabled: true,
+      projectDisabledSwiftPackageManager: false,
+      projectHasSwiftPackageManagerIntegration: true,
+      pluginCount: 123,
+      swiftPackageCount: 456,
+      podCount: 678,
+    );
 
     final constructedEvent = generateEvent();
 
@@ -517,13 +916,18 @@ void main() {
     expect(constructedEvent.eventData['platform'], 'ios');
     expect(constructedEvent.eventData['isModule'], isTrue);
     expect(constructedEvent.eventData['swiftPackageManagerUsable'], isTrue);
-    expect(constructedEvent.eventData['swiftPackageManagerFeatureEnabled'],
-        isTrue);
-    expect(constructedEvent.eventData['projectDisabledSwiftPackageManager'],
-        isFalse);
     expect(
-        constructedEvent.eventData['projectHasSwiftPackageManagerIntegration'],
-        isTrue);
+      constructedEvent.eventData['swiftPackageManagerFeatureEnabled'],
+      isTrue,
+    );
+    expect(
+      constructedEvent.eventData['projectDisabledSwiftPackageManager'],
+      isFalse,
+    );
+    expect(
+      constructedEvent.eventData['projectHasSwiftPackageManagerIntegration'],
+      isTrue,
+    );
     expect(constructedEvent.eventData['pluginCount'], 123);
     expect(constructedEvent.eventData['swiftPackageCount'], 456);
     expect(constructedEvent.eventData['podCount'], 678);
@@ -533,21 +937,26 @@ void main() {
   group('Event.flutterTrackAndroidDependencies', () {
     test('constructed', () {
       Event generateEvent() => Event.flutterTrackAndroidDependencies(
-            isModule: true,
-            agpVersion: '8.2.2',
-            minSDK: 24,
-            targetSDK: 36,
-            compileSDK: 36,
-            jdkVersion: 24,
-            ndkVersion: '28.0.13004108',
-            gradleVersion: '8.10.2',
-          );
+        success: true,
+        isModule: true,
+        agpVersion: '8.2.2',
+        minSDK: 24,
+        targetSDK: 36,
+        compileSDK: 36,
+        jdkVersion: 24,
+        ndkVersion: '28.0.13004108',
+        gradleVersion: '8.10.2',
+      );
 
       final constructedEvent = generateEvent();
 
       expect(generateEvent, returnsNormally);
-      expect(constructedEvent.eventName,
-          DashEvent.flutterTrackAndroidDependencies);
+      expect(
+        constructedEvent.eventName,
+        DashEvent.flutterTrackAndroidDependencies,
+      );
+      expect(constructedEvent.eventData['success'], isTrue);
+      expect(constructedEvent.eventData['label'], isNull);
       expect(constructedEvent.eventData['isModule'], isTrue);
       expect(constructedEvent.eventData['agpVersion'], '8.2.2');
       expect(constructedEvent.eventData['minSDK'], 24);
@@ -556,23 +965,32 @@ void main() {
       expect(constructedEvent.eventData['jdkVersion'], 24);
       expect(constructedEvent.eventData['ndkVersion'], '28.0.13004108');
       expect(constructedEvent.eventData['gradleVersion'], '8.10.2');
-      expect(constructedEvent.eventData.length, 8);
+      expect(constructedEvent.eventData.length, 9);
     });
 
     test('constructor arguments default to null if not specified', () {
       Event generateEvent() => Event.flutterTrackAndroidDependencies(
-            isModule: true,
-            agpVersion: '8.2.2',
-            targetSDK: 36,
-            jdkVersion: 24,
-            gradleVersion: '8.10.2',
-          );
+        success: false,
+        label: 'failed to download gradle from ...',
+        isModule: true,
+        agpVersion: '8.2.2',
+        targetSDK: 36,
+        jdkVersion: 24,
+        gradleVersion: '8.10.2',
+      );
 
       final constructedEvent = generateEvent();
 
       expect(generateEvent, returnsNormally);
-      expect(constructedEvent.eventName,
-          DashEvent.flutterTrackAndroidDependencies);
+      expect(
+        constructedEvent.eventName,
+        DashEvent.flutterTrackAndroidDependencies,
+      );
+      expect(constructedEvent.eventData['success'], isFalse);
+      expect(
+        constructedEvent.eventData['label'],
+        'failed to download gradle from ...',
+      );
       expect(constructedEvent.eventData['isModule'], isTrue);
       expect(constructedEvent.eventData['agpVersion'], '8.2.2');
       expect(constructedEvent.eventData['minSDK'], null);
@@ -581,7 +999,7 @@ void main() {
       expect(constructedEvent.eventData['jdkVersion'], 24);
       expect(constructedEvent.eventData['ndkVersion'], null);
       expect(constructedEvent.eventData['gradleVersion'], '8.10.2');
-      expect(constructedEvent.eventData.length, 5);
+      expect(constructedEvent.eventData.length, 7);
     });
   });
   test('Event.codeSizeAnalysis constructed', () {
@@ -597,10 +1015,10 @@ void main() {
 
   test('Event.appleUsageEvent constructed', () {
     Event generateEvent() => Event.appleUsageEvent(
-          workflow: 'workflow',
-          parameter: 'parameter',
-          result: 'result',
-        );
+      workflow: 'workflow',
+      parameter: 'parameter',
+      result: 'result',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -614,9 +1032,9 @@ void main() {
 
   test('Event.exception constructed', () {
     Event generateEvent() => Event.exception(
-          exception: 'exception',
-          data: {'foo': 'bar', 'baz': 1, 'shouldBeRemoved': null},
-        );
+      exception: 'exception',
+      data: {'foo': 'bar', 'baz': 1, 'shouldBeRemoved': null},
+    );
 
     final constructedEvent = generateEvent();
 
@@ -629,20 +1047,18 @@ void main() {
   });
 
   test('Event.exception constructor works when no data is provided', () {
-    Event generateEvent() => Event.exception(
-          exception: 'exception',
-        );
+    Event generateEvent() => Event.exception(exception: 'exception');
 
     expect(generateEvent, returnsNormally);
   });
 
   test('Event.timing constructed', () {
     Event generateEvent() => Event.timing(
-          workflow: 'workflow',
-          variableName: 'variableName',
-          elapsedMilliseconds: 123,
-          label: 'label',
-        );
+      workflow: 'workflow',
+      variableName: 'variableName',
+      elapsedMilliseconds: 123,
+      label: 'label',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -657,88 +1073,126 @@ void main() {
 
   test('Event.commandUsageValues constructed', () {
     Event generateEvent() => Event.commandUsageValues(
-          workflow: 'workflow',
-          commandHasTerminal: true,
-          buildBundleTargetPlatform: 'buildBundleTargetPlatform',
-          buildBundleIsModule: true,
-          buildAarProjectType: 'buildAarProjectType',
-          buildAarTargetPlatform: 'buildAarTargetPlatform',
-          buildApkTargetPlatform: 'buildApkTargetPlatform',
-          buildApkBuildMode: 'buildApkBuildMode',
-          buildApkSplitPerAbi: true,
-          buildAppBundleTargetPlatform: 'buildAppBundleTargetPlatform',
-          buildAppBundleBuildMode: 'buildAppBundleBuildMode',
-          createProjectType: 'createProjectType',
-          createAndroidLanguage: 'createAndroidLanguage',
-          createIosLanguage: 'createIosLanguage',
-          packagesNumberPlugins: 123,
-          packagesProjectModule: true,
-          packagesAndroidEmbeddingVersion: 'packagesAndroidEmbeddingVersion',
-          runIsEmulator: true,
-          runTargetName: 'runTargetName',
-          runTargetOsVersion: 'runTargetOsVersion',
-          runModeName: 'runModeName',
-          runProjectModule: true,
-          runProjectHostLanguage: 'runProjectHostLanguage',
-          runAndroidEmbeddingVersion: 'runAndroidEmbeddingVersion',
-          runEnableImpeller: true,
-          runIOSInterfaceType: 'runIOSInterfaceType',
-          runIsTest: true,
-        );
+      workflow: 'workflow',
+      commandHasTerminal: true,
+      buildBundleTargetPlatform: 'buildBundleTargetPlatform',
+      buildBundleIsModule: true,
+      buildBundleEnableHcpp: true,
+      buildAarProjectType: 'buildAarProjectType',
+      buildAarTargetPlatform: 'buildAarTargetPlatform',
+      buildAarEnableHcpp: true,
+      buildApkTargetPlatform: 'buildApkTargetPlatform',
+      buildApkBuildMode: 'buildApkBuildMode',
+      buildApkSplitPerAbi: true,
+      buildApkEnableHcpp: true,
+      buildAppBundleTargetPlatform: 'buildAppBundleTargetPlatform',
+      buildAppBundleBuildMode: 'buildAppBundleBuildMode',
+      createProjectType: 'createProjectType',
+      createAndroidLanguage: 'createAndroidLanguage',
+      createIosLanguage: 'createIosLanguage',
+      packagesNumberPlugins: 123,
+      packagesProjectModule: true,
+      packagesAndroidEmbeddingVersion: 'packagesAndroidEmbeddingVersion',
+      runIsEmulator: true,
+      runTargetName: 'runTargetName',
+      runTargetOsVersion: 'runTargetOsVersion',
+      runModeName: 'runModeName',
+      runProjectModule: true,
+      runProjectHostLanguage: 'runProjectHostLanguage',
+      runAndroidEmbeddingVersion: 'runAndroidEmbeddingVersion',
+      runEnableImpeller: true,
+      runIOSInterfaceType: 'runIOSInterfaceType',
+      runIsTest: true,
+      runEnableHcpp: true,
+    );
 
     final constructedEvent = generateEvent();
 
     expect(generateEvent, returnsNormally);
     expect(constructedEvent.eventName, DashEvent.commandUsageValues);
     expect(constructedEvent.eventData['workflow'], 'workflow');
-    expect(constructedEvent.eventData['buildBundleTargetPlatform'],
-        'buildBundleTargetPlatform');
+    expect(
+      constructedEvent.eventData['buildBundleTargetPlatform'],
+      'buildBundleTargetPlatform',
+    );
+    expect(constructedEvent.eventData['buildBundleEnableHcpp'], true);
     expect(constructedEvent.eventData['buildBundleIsModule'], true);
-    expect(constructedEvent.eventData['buildAarProjectType'],
-        'buildAarProjectType');
-    expect(constructedEvent.eventData['buildAarTargetPlatform'],
-        'buildAarTargetPlatform');
-    expect(constructedEvent.eventData['buildApkTargetPlatform'],
-        'buildApkTargetPlatform');
     expect(
-        constructedEvent.eventData['buildApkBuildMode'], 'buildApkBuildMode');
+      constructedEvent.eventData['buildAarProjectType'],
+      'buildAarProjectType',
+    );
+    expect(
+      constructedEvent.eventData['buildAarTargetPlatform'],
+      'buildAarTargetPlatform',
+    );
+    expect(constructedEvent.eventData['buildAarEnableHcpp'], true);
+    expect(
+      constructedEvent.eventData['buildApkTargetPlatform'],
+      'buildApkTargetPlatform',
+    );
+    expect(
+      constructedEvent.eventData['buildApkBuildMode'],
+      'buildApkBuildMode',
+    );
     expect(constructedEvent.eventData['buildApkSplitPerAbi'], true);
-    expect(constructedEvent.eventData['buildAppBundleTargetPlatform'],
-        'buildAppBundleTargetPlatform');
-    expect(constructedEvent.eventData['buildAppBundleBuildMode'],
-        'buildAppBundleBuildMode');
+    expect(constructedEvent.eventData['buildApkEnableHcpp'], true);
     expect(
-        constructedEvent.eventData['createProjectType'], 'createProjectType');
-    expect(constructedEvent.eventData['createAndroidLanguage'],
-        'createAndroidLanguage');
+      constructedEvent.eventData['buildAppBundleTargetPlatform'],
+      'buildAppBundleTargetPlatform',
+    );
     expect(
-        constructedEvent.eventData['createIosLanguage'], 'createIosLanguage');
+      constructedEvent.eventData['buildAppBundleBuildMode'],
+      'buildAppBundleBuildMode',
+    );
+    expect(
+      constructedEvent.eventData['createProjectType'],
+      'createProjectType',
+    );
+    expect(
+      constructedEvent.eventData['createAndroidLanguage'],
+      'createAndroidLanguage',
+    );
+    expect(
+      constructedEvent.eventData['createIosLanguage'],
+      'createIosLanguage',
+    );
     expect(constructedEvent.eventData['packagesNumberPlugins'], 123);
     expect(constructedEvent.eventData['packagesProjectModule'], true);
-    expect(constructedEvent.eventData['packagesAndroidEmbeddingVersion'],
-        'packagesAndroidEmbeddingVersion');
+    expect(
+      constructedEvent.eventData['packagesAndroidEmbeddingVersion'],
+      'packagesAndroidEmbeddingVersion',
+    );
     expect(constructedEvent.eventData['runIsEmulator'], true);
     expect(constructedEvent.eventData['runTargetName'], 'runTargetName');
     expect(
-        constructedEvent.eventData['runTargetOsVersion'], 'runTargetOsVersion');
+      constructedEvent.eventData['runTargetOsVersion'],
+      'runTargetOsVersion',
+    );
     expect(constructedEvent.eventData['runModeName'], 'runModeName');
     expect(constructedEvent.eventData['runProjectModule'], true);
-    expect(constructedEvent.eventData['runProjectHostLanguage'],
-        'runProjectHostLanguage');
-    expect(constructedEvent.eventData['runAndroidEmbeddingVersion'],
-        'runAndroidEmbeddingVersion');
+    expect(
+      constructedEvent.eventData['runProjectHostLanguage'],
+      'runProjectHostLanguage',
+    );
+    expect(
+      constructedEvent.eventData['runAndroidEmbeddingVersion'],
+      'runAndroidEmbeddingVersion',
+    );
     expect(constructedEvent.eventData['runEnableImpeller'], true);
-    expect(constructedEvent.eventData['runIOSInterfaceType'],
-        'runIOSInterfaceType');
-    expect(constructedEvent.eventData.length, 27);
+    expect(
+      constructedEvent.eventData['runIOSInterfaceType'],
+      'runIOSInterfaceType',
+    );
+    expect(constructedEvent.eventData['runEnableHcpp'], true);
+    expect(constructedEvent.eventData.length, 31);
   });
 
   test('Event.analyticsException constructed', () {
     Event generateEvent() => Event.analyticsException(
-          workflow: 'workflow',
-          error: 'error',
-          description: 'description',
-        );
+      workflow: 'workflow',
+      error: 'error',
+      description: 'description',
+    );
 
     final constructedEvent = generateEvent();
 
@@ -752,29 +1206,29 @@ void main() {
 
   test('Event.devtoolsEvent constructed', () {
     Event generateEvent() => Event.devtoolsEvent(
-          screen: 'screen',
-          eventCategory: 'eventCategory',
-          label: 'label',
-          value: 1,
-          userInitiatedInteraction: true,
-          g3Username: 'g3Username',
-          userApp: 'userApp',
-          userBuild: 'userBuild',
-          userPlatform: 'userPlatform',
-          devtoolsPlatform: 'devtoolsPlatform',
-          devtoolsChrome: 'devtoolsChrome',
-          devtoolsVersion: 'devtoolsVersion',
-          ideLaunched: 'ideLaunched',
-          isExternalBuild: 'isExternalBuild',
-          isEmbedded: 'isEmbedded',
-          ideLaunchedFeature: 'ideLaunchedFeature',
-          isWasm: 'true',
-          additionalMetrics: _TestMetrics(
-            stringField: 'test',
-            intField: 100,
-            boolField: false,
-          ),
-        );
+      screen: 'screen',
+      eventCategory: 'eventCategory',
+      label: 'label',
+      value: 1,
+      userInitiatedInteraction: true,
+      g3Username: 'g3Username',
+      userApp: 'userApp',
+      userBuild: 'userBuild',
+      userPlatform: 'userPlatform',
+      devtoolsPlatform: 'devtoolsPlatform',
+      devtoolsChrome: 'devtoolsChrome',
+      devtoolsVersion: 'devtoolsVersion',
+      ideLaunched: 'ideLaunched',
+      isExternalBuild: 'isExternalBuild',
+      isEmbedded: 'isEmbedded',
+      ideLaunchedFeature: 'ideLaunchedFeature',
+      isWasm: 'true',
+      additionalMetrics: _TestMetrics(
+        stringField: 'test',
+        intField: 100,
+        boolField: false,
+      ),
+    );
 
     final constructedEvent = generateEvent();
 
@@ -808,43 +1262,86 @@ void main() {
 
   test('Event.dartMCPEvent constructed', () {
     final event = Event.dartMCPEvent(
-        client: 'test client',
-        clientVersion: '1.0.0',
-        serverVersion: '1.1.0',
-        type: 'some_event',
-        additionalData:
-            _TestMetrics(boolField: true, stringField: 'hello', intField: 1));
+      client: 'test client',
+      clientVersion: '1.0.0',
+      serverVersion: '1.1.0',
+      type: 'some_event',
+      additionalData: _TestMetrics(
+        boolField: true,
+        stringField: 'hello',
+        intField: 1,
+      ),
+    );
     expect(
-        event.eventData,
-        equals({
-          'client': 'test client',
-          'clientVersion': '1.0.0',
-          'serverVersion': '1.1.0',
-          'type': 'some_event',
-          'boolField': true,
-          'stringField': 'hello',
-          'intField': 1,
-        }));
+      event.eventData,
+      equals({
+        'client': 'test client',
+        'clientVersion': '1.0.0',
+        'serverVersion': '1.1.0',
+        'type': 'some_event',
+        'boolField': true,
+        'stringField': 'hello',
+        'intField': 1,
+      }),
+    );
+  });
+
+  test('Event.packageSkillsEvent constructed', () {
+    final event = Event.packageSkillsEvent(
+      version: '1.1.1',
+      type: 'some_event',
+      additionalData: _TestMetrics(
+        boolField: true,
+        stringField: 'hello',
+        intField: 1,
+      ),
+    );
+    expect(
+      event.eventData,
+      equals({
+        'version': '1.1.1',
+        'type': 'some_event',
+        'boolField': true,
+        'stringField': 'hello',
+        'intField': 1,
+      }),
+    );
   });
 
   test('Confirm all constructors were checked', () {
-    var constructorCount = 0;
-    for (final declaration in reflectClass(Event).declarations.keys) {
-      // Count public constructors but omit private constructors
-      if (declaration.toString().contains('Event.') &&
-          !declaration.toString().contains('Event._')) {
-        constructorCount++;
-      }
-    }
+    final eventFile = File.fromUri(
+      Isolate.resolvePackageUriSync(
+        Uri.parse('package:unified_analytics/src/event.dart'),
+      )!,
+    );
+    final sourceWithoutComments = eventFile.readAsStringSync().replaceAll(
+      RegExp(r'//.*|/\*[\s\S]*?\*/'),
+      '',
+    );
+    final constructorNames = RegExp(
+      r'^\s*(?:factory\s+)?Event\.(?!_|fromJson\b)([a-zA-Z0-9_]+)\(',
+      multiLine: true,
+    ).allMatches(sourceWithoutComments).map((m) => m.group(1)!).toList();
+
+    expect(
+      constructorNames,
+      unorderedEquals(
+        DashEvent.values.map((e) => e.name).where((name) => name != 'ideEvent'),
+      ),
+    );
 
     // Change this integer below if your PR either adds or removes
     // an Event constructor
-    final eventsAccountedForInTests = 34;
-    expect(eventsAccountedForInTests, constructorCount,
-        reason: 'If you added or removed an event constructor, '
-            'ensure you have updated '
-            '`pkgs/unified_analytics/test/event_test.dart` '
-            'to reflect the changes made');
+    final eventsAccountedForInTests = 38;
+    expect(
+      eventsAccountedForInTests,
+      constructorNames.length,
+      reason:
+          'If you added or removed an event constructor, '
+          'ensure you have updated '
+          '`pkgs/unified_analytics/test/event_test.dart` '
+          'to reflect the changes made',
+    );
   });
 
   test('Serializing event to json successful', () {
@@ -854,7 +1351,8 @@ void main() {
       description: 'description',
     );
 
-    final expectedResult = '{"eventName":"analytics_exception",'
+    final expectedResult =
+        '{"eventName":"analytics_exception",'
         '"eventData":{"workflow":"workflow",'
         '"error":"error",'
         '"description":"description"}}';
@@ -863,7 +1361,8 @@ void main() {
   });
 
   test('Deserializing string to event successful', () {
-    final eventJson = '{"eventName":"analytics_exception",'
+    final eventJson =
+        '{"eventName":"analytics_exception",'
         '"eventData":{"workflow":"workflow",'
         '"error":"error",'
         '"description":"description"}}';
@@ -881,7 +1380,8 @@ void main() {
   });
 
   test('Deserializing string to event unsuccessful for invalid eventName', () {
-    final eventJson = '{"eventName":"NOT_VALID_NAME",'
+    final eventJson =
+        '{"eventName":"NOT_VALID_NAME",'
         '"eventData":{"workflow":"workflow",'
         '"error":"error",'
         '"description":"description"}}';
@@ -891,7 +1391,8 @@ void main() {
   });
 
   test('Deserializing string to event unsuccessful for invalid eventData', () {
-    final eventJson = '{"eventName":"analytics_exception",'
+    final eventJson =
+        '{"eventName":"analytics_exception",'
         '"eventData": "not_valid_event_data"}';
 
     final eventConstructed = Event.fromJson(eventJson);
@@ -912,8 +1413,8 @@ final class _TestMetrics extends CustomMetrics {
 
   @override
   Map<String, Object> toMap() => {
-        'stringField': stringField,
-        'intField': intField,
-        'boolField': boolField,
-      };
+    'stringField': stringField,
+    'intField': intField,
+    'boolField': boolField,
+  };
 }

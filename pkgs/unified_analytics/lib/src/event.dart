@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+import 'package:meta/meta.dart';
+
 import 'enums.dart';
 
 final class Event {
@@ -26,9 +28,10 @@ final class Event {
   ///
   /// * [status] - Boolean value where `true` indicates user is opting in.
   Event.analyticsCollectionEnabled({required bool status})
-      : this._(
-            eventName: DashEvent.analyticsCollectionEnabled,
-            eventData: {'status': status});
+    : this._(
+        eventName: DashEvent.analyticsCollectionEnabled,
+        eventData: {'status': status},
+      );
 
   /// Event that is emitted when an error occurs within
   /// `package:unified_analytics`, tools that are using this package
@@ -48,13 +51,13 @@ final class Event {
     required String error,
     String? description,
   }) : this._(
-          eventName: DashEvent.analyticsException,
-          eventData: {
-            'workflow': workflow,
-            'error': error,
-            if (description != null) 'description': description,
-          },
-        );
+         eventName: DashEvent.analyticsException,
+         eventData: {
+           'workflow': workflow,
+           'error': error,
+           'description': ?description,
+         },
+       );
 
   /// This is for various workflows within the flutter tool related
   /// to iOS and macOS workflows.
@@ -69,13 +72,13 @@ final class Event {
     required String parameter,
     String? result,
   }) : this._(
-          eventName: DashEvent.appleUsageEvent,
-          eventData: {
-            'workflow': workflow,
-            'parameter': parameter,
-            if (result != null) 'result': result,
-          },
-        );
+         eventName: DashEvent.appleUsageEvent,
+         eventData: {
+           'workflow': workflow,
+           'parameter': parameter,
+           'result': ?result,
+         },
+       );
 
   /// Event that is emitted periodically to report the performance of the
   /// analysis server's handling of a specific kind of notification from the
@@ -95,13 +98,13 @@ final class Event {
     required String latency,
     required String method,
   }) : this._(
-          eventName: DashEvent.clientNotification,
-          eventData: {
-            'duration': duration,
-            'latency': latency,
-            'method': method,
-          },
-        );
+         eventName: DashEvent.clientNotification,
+         eventData: {
+           'duration': duration,
+           'latency': latency,
+           'method': method,
+         },
+       );
 
   /// Event that is emitted periodically to report the performance of the
   /// analyzer.
@@ -131,7 +134,7 @@ final class Event {
   /// * [transitiveFileLineCountPercentiles] - JSON-encoded percentile values
   ///   for the number of lines in the transitive workspace files.
   ///
-  /// This allows us to understand how big is the workspace, and how it changed
+  /// This allows us to understand how big the workspace is, and how it changed
   /// over the reported period.
   ///
   /// The background analysis group includes:
@@ -150,13 +153,16 @@ final class Event {
   /// * [libraryDiagnosticsBundleFailures] - the counts of requirement failures
   ///   for library diagnostics bundles. The key is the `kindId` of the
   ///   `RequirementFailure`.
+  /// * [analysisReason] - the reason for re-creating the analysis context
+  ///   collection and hence re-analyzing the IDE workspace.
   ///
-  /// This allows us to understand how many files were scheduled for analysis,
-  /// and how many of these files are served from the cache, because we
-  /// determined that the change that caused them to be scheduled for analysis
-  /// actually does not affect resolution and the set of diagnostics, e.g.
-  /// because the change was in a method body, or to an API that does not
-  /// affect this specific file (if fine-grained dependencies enabled).
+  /// This allows us to understand why analysis was performed, how many files
+  /// were scheduled for analysis, and how many of these files are served from
+  /// the cache, because we determined that the change that caused them to be
+  /// scheduled for analysis actually does not affect resolution and the set of
+  /// diagnostics, e.g. because the change was in a method body, or to an API
+  /// that does not affect this specific file (if fine-grained dependencies
+  /// enabled).
   Event.analysisStatistics({
     required String workingDuration,
     required bool withFineDependencies,
@@ -175,33 +181,33 @@ final class Event {
     required int produceErrorsDurationMs,
     required int produceErrorsElementsDurationMs,
     required String libraryDiagnosticsBundleFailures,
+    String? analysisReason,
   }) : this._(
-          eventName: DashEvent.analysisStatistics,
-          eventData: {
-            'workingDuration': workingDuration,
-            'withFineDependencies': withFineDependencies,
-            'changedFileUniqueCount': changedFileUniqueCount,
-            'removedFileUniqueCount': removedFileUniqueCount,
-            'changedFileEventCount': changedFileEventCount,
-            'removedFileEventCount': removedFileEventCount,
-            'immediateFileCountPercentiles': immediateFileCountPercentiles,
-            'immediateFileLineCountPercentiles':
-                immediateFileLineCountPercentiles,
-            'transitiveFileCountPercentiles': transitiveFileCountPercentiles,
-            'transitiveFileLineCountPercentiles':
-                transitiveFileLineCountPercentiles,
-            'produceErrorsPotentialFileCount': produceErrorsPotentialFileCount,
-            'produceErrorsPotentialFileLineCount':
-                produceErrorsPotentialFileLineCount,
-            'produceErrorsActualFileCount': produceErrorsActualFileCount,
-            'produceErrorsActualFileLineCount':
-                produceErrorsActualFileLineCount,
-            'produceErrorsDurationMs': produceErrorsDurationMs,
-            'produceErrorsElementsDurationMs': produceErrorsElementsDurationMs,
-            'libraryDiagnosticsBundleFailures':
-                libraryDiagnosticsBundleFailures,
-          },
-        );
+         eventName: DashEvent.analysisStatistics,
+         eventData: {
+           'workingDuration': workingDuration,
+           'withFineDependencies': withFineDependencies,
+           'changedFileUniqueCount': changedFileUniqueCount,
+           'removedFileUniqueCount': removedFileUniqueCount,
+           'changedFileEventCount': changedFileEventCount,
+           'removedFileEventCount': removedFileEventCount,
+           'immediateFileCountPercentiles': immediateFileCountPercentiles,
+           'immediateFileLineCountPercentiles':
+               immediateFileLineCountPercentiles,
+           'transitiveFileCountPercentiles': transitiveFileCountPercentiles,
+           'transitiveFileLineCountPercentiles':
+               transitiveFileLineCountPercentiles,
+           'produceErrorsPotentialFileCount': produceErrorsPotentialFileCount,
+           'produceErrorsPotentialFileLineCount':
+               produceErrorsPotentialFileLineCount,
+           'produceErrorsActualFileCount': produceErrorsActualFileCount,
+           'produceErrorsActualFileLineCount': produceErrorsActualFileLineCount,
+           'produceErrorsDurationMs': produceErrorsDurationMs,
+           'produceErrorsElementsDurationMs': produceErrorsElementsDurationMs,
+           'libraryDiagnosticsBundleFailures': libraryDiagnosticsBundleFailures,
+           'analysisReason': ?analysisReason,
+         },
+       );
 
   /// Event that is emitted periodically to report the performance of the
   /// analysis server's handling of a specific kind of request from the client.
@@ -255,20 +261,19 @@ final class Event {
     String? openWorkspacePaths,
     String? removed,
   }) : this._(
-          eventName: DashEvent.clientRequest,
-          eventData: {
-            if (added != null) 'added': added,
-            'duration': duration,
-            if (excluded != null) 'excluded': excluded,
-            if (files != null) 'files': files,
-            if (included != null) 'included': included,
-            'latency': latency,
-            'method': method,
-            if (openWorkspacePaths != null)
-              'openWorkspacePaths': openWorkspacePaths,
-            if (removed != null) 'removed': removed,
-          },
-        );
+         eventName: DashEvent.clientRequest,
+         eventData: {
+           'added': ?added,
+           'duration': duration,
+           'excluded': ?excluded,
+           'files': ?files,
+           'included': ?included,
+           'latency': latency,
+           'method': method,
+           'openWorkspacePaths': ?openWorkspacePaths,
+           'removed': ?removed,
+         },
+       );
 
   /// An event that reports when the code size measurement is run
   /// via `--analyze-size`.
@@ -276,12 +281,10 @@ final class Event {
   /// * [platform] - string identifier for which platform was run "ios", "apk",
   ///   "aab", etc.
   Event.codeSizeAnalysis({required String platform})
-      : this._(
-          eventName: DashEvent.codeSizeAnalysis,
-          eventData: {
-            'platform': platform,
-          },
-        );
+    : this._(
+        eventName: DashEvent.codeSizeAnalysis,
+        eventData: {'platform': platform},
+      );
 
   /// Event that is emitted periodically to report the number of times a given
   /// command has been executed.
@@ -289,16 +292,11 @@ final class Event {
   /// * [count] - the number of times the command was executed.
   ///
   /// * [name] - the name of the command that was executed.
-  Event.commandExecuted({
-    required int count,
-    required String name,
-  }) : this._(
-          eventName: DashEvent.commandExecuted,
-          eventData: {
-            'count': count,
-            'name': name,
-          },
-        );
+  Event.commandExecuted({required int count, required String name})
+    : this._(
+        eventName: DashEvent.commandExecuted,
+        eventData: {'count': count, 'name': name},
+      );
 
   /// Event to capture usage values for different Flutter commands.
   ///
@@ -315,15 +313,18 @@ final class Event {
     // Assemble && build bundle implementation parameters
     String? buildBundleTargetPlatform,
     bool? buildBundleIsModule,
+    bool? buildBundleEnableHcpp,
 
     // Build aar implementation parameters
     String? buildAarProjectType,
     String? buildAarTargetPlatform,
+    bool? buildAarEnableHcpp,
 
     // Build apk implementation parameters
     String? buildApkTargetPlatform,
     String? buildApkBuildMode,
     bool? buildApkSplitPerAbi,
+    bool? buildApkEnableHcpp,
 
     // Build app bundle implementation parameters
     String? buildAppBundleTargetPlatform,
@@ -350,59 +351,43 @@ final class Event {
     bool? runEnableImpeller,
     String? runIOSInterfaceType,
     bool? runIsTest,
+    bool? runEnableHcpp,
   }) : this._(
-          eventName: DashEvent.commandUsageValues,
-          eventData: {
-            'workflow': workflow,
-            'commandHasTerminal': commandHasTerminal,
-            if (buildBundleTargetPlatform != null)
-              'buildBundleTargetPlatform': buildBundleTargetPlatform,
-            if (buildBundleIsModule != null)
-              'buildBundleIsModule': buildBundleIsModule,
-            if (buildAarProjectType != null)
-              'buildAarProjectType': buildAarProjectType,
-            if (buildAarTargetPlatform != null)
-              'buildAarTargetPlatform': buildAarTargetPlatform,
-            if (buildApkTargetPlatform != null)
-              'buildApkTargetPlatform': buildApkTargetPlatform,
-            if (buildApkBuildMode != null)
-              'buildApkBuildMode': buildApkBuildMode,
-            if (buildApkSplitPerAbi != null)
-              'buildApkSplitPerAbi': buildApkSplitPerAbi,
-            if (buildAppBundleTargetPlatform != null)
-              'buildAppBundleTargetPlatform': buildAppBundleTargetPlatform,
-            if (buildAppBundleBuildMode != null)
-              'buildAppBundleBuildMode': buildAppBundleBuildMode,
-            if (createProjectType != null)
-              'createProjectType': createProjectType,
-            if (createAndroidLanguage != null)
-              'createAndroidLanguage': createAndroidLanguage,
-            if (createIosLanguage != null)
-              'createIosLanguage': createIosLanguage,
-            if (packagesNumberPlugins != null)
-              'packagesNumberPlugins': packagesNumberPlugins,
-            if (packagesProjectModule != null)
-              'packagesProjectModule': packagesProjectModule,
-            if (packagesAndroidEmbeddingVersion != null)
-              'packagesAndroidEmbeddingVersion':
-                  packagesAndroidEmbeddingVersion,
-            if (runIsEmulator != null) 'runIsEmulator': runIsEmulator,
-            if (runTargetName != null) 'runTargetName': runTargetName,
-            if (runTargetOsVersion != null)
-              'runTargetOsVersion': runTargetOsVersion,
-            if (runModeName != null) 'runModeName': runModeName,
-            if (runProjectModule != null) 'runProjectModule': runProjectModule,
-            if (runProjectHostLanguage != null)
-              'runProjectHostLanguage': runProjectHostLanguage,
-            if (runAndroidEmbeddingVersion != null)
-              'runAndroidEmbeddingVersion': runAndroidEmbeddingVersion,
-            if (runEnableImpeller != null)
-              'runEnableImpeller': runEnableImpeller,
-            if (runIOSInterfaceType != null)
-              'runIOSInterfaceType': runIOSInterfaceType,
-            if (runIsTest != null) 'runIsTest': runIsTest,
-          },
-        );
+         eventName: DashEvent.commandUsageValues,
+         eventData: {
+           'workflow': workflow,
+           'commandHasTerminal': commandHasTerminal,
+           'buildBundleTargetPlatform': ?buildBundleTargetPlatform,
+           'buildBundleIsModule': ?buildBundleIsModule,
+           'buildBundleEnableHcpp': ?buildBundleEnableHcpp,
+           'buildAarProjectType': ?buildAarProjectType,
+           'buildAarTargetPlatform': ?buildAarTargetPlatform,
+           'buildAarEnableHcpp': ?buildAarEnableHcpp,
+           'buildApkTargetPlatform': ?buildApkTargetPlatform,
+           'buildApkBuildMode': ?buildApkBuildMode,
+           'buildApkSplitPerAbi': ?buildApkSplitPerAbi,
+           'buildApkEnableHcpp': ?buildApkEnableHcpp,
+           'buildAppBundleTargetPlatform': ?buildAppBundleTargetPlatform,
+           'buildAppBundleBuildMode': ?buildAppBundleBuildMode,
+           'createProjectType': ?createProjectType,
+           'createAndroidLanguage': ?createAndroidLanguage,
+           'createIosLanguage': ?createIosLanguage,
+           'packagesNumberPlugins': ?packagesNumberPlugins,
+           'packagesProjectModule': ?packagesProjectModule,
+           'packagesAndroidEmbeddingVersion': ?packagesAndroidEmbeddingVersion,
+           'runIsEmulator': ?runIsEmulator,
+           'runTargetName': ?runTargetName,
+           'runTargetOsVersion': ?runTargetOsVersion,
+           'runModeName': ?runModeName,
+           'runProjectModule': ?runProjectModule,
+           'runProjectHostLanguage': ?runProjectHostLanguage,
+           'runAndroidEmbeddingVersion': ?runAndroidEmbeddingVersion,
+           'runEnableImpeller': ?runEnableImpeller,
+           'runIOSInterfaceType': ?runIOSInterfaceType,
+           'runIsTest': ?runIsTest,
+           'runEnableHcpp': ?runEnableHcpp,
+         },
+       );
 
   /// Event that is emitted on shutdown to report the structure of the analysis
   /// contexts created immediately after startup.
@@ -442,6 +427,18 @@ final class Event {
   ///
   /// * [numberOfPackagesInWorkspace] - JSON-encoded percentile values for the
   ///   number of packages in the Pub workspaces.
+  ///
+  /// * [minSdkConstraints] - JSON-encoded map of the minimum SDK constraints
+  ///   specified in the pubspec.yaml files for all of the packages in the
+  ///   context. The format of the map is "&lt;String,int&gt;" where the key
+  ///   is the SDK version (e.g., "2.12", "2.17", etc) and the value is the
+  ///   count of packages with that constraint.
+  ///
+  /// * [languageVersionOverrides] - JSON-encoded map of the language version
+  ///   overrides specified for all of the libraries in the context. The format
+  ///   of the map is "&lt;String,String&gt;" where the key is the language
+  ///   version override and the value is the count of libraries with that
+  ///   override.
   Event.contextStructure({
     required int immediateFileCount,
     required int immediateFileLineCount,
@@ -454,22 +451,26 @@ final class Event {
     String libraryCycleLineCounts = '',
     String contextWorkspaceType = '',
     String numberOfPackagesInWorkspace = '',
+    String minSdkConstraints = '',
+    String languageVersionOverrides = '',
   }) : this._(
-          eventName: DashEvent.contextStructure,
-          eventData: {
-            'immediateFileCount': immediateFileCount,
-            'immediateFileLineCount': immediateFileLineCount,
-            'numberOfContexts': numberOfContexts,
-            'transitiveFileCount': transitiveFileCount,
-            'transitiveFileLineCount': transitiveFileLineCount,
-            'transitiveFileUniqueCount': transitiveFileUniqueCount,
-            'transitiveFileUniqueLineCount': transitiveFileUniqueLineCount,
-            'libraryCycleLibraryCounts': libraryCycleLibraryCounts,
-            'libraryCycleLineCounts': libraryCycleLineCounts,
-            'contextWorkspaceType': contextWorkspaceType,
-            'numberOfPackagesInWorkspace': numberOfPackagesInWorkspace,
-          },
-        );
+         eventName: DashEvent.contextStructure,
+         eventData: {
+           'immediateFileCount': immediateFileCount,
+           'immediateFileLineCount': immediateFileLineCount,
+           'numberOfContexts': numberOfContexts,
+           'transitiveFileCount': transitiveFileCount,
+           'transitiveFileLineCount': transitiveFileLineCount,
+           'transitiveFileUniqueCount': transitiveFileUniqueCount,
+           'transitiveFileUniqueLineCount': transitiveFileUniqueLineCount,
+           'libraryCycleLibraryCounts': libraryCycleLibraryCounts,
+           'libraryCycleLineCounts': libraryCycleLineCounts,
+           'contextWorkspaceType': contextWorkspaceType,
+           'numberOfPackagesInWorkspace': numberOfPackagesInWorkspace,
+           'minSdkConstraints': minSdkConstraints,
+           'languageVersionOverrides': languageVersionOverrides,
+         },
+       );
 
   /// Event that is emitted when a Dart CLI command has been executed.
   ///
@@ -480,18 +481,46 @@ final class Event {
   ///
   /// * [exitCode] - the process exit code set as a result of running the
   ///   command.
+  ///
+  /// * [pubspecHasFlutterSdk] - whether the project's pubspec explicitly
+  ///   declares a dependency on the Flutter SDK (e.g. `sdk: flutter` or
+  ///   `environment.flutter`).
+  ///
+  /// * [pubspecDependencies] - a set of public package names depended upon by
+  ///   the project. Callers MUST verify packages against
+  ///   `.dart_tool/package_config.json` to ensure only public hosted packages
+  ///   (published to pub.dev or public registries) are passed. Non-hosted
+  ///   packages (path, git, un-versioned workspace members) must be excluded
+  ///   to prevent leaking proprietary or internal package names.
+  ///
+  /// * [pubspecEnvironmentSdk] - the Dart SDK version constraint declared in
+  ///   the project's pubspec (e.g. `^3.5.0` from `environment.sdk:`).
+  ///
+  /// NOTE FOR MAINTAINERS: Google Analytics 4 limits each event to at most 25
+  /// custom parameters. With standard metadata fields taking up 4–5 slots and
+  /// dependency chunking consuming up to 20 parameters (`pubspec_dep_0` through
+  /// `pubspec_dep_19`), adding any new parameters to this constructor requires
+  /// decreasing `maxChunks` in [chunkDependencies] to prevent dropping event
+  /// parameters.
   Event.dartCliCommandExecuted({
     required String name,
     required String enabledExperiments,
     int? exitCode,
+    bool? pubspecHasFlutterSdk,
+    Set<String>? pubspecDependencies,
+    String? pubspecEnvironmentSdk,
   }) : this._(
-          eventName: DashEvent.dartCliCommandExecuted,
-          eventData: {
-            'name': name,
-            'enabledExperiments': enabledExperiments,
-            if (exitCode != null) 'exitCode': exitCode,
-          },
-        );
+         eventName: DashEvent.dartCliCommandExecuted,
+         eventData: {
+           'name': name,
+           'enabledExperiments': enabledExperiments,
+           'exitCode': ?exitCode,
+           'pubspec_has_flutter_sdk': ?pubspecHasFlutterSdk,
+           'pubspec_environment_sdk': ?pubspecEnvironmentSdk,
+           if (pubspecDependencies != null)
+             ...chunkDependencies(pubspecDependencies),
+         },
+       );
 
   /// Event that is sent from DevTools for various different actions as
   /// indicated by the [eventCategory].
@@ -526,32 +555,52 @@ final class Event {
     String? isWasm,
     CustomMetrics? additionalMetrics,
   }) : this._(
-          eventName: DashEvent.devtoolsEvent,
-          eventData: {
-            'screen': screen,
-            'eventCategory': eventCategory,
-            'label': label,
-            'value': value,
+         eventName: DashEvent.devtoolsEvent,
+         eventData: {
+           'screen': screen,
+           'eventCategory': eventCategory,
+           'label': label,
+           'value': value,
 
-            'userInitiatedInteraction': userInitiatedInteraction,
+           'userInitiatedInteraction': userInitiatedInteraction,
 
-            // Optional parameters
-            if (g3Username != null) 'g3Username': g3Username,
-            if (userApp != null) 'userApp': userApp,
-            if (userBuild != null) 'userBuild': userBuild,
-            if (userPlatform != null) 'userPlatform': userPlatform,
-            if (devtoolsPlatform != null) 'devtoolsPlatform': devtoolsPlatform,
-            if (devtoolsChrome != null) 'devtoolsChrome': devtoolsChrome,
-            if (devtoolsVersion != null) 'devtoolsVersion': devtoolsVersion,
-            if (ideLaunched != null) 'ideLaunched': ideLaunched,
-            if (isExternalBuild != null) 'isExternalBuild': isExternalBuild,
-            if (isEmbedded != null) 'isEmbedded': isEmbedded,
-            if (ideLaunchedFeature != null)
-              'ideLaunchedFeature': ideLaunchedFeature,
-            if (isWasm != null) 'isWasm': isWasm,
-            if (additionalMetrics != null) ...additionalMetrics.toMap(),
-          },
-        );
+           // Optional parameters
+           'g3Username': ?g3Username,
+           'userApp': ?userApp,
+           'userBuild': ?userBuild,
+           'userPlatform': ?userPlatform,
+           'devtoolsPlatform': ?devtoolsPlatform,
+           'devtoolsChrome': ?devtoolsChrome,
+           'devtoolsVersion': ?devtoolsVersion,
+           'ideLaunched': ?ideLaunched,
+           'isExternalBuild': ?isExternalBuild,
+           'isEmbedded': ?isEmbedded,
+           'ideLaunchedFeature': ?ideLaunchedFeature,
+           'isWasm': ?isWasm,
+           if (additionalMetrics != null) ...additionalMetrics.toMap(),
+         },
+       );
+
+  /// Event that contains the number of times a diagnostic with a given code has
+  /// been reported.
+  ///
+  /// * [code] - the code of the diagnostics that were reported.
+  ///
+  /// * [count] - the number of times a diagnostic with a given code has been
+  ///   reported.
+  ///
+  /// This event can, and often will, be sent multiple times in a single
+  /// session. For example, if a single run of `dart analyze` reports two
+  /// diagnostics with different codes, then two events will be sent, one for
+  /// each diagnostic code.
+  ///
+  /// In longer running sessions, such as the analysis server, multiple events
+  /// for the same diagnostic code can be sent within the same session.
+  Event.diagnosticReportedCount({required String code, required int count})
+    : this._(
+        eventName: DashEvent.diagnosticReportedCount,
+        eventData: {'code': code, 'count': count},
+      );
 
   /// Event that contains the results for a specific doctor validator.
   ///
@@ -575,15 +624,15 @@ final class Event {
     required int doctorInvocationId,
     String? statusInfo,
   }) : this._(
-          eventName: DashEvent.doctorValidatorResult,
-          eventData: {
-            'validatorName': validatorName,
-            'result': result,
-            'partOfGroupedValidator': partOfGroupedValidator,
-            'doctorInvocationId': doctorInvocationId,
-            if (statusInfo != null) 'statusInfo': statusInfo,
-          },
-        );
+         eventName: DashEvent.doctorValidatorResult,
+         eventData: {
+           'validatorName': validatorName,
+           'result': result,
+           'partOfGroupedValidator': partOfGroupedValidator,
+           'doctorInvocationId': doctorInvocationId,
+           'statusInfo': ?statusInfo,
+         },
+       );
 
   /// Generic event for all dash tools to use when encountering an
   /// exception that we want to log.
@@ -594,12 +643,12 @@ final class Event {
     required String exception,
     Map<String, Object?> data = const <String, Object?>{},
   }) : this._(
-          eventName: DashEvent.exception,
-          eventData: {
-            'exception': exception,
-            ...Map.from(data)..removeWhere((key, value) => value == null),
-          },
-        );
+         eventName: DashEvent.exception,
+         eventData: {
+           'exception': exception,
+           ...Map.from(data)..removeWhere((key, value) => value == null),
+         },
+       );
 
   /// Event that is emitted from the flutter tool when a build invocation
   /// has been run by the user.
@@ -623,15 +672,15 @@ final class Event {
     String? settings,
     String? error,
   }) : this._(
-          eventName: DashEvent.flutterBuildInfo,
-          eventData: {
-            'label': label,
-            'buildType': buildType,
-            if (command != null) 'command': command,
-            if (settings != null) 'settings': settings,
-            if (error != null) 'error': error,
-          },
-        );
+         eventName: DashEvent.flutterBuildInfo,
+         eventData: {
+           'label': label,
+           'buildType': buildType,
+           'command': ?command,
+           'settings': ?settings,
+           'error': ?error,
+         },
+       );
 
   /// Provides information about which flutter command was run
   /// and whether it was successful.
@@ -644,36 +693,43 @@ final class Event {
   /// * [commandHasTerminal] - Boolean indicating if the flutter command ran
   ///   with a terminal.
   ///
+  /// * [hostArch] - the host CPU architecture executing the command (e.g.,
+  ///   "x64", "arm64", "arm", "ia32", "riscv64").
+  ///
   /// * [maxRss] - maximum resident size for a given flutter command.
   Event.flutterCommandResult({
     required String commandPath,
     required String result,
     required bool commandHasTerminal,
+    String? hostArch,
     int? maxRss,
   }) : this._(
-          eventName: DashEvent.flutterCommandResult,
-          eventData: {
-            'commandPath': commandPath,
-            'result': result,
-            'commandHasTerminal': commandHasTerminal,
-            if (maxRss != null) 'maxRss': maxRss,
-          },
-        );
+         eventName: DashEvent.flutterCommandResult,
+         eventData: {
+           'commandPath': commandPath,
+           'result': result,
+           'commandHasTerminal': commandHasTerminal,
+           'hostArch': ?hostArch,
+           'maxRss': ?maxRss,
+         },
+       );
 
-  @Deprecated("Use 'flutterWasmDryRunPackage' instead. This will be removed in "
-      'a future version.')
+  @Deprecated(
+    "Use 'flutterWasmDryRunPackage' instead. This will be removed in "
+    'a future version.',
+  )
   Event.flutterWasmDryRun({
     required String result,
     required int exitCode,
     String? findingsSummary,
   }) : this._(
-          eventName: DashEvent.flutterWasmDryRun,
-          eventData: {
-            'result': result,
-            'exitCode': exitCode,
-            if (findingsSummary != null) 'findings': findingsSummary,
-          },
-        );
+         eventName: DashEvent.flutterWasmDryRun,
+         eventData: {
+           'result': result,
+           'exitCode': exitCode,
+           'findings': ?findingsSummary,
+         },
+       );
 
   /// Provides information about the results of a WASM dry run including public
   /// package names and versions.
@@ -690,13 +746,9 @@ final class Event {
     required int exitCode,
     required Map<String, String> findingsInfo,
   }) : this._(
-          eventName: DashEvent.flutterWasmDryRunPackage,
-          eventData: {
-            'result': result,
-            'exitCode': exitCode,
-            ...findingsInfo,
-          },
-        );
+         eventName: DashEvent.flutterWasmDryRunPackage,
+         eventData: {'result': result, 'exitCode': exitCode, ...findingsInfo},
+       );
 
   /// Provides information about the plugins injected into an iOS or macOS
   /// project.
@@ -747,24 +799,28 @@ final class Event {
     required int swiftPackageCount,
     required int podCount,
   }) : this._(
-          eventName: DashEvent.flutterInjectDarwinPlugins,
-          eventData: {
-            'platform': platform,
-            'isModule': isModule,
-            'swiftPackageManagerUsable': swiftPackageManagerUsable,
-            'swiftPackageManagerFeatureEnabled':
-                swiftPackageManagerFeatureEnabled,
-            'projectDisabledSwiftPackageManager':
-                projectDisabledSwiftPackageManager,
-            'projectHasSwiftPackageManagerIntegration':
-                projectHasSwiftPackageManagerIntegration,
-            'pluginCount': pluginCount,
-            'swiftPackageCount': swiftPackageCount,
-            'podCount': podCount,
-          },
-        );
+         eventName: DashEvent.flutterInjectDarwinPlugins,
+         eventData: {
+           'platform': platform,
+           'isModule': isModule,
+           'swiftPackageManagerUsable': swiftPackageManagerUsable,
+           'swiftPackageManagerFeatureEnabled':
+               swiftPackageManagerFeatureEnabled,
+           'projectDisabledSwiftPackageManager':
+               projectDisabledSwiftPackageManager,
+           'projectHasSwiftPackageManagerIntegration':
+               projectHasSwiftPackageManagerIntegration,
+           'pluginCount': pluginCount,
+           'swiftPackageCount': swiftPackageCount,
+           'podCount': podCount,
+         },
+       );
 
   /// Provides information about the android dependencies of a project.
+  ///
+  /// * [success] - whether the build succeded.
+  ///
+  /// * [label] - the error label if the build fails.
   ///
   /// * [isModule] - whether the project is an add-to-app Flutter module.
   ///
@@ -783,6 +839,8 @@ final class Event {
   ///
   /// * [gradleVersion] - the Gradle version used by the build target.
   Event.flutterTrackAndroidDependencies({
+    required bool success,
+    String? label,
     bool? isModule,
     String? agpVersion,
     int? minSDK,
@@ -792,26 +850,25 @@ final class Event {
     String? ndkVersion,
     String? gradleVersion,
   }) : this._(
-          eventName: DashEvent.flutterTrackAndroidDependencies,
-          eventData: {
-            if (isModule != null) 'isModule': isModule,
-            if (agpVersion != null) 'agpVersion': agpVersion,
-            if (minSDK != null) 'minSDK': minSDK,
-            if (targetSDK != null) 'targetSDK': targetSDK,
-            if (compileSDK != null) 'compileSDK': compileSDK,
-            if (jdkVersion != null) 'jdkVersion': jdkVersion,
-            if (ndkVersion != null) 'ndkVersion': ndkVersion,
-            if (gradleVersion != null) 'gradleVersion': gradleVersion,
-          },
-        );
+         eventName: DashEvent.flutterTrackAndroidDependencies,
+         eventData: {
+           'success': success,
+           'label': ?label,
+           'isModule': ?isModule,
+           'agpVersion': ?agpVersion,
+           'minSDK': ?minSDK,
+           'targetSDK': ?targetSDK,
+           'compileSDK': ?compileSDK,
+           'jdkVersion': ?jdkVersion,
+           'ndkVersion': ?ndkVersion,
+           'gradleVersion': ?gradleVersion,
+         },
+       );
 
   // TODO: eliasyishak, remove this or replace once we have a generic
   //  timing event that can be used by potentially more than one DashTool.
   Event.hotReloadTime({required int timeMs})
-      : this._(
-          eventName: DashEvent.hotReloadTime,
-          eventData: {'timeMs': timeMs},
-        );
+    : this._(eventName: DashEvent.hotReloadTime, eventData: {'timeMs': timeMs});
 
   /// Events to be sent for the Flutter Hot Runner.
   Event.hotRunnerInfo({
@@ -835,37 +892,29 @@ final class Event {
     int? reassembleTimeInMs,
     int? reloadVMTimeInMs,
   }) : this._(
-          eventName: DashEvent.hotRunnerInfo,
-          eventData: {
-            'label': label,
-            'targetPlatform': targetPlatform,
-            'sdkName': sdkName,
-            'emulator': emulator,
-            'fullRestart': fullRestart,
-            if (reason != null) 'reason': reason,
-            if (finalLibraryCount != null)
-              'finalLibraryCount': finalLibraryCount,
-            if (syncedLibraryCount != null)
-              'syncedLibraryCount': syncedLibraryCount,
-            if (syncedClassesCount != null)
-              'syncedClassesCount': syncedClassesCount,
-            if (syncedProceduresCount != null)
-              'syncedProceduresCount': syncedProceduresCount,
-            if (syncedBytes != null) 'syncedBytes': syncedBytes,
-            if (invalidatedSourcesCount != null)
-              'invalidatedSourcesCount': invalidatedSourcesCount,
-            if (transferTimeInMs != null) 'transferTimeInMs': transferTimeInMs,
-            if (overallTimeInMs != null) 'overallTimeInMs': overallTimeInMs,
-            if (compileTimeInMs != null) 'compileTimeInMs': compileTimeInMs,
-            if (findInvalidatedTimeInMs != null)
-              'findInvalidatedTimeInMs': findInvalidatedTimeInMs,
-            if (scannedSourcesCount != null)
-              'scannedSourcesCount': scannedSourcesCount,
-            if (reassembleTimeInMs != null)
-              'reassembleTimeInMs': reassembleTimeInMs,
-            if (reloadVMTimeInMs != null) 'reloadVMTimeInMs': reloadVMTimeInMs,
-          },
-        );
+         eventName: DashEvent.hotRunnerInfo,
+         eventData: {
+           'label': label,
+           'targetPlatform': targetPlatform,
+           'sdkName': sdkName,
+           'emulator': emulator,
+           'fullRestart': fullRestart,
+           'reason': ?reason,
+           'finalLibraryCount': ?finalLibraryCount,
+           'syncedLibraryCount': ?syncedLibraryCount,
+           'syncedClassesCount': ?syncedClassesCount,
+           'syncedProceduresCount': ?syncedProceduresCount,
+           'syncedBytes': ?syncedBytes,
+           'invalidatedSourcesCount': ?invalidatedSourcesCount,
+           'transferTimeInMs': ?transferTimeInMs,
+           'overallTimeInMs': ?overallTimeInMs,
+           'compileTimeInMs': ?compileTimeInMs,
+           'findInvalidatedTimeInMs': ?findInvalidatedTimeInMs,
+           'scannedSourcesCount': ?scannedSourcesCount,
+           'reassembleTimeInMs': ?reassembleTimeInMs,
+           'reloadVMTimeInMs': ?reloadVMTimeInMs,
+         },
+       );
 
   /// Event that is emitted periodically to report the number of times each lint
   /// has been enabled.
@@ -873,16 +922,11 @@ final class Event {
   /// * [count] - the number of options files in which the lint was enabled.
   ///
   /// * [name] - the name of the lint.
-  Event.lintUsageCount({
-    required int count,
-    required String name,
-  }) : this._(
-          eventName: DashEvent.lintUsageCount,
-          eventData: {
-            'count': count,
-            'name': name,
-          },
-        );
+  Event.lintUsageCount({required int count, required String name})
+    : this._(
+        eventName: DashEvent.lintUsageCount,
+        eventData: {'count': count, 'name': name},
+      );
 
   /// Event that is emitted periodically to report the amount of memory being
   /// used.
@@ -897,18 +941,125 @@ final class Event {
   ///
   /// * [mbPerSec] - the number of megabytes of memory that were added or
   ///   subtracted per second since the last report.
-  Event.memoryInfo({
-    required int rss,
-    int? periodSec,
-    double? mbPerSec,
+  Event.memoryInfo({required int rss, int? periodSec, double? mbPerSec})
+    : this._(
+        eventName: DashEvent.memoryInfo,
+        eventData: {'rss': rss, 'periodSec': ?periodSec, 'mbPerSec': ?mbPerSec},
+      );
+
+  /// Event that is emitted by the analysis server for each round of a
+  /// `dart migrate` request, which runs the requested steps for the packages
+  /// at one SDK version.
+  ///
+  /// * [fromSdkVersion] - the SDK version the round's packages start at, as
+  ///   its major and minor parts, such as `3.11`.
+  ///
+  /// * [packagesAtStart] - the number of packages in the round when it
+  ///   starts.
+  ///
+  /// * [packagesAtEnd] - the number of packages in the round that haven't
+  ///   stopped when the round ends.
+  ///
+  /// * [failures] - JSON-encoded map from a failure reason code to the number
+  ///   of the round's packages that stopped for it, such as `{"b2":1,"h1":1}`.
+  ///   It's omitted when no package stopped.
+  ///
+  /// * [prepareDurationMs] - the milliseconds spent in the prepare step. It's
+  ///   omitted when the step doesn't run.
+  ///
+  /// * [bumpDurationMs] - the milliseconds spent in the bump step. It's
+  ///   omitted when the step doesn't run.
+  ///
+  /// * [cleanupDurationMs] - the milliseconds spent in the clean up step. It's
+  ///   omitted when the step doesn't run.
+  ///
+  /// * [totalDurationMs] - the milliseconds the whole round took. It can be
+  ///   more than the sum of [prepareDurationMs], [bumpDurationMs] and
+  ///   [cleanupDurationMs] because it also includes work outside those steps,
+  ///   such as validating the round's packages.
+  ///
+  /// * [migrateSessionId] - the same value as the [Event.migrateRun] event of
+  ///   the request the round belongs to.
+  Event.migrateRound({
+    required String fromSdkVersion,
+    required int packagesAtStart,
+    required int packagesAtEnd,
+    String? failures,
+    int? prepareDurationMs,
+    int? bumpDurationMs,
+    int? cleanupDurationMs,
+    required int totalDurationMs,
+    required int migrateSessionId,
   }) : this._(
-          eventName: DashEvent.memoryInfo,
-          eventData: {
-            'rss': rss,
-            if (periodSec != null) 'periodSec': periodSec,
-            if (mbPerSec != null) 'mbPerSec': mbPerSec
-          },
-        );
+         eventName: DashEvent.migrateRound,
+         eventData: {
+           'fromSdkVersion': fromSdkVersion,
+           'packagesAtStart': packagesAtStart,
+           'packagesAtEnd': packagesAtEnd,
+           'failures': ?failures,
+           'prepareDurationMs': ?prepareDurationMs,
+           'bumpDurationMs': ?bumpDurationMs,
+           'cleanupDurationMs': ?cleanupDurationMs,
+           'totalDurationMs': totalDurationMs,
+           'migrateSessionId': migrateSessionId,
+         },
+       );
+
+  /// Event that is emitted by the analysis server once for each `dart migrate`
+  /// request.
+  ///
+  /// * [fromSdkVersion] - the lowest SDK version the requested packages start
+  ///   at, as its major and minor parts, such as `3.11`. It's omitted when no
+  ///   package declares a supported minimum SDK version.
+  ///
+  /// * [toSdkVersion] - the SDK version the request migrates to, as its major
+  ///   and minor parts. It's omitted when there's no version to migrate to.
+  ///
+  /// * [targetSdk] - whether `--target-sdk` was passed.
+  ///
+  /// * [prepare] - whether the prepare step runs.
+  ///
+  /// * [bump] - whether the bump step runs.
+  ///
+  /// * [cleanup] - whether the clean up step runs.
+  ///
+  /// * [apply] - whether `--apply` was passed, rather than `--dry-run`.
+  ///
+  /// * [durationMs] - the milliseconds the server spent on the migration.
+  ///
+  /// * [cleanupCheckDurationMs] - the milliseconds spent looking for clean up
+  ///   fixes that are listed without being applied. It's omitted when there's
+  ///   no such check.
+  ///
+  /// * [migrateSessionId] - the time the migration started, in milliseconds
+  ///   since the epoch, which groups the [Event.migrateRound] events to this
+  ///   [Event.migrateRun].
+  Event.migrateRun({
+    String? fromSdkVersion,
+    String? toSdkVersion,
+    required bool targetSdk,
+    required bool prepare,
+    required bool bump,
+    required bool cleanup,
+    required bool apply,
+    required int durationMs,
+    int? cleanupCheckDurationMs,
+    required int migrateSessionId,
+  }) : this._(
+         eventName: DashEvent.migrateRun,
+         eventData: {
+           'fromSdkVersion': ?fromSdkVersion,
+           'toSdkVersion': ?toSdkVersion,
+           'targetSdk': targetSdk,
+           'prepare': prepare,
+           'bump': bump,
+           'cleanup': cleanup,
+           'apply': apply,
+           'durationMs': durationMs,
+           'cleanupCheckDurationMs': ?cleanupCheckDurationMs,
+           'migrateSessionId': migrateSessionId,
+         },
+       );
 
   /// Event that is emitted periodically to report the performance of analyzer
   /// plugins when handling requests.
@@ -925,13 +1076,13 @@ final class Event {
     required String method,
     required String pluginId,
   }) : this._(
-          eventName: DashEvent.pluginRequest,
-          eventData: {
-            'duration': duration,
-            'method': method,
-            'pluginId': pluginId,
-          },
-        );
+         eventName: DashEvent.pluginRequest,
+         eventData: {
+           'duration': duration,
+           'method': method,
+           'pluginId': pluginId,
+         },
+       );
 
   /// Event that is emitted periodically to report information about how _new_
   /// analyzer plugins are used.
@@ -952,15 +1103,15 @@ final class Event {
     required String fixCounts,
     required String assistCounts,
   }) : this._(
-          eventName: DashEvent.plugins,
-          eventData: {
-            'count': count,
-            'lintRuleCounts': lintRuleCounts,
-            'warningRuleCounts': warningRuleCounts,
-            'fixCounts': fixCounts,
-            'assistCounts': assistCounts,
-          },
-        );
+         eventName: DashEvent.plugins,
+         eventData: {
+           'count': count,
+           'lintRuleCounts': lintRuleCounts,
+           'warningRuleCounts': warningRuleCounts,
+           'fixCounts': fixCounts,
+           'assistCounts': assistCounts,
+         },
+       );
 
   /// Event that is emitted periodically to report the frequency with which a
   /// given _legacy_ analyzer plugin has been used.
@@ -977,13 +1128,9 @@ final class Event {
     required String enabled,
     required String pluginId,
   }) : this._(
-          eventName: DashEvent.pluginUse,
-          eventData: {
-            'count': count,
-            'enabled': enabled,
-            'pluginId': pluginId,
-          },
-        );
+         eventName: DashEvent.pluginUse,
+         eventData: {'count': count, 'enabled': enabled, 'pluginId': pluginId},
+       );
 
   /// Event that is emitted when `pub get` is run.
   ///
@@ -998,13 +1145,13 @@ final class Event {
     required String version,
     required String dependencyType,
   }) : this._(
-          eventName: DashEvent.pubGet,
-          eventData: {
-            'packageName': packageName,
-            'version': version,
-            'dependencyType': dependencyType,
-          },
-        );
+         eventName: DashEvent.pubGet,
+         eventData: {
+           'packageName': packageName,
+           'version': version,
+           'dependencyType': dependencyType,
+         },
+       );
 
   /// Event that is emitted on shutdown to report information about the whole
   /// session for which the analysis server was running.
@@ -1023,22 +1170,38 @@ final class Event {
   /// * [parameters] - the names of the parameters passed to the `initialize`
   ///   request, or an empty string if the `initialize` request was not sent
   ///   or if there were no parameters given.
+  ///
+  /// * [ideName] - the name of the IDE, e.g. IntelliJ IDEA.
+  ///
+  /// * [ideVersion] - the version of the IDE platform.
+  ///
+  /// * [pluginName] - the name of the plugin, e.g. Dart.
+  ///
+  /// * [pluginVersion] - the version of the plugin.
   Event.serverSession({
     required String clientId,
     required String clientVersion,
     required int duration,
     required String flags,
     required String parameters,
+    String ideName = '',
+    String ideVersion = '',
+    String pluginName = '',
+    String pluginVersion = '',
   }) : this._(
-          eventName: DashEvent.serverSession,
-          eventData: {
-            'clientId': clientId,
-            'clientVersion': clientVersion,
-            'duration': duration,
-            'flags': flags,
-            'parameters': parameters,
-          },
-        );
+         eventName: DashEvent.serverSession,
+         eventData: {
+           'clientId': clientId,
+           'clientVersion': clientVersion,
+           'duration': duration,
+           'flags': flags,
+           'ideName': ideName,
+           'ideVersion': ideVersion,
+           'pluginName': pluginName,
+           'pluginVersion': pluginVersion,
+           'parameters': parameters,
+         },
+       );
 
   /// Event that is emitted periodically to report the number of times the
   /// severity of a diagnostic was changed in the analysis options file.
@@ -1051,12 +1214,9 @@ final class Event {
     required String diagnostic,
     required String adjustments,
   }) : this._(
-          eventName: DashEvent.severityAdjustment,
-          eventData: {
-            'diagnostic': diagnostic,
-            'adjustments': adjustments,
-          },
-        );
+         eventName: DashEvent.severityAdjustment,
+         eventData: {'diagnostic': diagnostic, 'adjustments': adjustments},
+       );
 
   /// Event that is emitted by `package:unified_analytics` when
   /// the user takes action when prompted with a survey.
@@ -1065,29 +1225,21 @@ final class Event {
   ///
   /// * [status] - the string identifier for a given `SurveyButton` under the
   ///   `action` field.
-  Event.surveyAction({
-    required String surveyId,
-    required String status,
-  }) : this._(
-          eventName: DashEvent.surveyAction,
-          eventData: {
-            'surveyId': surveyId,
-            'status': status,
-          },
-        );
+  Event.surveyAction({required String surveyId, required String status})
+    : this._(
+        eventName: DashEvent.surveyAction,
+        eventData: {'surveyId': surveyId, 'status': status},
+      );
 
   /// Event that is emitted by `package:unified_analytics` when the user has
   /// been shown a survey.
   ///
   /// * [surveyId] - the unique ID for a given survey.
-  Event.surveyShown({
-    required String surveyId,
-  }) : this._(
-          eventName: DashEvent.surveyShown,
-          eventData: {
-            'surveyId': surveyId,
-          },
-        );
+  Event.surveyShown({required String surveyId})
+    : this._(
+        eventName: DashEvent.surveyShown,
+        eventData: {'surveyId': surveyId},
+      );
 
   /// Event that records how long a given process takes to complete.
   ///
@@ -1109,14 +1261,14 @@ final class Event {
     required int elapsedMilliseconds,
     String? label,
   }) : this._(
-          eventName: DashEvent.timing,
-          eventData: {
-            'workflow': workflow,
-            'variableName': variableName,
-            'elapsedMilliseconds': elapsedMilliseconds,
-            if (label != null) 'label': label,
-          },
-        );
+         eventName: DashEvent.timing,
+         eventData: {
+           'workflow': workflow,
+           'variableName': variableName,
+           'elapsedMilliseconds': elapsedMilliseconds,
+           'label': ?label,
+         },
+       );
 
   /// An event that is sent from the Dart MCP server.
   ///
@@ -1127,22 +1279,49 @@ final class Event {
   ///
   /// The [type] identifies the kind of event this is, and [additionalData] is
   /// the actual data for the event.
+  ///
+  /// The [agentPlugin] is optional and is the name of the agent plugin that is
+  /// using the MCP server.
   Event.dartMCPEvent({
     required String client,
     required String clientVersion,
     required String serverVersion,
     required String type,
+    String? agentPlugin,
     CustomMetrics? additionalData,
   }) : this._(
-          eventName: DashEvent.dartMCPEvent,
-          eventData: {
-            'client': client,
-            'clientVersion': clientVersion,
-            'serverVersion': serverVersion,
-            'type': type,
-            ...?additionalData?.toMap(),
-          },
-        );
+         eventName: DashEvent.dartMCPEvent,
+         eventData: {
+           'client': client,
+           'clientVersion': clientVersion,
+           'serverVersion': serverVersion,
+           'type': type,
+           'agentPlugin': ?agentPlugin,
+           ...?additionalData?.toMap(),
+         },
+       );
+
+  /// An event that is sent from package:skills.
+  ///
+  /// The [version] is the version of the skills package.
+  ///
+  /// The [type] identifies the kind of event this is, and [additionalData] is
+  /// the actual data for the event.
+  ///
+  /// See https://github.com/dart-lang/ai/tree/main/pkgs/skills for the actual
+  /// events sent by this package.
+  Event.packageSkillsEvent({
+    required String version,
+    required String type,
+    CustomMetrics? additionalData,
+  }) : this._(
+         eventName: DashEvent.packageSkillsEvent,
+         eventData: {
+           'version': version,
+           'type': type,
+           ...?additionalData?.toMap(),
+         },
+       );
 
   @override
   int get hashCode => Object.hash(eventName, jsonEncode(eventData));
@@ -1155,10 +1334,8 @@ final class Event {
       _compareEventData(other.eventData, eventData);
 
   /// Converts an instance of [Event] to JSON.
-  String toJson() => jsonEncode({
-        'eventName': eventName.label,
-        'eventData': eventData,
-      });
+  String toJson() =>
+      jsonEncode({'eventName': eventName.label, 'eventData': eventData});
 
   @override
   String toString() => toJson();
@@ -1195,18 +1372,14 @@ final class Event {
 
       // Ensure that `eventName` is a string and a valid label and `eventData`
       // is a nested object.
-      if (jsonMap
-          case {
-            'eventName': final String eventName,
-            'eventData': final Map<String, Object?> eventData,
-          }) {
+      if (jsonMap case {
+        'eventName': final String eventName,
+        'eventData': final Map<String, Object?> eventData,
+      }) {
         final dashEvent = DashEvent.fromLabel(eventName);
         if (dashEvent == null) return null;
 
-        return Event._(
-          eventName: dashEvent,
-          eventData: eventData,
-        );
+        return Event._(eventName: dashEvent, eventData: eventData);
       }
 
       return null;
@@ -1226,4 +1399,107 @@ abstract base class CustomMetrics {
   ///
   /// This must be a JSON-encodable [Map].
   Map<String, Object> toMap();
+}
+
+/// Public helper in unified_analytics to sort and chunk dependencies.
+///
+/// Respects GA4's 100-character limit per parameter and 25-parameter limit
+/// per event.
+///
+/// To eliminate alphabetical bias (e.g., always omitting packages starting
+/// with 'z' when exceeding the 20-chunk cap) while preventing ecosystem-wide
+/// starvation of specific package names across projects, dependencies are
+/// sorted deterministically using a 32-bit FNV-1a hash salted with the
+/// project's canonical dependency set.
+///
+/// This ensures:
+/// 1. **Cross-Machine Stability**: Identical dependency sets always produce the
+///    exact same deterministic chunk payload across developers and CI runs.
+/// 2. **Cross-Project Diversity**: Different projects produce different hash
+///    permutations, ensuring no package is globally starved across the
+///    ecosystem under truncation.
+/// 3. **Zero PII**: Salt is derived strictly from public package names without
+///    relying on local paths, usernames, or private project identifiers.
+@visibleForTesting
+Map<String, String> chunkDependencies(Set<String> deps) {
+  if (deps.isEmpty) return const {};
+
+  // Compute a deterministic project-level salt from the canonical
+  // (alphabetically sorted) dependency set.
+  final sortedBase = deps.toList()..sort();
+  var setSalt = 2166136261;
+  for (final dep in sortedBase) {
+    setSalt = _fnv1a(dep, setSalt);
+  }
+
+  // Sort deterministically by salted FNV-1a hash value. Fall back to
+  // alphabetical comparison if there is a hash collision to guarantee absolute
+  // determinism.
+  final sortedDeps = deps.toList()
+    ..sort((a, b) {
+      final hashA = _fnv1a(a, setSalt);
+      final hashB = _fnv1a(b, setSalt);
+      if (hashA != hashB) {
+        return hashA.compareTo(hashB);
+      }
+      return a.compareTo(b);
+    });
+
+  final chunks = <String, String>{};
+  var currentChunk = <String>[];
+  var currentLength = 0;
+  var chunkIndex = 0;
+
+  // We have a maximum of 25 parameters per event in GA4. Standard event
+  // parameters (name, enabledExperiments, exitCode, pubspec_has_flutter_sdk)
+  // take up to 4 slots, leaving 21 slots. Capping at 20 chunks guarantees
+  // safety.
+  const maxChunks = 20;
+
+  for (final dep in sortedDeps) {
+    // Guard: Skip package names that are somehow longer than 100 characters
+    // to prevent violating GA4's value length limit.
+    if (dep.length > 100) continue;
+
+    final lengthToAdd = dep.length + (currentChunk.isEmpty ? 0 : 1);
+    if (currentLength + lengthToAdd > 100) {
+      chunks['pubspec_dep_$chunkIndex'] = currentChunk.join(',');
+      chunkIndex++;
+
+      // Stop adding chunks if we reach the GA4 parameter count safety limit
+      if (chunkIndex >= maxChunks) {
+        currentChunk = const [];
+        break;
+      }
+
+      currentChunk = [dep];
+      currentLength = dep.length;
+    } else {
+      currentChunk.add(dep);
+      currentLength += lengthToAdd;
+    }
+  }
+
+  if (currentChunk.isNotEmpty && chunkIndex < maxChunks) {
+    chunks['pubspec_dep_$chunkIndex'] = currentChunk.join(',');
+  }
+
+  return chunks;
+}
+
+/// Computes a deterministic 32-bit FNV-1a hash of a string with an optional
+/// seed.
+///
+/// This is used to shuffle dependency names in a stable, pseudo-random
+/// way to eliminate alphabetical and global package bias when sampling packages
+/// for telemetry while maintaining 100% determinism across runs.
+int _fnv1a(String s, [int seed = 2166136261]) {
+  var hash = seed;
+  for (var i = 0; i < s.length; i++) {
+    hash ^= s.codeUnitAt(i);
+    // Split the multiplication to prevent exceeding the 53-bit safe integer
+    // limit on the web.
+    hash = (((hash & 0xff) << 24) + (hash * 403)) & 0xffffffff;
+  }
+  return hash;
 }

@@ -7,7 +7,6 @@ import 'package:meta/meta.dart';
 
 import '../base.dart';
 import '../visitors.dart';
-import 'code.dart';
 import 'expression.dart';
 import 'type_reference.dart';
 
@@ -98,9 +97,6 @@ class Reference extends Expression implements Spec {
   );
 
   @override
-  Expression get expression => CodeExpression(Code.scope((a) => a(this)));
-
-  @override
   String toString() =>
       (newBuiltValueToStringHelper('Reference')
             ..add('url', url)
@@ -109,9 +105,8 @@ class Reference extends Expression implements Spec {
 
   /// Returns as a [TypeReference], which allows adding generic type parameters.
   Reference get type => TypeReference(
-    (b) =>
-        b
-          ..url = url
-          ..symbol = symbol,
+    (b) => b
+      ..url = url
+      ..symbol = symbol,
   );
 }

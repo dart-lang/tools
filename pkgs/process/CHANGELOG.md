@@ -1,3 +1,10 @@
+## 5.0.7-wip
+
+## 5.0.6
+
+* Add an example app.
+* Fix `getExecutablePath()` to support forward slashes on Windows.
+
 ## 5.0.5
 
 * Fix mixtures of parentheses and spaces in windows command paths.

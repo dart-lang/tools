@@ -7,6 +7,7 @@ import 'base.dart';
 import 'specs/class.dart';
 import 'specs/code.dart';
 import 'specs/constructor.dart';
+import 'specs/control.dart';
 import 'specs/directive.dart';
 import 'specs/enum.dart';
 import 'specs/expression.dart';
@@ -16,6 +17,7 @@ import 'specs/field.dart';
 import 'specs/library.dart';
 import 'specs/method.dart';
 import 'specs/mixin.dart';
+import 'specs/pattern.dart';
 import 'specs/reference.dart';
 import 'specs/type_function.dart';
 import 'specs/type_record.dart';
@@ -51,7 +53,7 @@ StringSink visitAll<T>(
 }
 
 class DartEmitter extends Object
-    with CodeEmitter, ExpressionEmitter
+    with CodeEmitter, ExpressionEmitter, PatternEmitter, ControlEmitter
     implements SpecVisitor<StringSink> {
   @override
   final Allocator allocator;
@@ -169,7 +171,7 @@ class DartEmitter extends Object
       out.writeln();
     }
     _visitMethods(spec.methods, out);
-    out.writeln(' }');
+    out.writeln('}');
     return out;
   }
 
@@ -186,7 +188,12 @@ class DartEmitter extends Object
     }
     out.write('mixin ${spec.name}');
     visitTypeParameters(spec.types.map((r) => r.type), out);
-    if (spec.on != null) {
+    if (spec.onTypes.isNotEmpty) {
+      out.write(' on ');
+      visitAll<Reference>(spec.onTypes, out, (r) {
+        r.type.accept(this, out);
+      }, ',');
+    } else if (spec.on != null) {
       out.write(' on ');
       spec.on!.type.accept(this, out);
     }
@@ -198,13 +205,13 @@ class DartEmitter extends Object
           ',',
         );
     }
-    out.write('  {');
+    out.write(' {');
     for (var f in spec.fields) {
       visitField(f, out);
       out.writeln();
     }
     _visitMethods(spec.methods, out);
-    out.write('  }');
+    out.write('}');
     return out;
   }
 
@@ -292,9 +299,9 @@ class DartEmitter extends Object
         spec.body!.accept(this, output);
         output.write(';');
       } else {
-        output.write(' { ');
+        output.write(' {');
         spec.body!.accept(this, output);
-        output.write(' }');
+        output.write('}');
       }
     } else {
       output.write(';');
@@ -326,7 +333,7 @@ class DartEmitter extends Object
       out.writeln();
     }
     _visitMethods(spec.methods, out);
-    out.writeln(' }');
+    out.writeln('}');
     return out;
   }
 
@@ -480,20 +487,6 @@ class DartEmitter extends Object
         ..writeln();
     }
 
-    if (spec.ignoreForFile.isNotEmpty) {
-      final ignores = spec.ignoreForFile.toList()..sort();
-      final lines = ['// ignore_for_file: ${ignores.first}'];
-      for (var ignore in ignores.skip(1)) {
-        if (lines.last.length + 2 + ignore.length > 80) {
-          lines.add('// ignore_for_file: $ignore');
-        } else {
-          lines[lines.length - 1] = '${lines.last}, $ignore';
-        }
-      }
-      lines.forEach(output.writeln);
-      output.writeln();
-    }
-
     // Process the body first in order to prime the allocators.
     final body = StringBuffer();
     for (final spec in spec.body) {
@@ -503,16 +496,17 @@ class DartEmitter extends Object
       }
     }
 
-    spec.docs.forEach(output.writeln);
+    final header = StringBuffer();
+    spec.docs.forEach(header.writeln);
     for (var a in spec.annotations) {
-      visitAnnotation(a, output);
+      visitAnnotation(a, header);
     }
     if (spec.name != null) {
-      output.write('library ${spec.name!};');
+      header.write('library ${spec.name!};');
     } else if (spec.annotations.isNotEmpty || spec.docs.isNotEmpty) {
       // An explicit _unnamed_ library directive is only required if there are
       // annotations or doc comments on the library.
-      output.write('library;');
+      header.write('library;');
     }
 
     final directives = <Directive>[...allocator.imports, ...spec.directives];
@@ -521,12 +515,32 @@ class DartEmitter extends Object
       directives.sort();
     }
 
-    Directive? previous;
-    if (directives.any((d) => d.as?.startsWith('_') ?? false)) {
-      output.writeln(
-        '// ignore_for_file: no_leading_underscores_for_library_prefixes',
-      );
+    final ignores = [
+      ...spec.ignoreForFile,
+      if (directives.any((d) => d.as?.startsWith('_') ?? false))
+        'no_leading_underscores_for_library_prefixes',
+    ];
+
+    if (ignores.isNotEmpty) {
+      ignores.sort();
+      const prefix = '// ignore_for_file: ';
+      final lines = [StringBuffer(prefix)..write(ignores.first)];
+      for (var ignore in ignores.skip(1)) {
+        if (lines.last.length + 2 + ignore.length > 80) {
+          lines.add(StringBuffer(prefix)..write(ignore));
+        } else {
+          lines.last
+            ..write(', ')
+            ..write(ignore);
+        }
+      }
+      lines.forEach(output.writeln);
+      output.writeln();
     }
+
+    output.write(header);
+
+    Directive? previous;
     for (final directive in directives) {
       if (_newLineBetween(orderDirectives, previous, directive)) {
         // Note: dartfmt handles creating new lines between directives.
@@ -735,24 +749,24 @@ class DartEmitter extends Object
       if (spec.modifier != null) {
         switch (spec.modifier!) {
           case MethodModifier.async:
-            output.write(' async ');
+            output.write(' async');
             break;
           case MethodModifier.asyncStar:
-            output.write(' async* ');
+            output.write(' async*');
             break;
           case MethodModifier.syncStar:
-            output.write(' sync* ');
+            output.write(' sync*');
             break;
         }
       }
       if (_isLambdaMethod(spec)) {
         output.write(' => ');
       } else {
-        output.write(' { ');
+        output.write(' {');
       }
       spec.body!.accept(this, output);
       if (!_isLambdaMethod(spec)) {
-        output.write(' } ');
+        output.write('}');
       }
     } else {
       output.write(';');
@@ -869,7 +883,7 @@ class DartEmitter extends Object
           ', ',
         );
     }
-    out.write(' { ');
+    out.write(' {');
     for (var v in spec.values) {
       v.docs.forEach(out.writeln);
       for (var a in v.annotations) {
@@ -922,7 +936,7 @@ class DartEmitter extends Object
       out.writeln();
     }
     _visitMethods(spec.methods, out);
-    out.writeln(' }');
+    out.writeln('}');
     return out;
   }
 }

@@ -1,3 +1,24 @@
+## 5.0.0
+
+- Run `dart format`.
+- Update `fetch` requests so they can be sent from contexts where the `window` is
+  not available.
+- **Breaking**: Validate `Origin` and `Sec-Fetch-Site` headers in `SseHandler`
+  before accepting SSE connections or `POST` messages, and add an `originCheck`
+  parameter to configure permitted cross-origin callers. Non-loopback
+  cross-origin callers (including TLS-terminating or `Host`-rewriting reverse
+  proxies and browser extensions) must now configure `originCheck`.
+- Generate client IDs using `Random.secure()` with 192 bits of entropy.
+
+## 4.2.0
+
+- Update the minimum Dart SDK version to `3.11.0`.
+- Handle out of order disconnects and reconnects.
+  - Allow SSE connections to be reused if not in a keep alive period.
+  - Allow a debounce period after connections to ignore disconnects which may be
+    from prior connections.
+  - Add logging when messages are received out of order.
+
 ## 4.1.8
 
 - Simplify the format of client ID strings.

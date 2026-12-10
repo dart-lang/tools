@@ -145,6 +145,7 @@ void main() {
         expect(
             await list('deep/**/?/?'),
             unorderedEquals([
+              p.join('deep', 'a', 'b'),
               p.join('deep', 'a', 'b', 'c'),
               p.join('deep', 'a', 'b', 'c', 'd')
             ]));
@@ -312,6 +313,12 @@ void main() {
             equals([p.join('foo', 'baz', 'qux')]));
         expect(await list('foo/{BAR,BAZ}/qux', caseSensitive: false),
             equals([p.join('foo', 'baz', 'qux')]));
+      });
+    });
+
+    group('options expansion limit', () {
+      test('throws FormatException when options expansion exceeds limit', () {
+        expect(() => list('{a,b}' * 14), throwsFormatException);
       });
     });
   });

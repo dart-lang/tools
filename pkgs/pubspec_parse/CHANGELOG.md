@@ -1,6 +1,27 @@
-## 1.6.0-wip
+## 1.7.1-wip
+
+- Fix `HostedDetails` `==` and `hashCode` throwing a null check error when the
+  object has no declared name and was not created by `Pubspec.parse`, for
+  example `HostedDetails(null, uri)` or `HostedDetails.fromJson('<url>')`.
+
+## 1.7.0
+
+- Added `tagPattern` and `version` fields to `GitDependency`, to support the
+  `tag_pattern` key for git dependencies introduced in Dart 3.9.
+- Added a usage example.
+- Fix `Pubspec.fromJson` with `lenient: true` to preserve the input `Map`
+  (`YamlMap`) when `name` is invalid or missing.
+- Preserve nested `Map` (`YamlMap`) keys and spans when `git` or `hosted`
+  dependency shorthands fail to parse or when `Pubspec.fromJson` is called with
+  a non-`YamlMap` `Map`.
+- Added fields to `Pubspec`: `falseSecrets`, `hooks`, `platforms`.
+- Added `version` to `PathDependency`, exposing the constraint from an
+  accompanying `version` key instead of silently discarding it.
+
+## 1.6.0
 
 - Added `toJson` method to `Pubspec` to serialize the object back to a `Map`.
+- Parse `HostedDetails.url` as a non-git URI.
 - Require Dart 3.8
 - Fix analysis issues caused by new lints.
 

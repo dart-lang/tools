@@ -23,6 +23,36 @@ String get dateStamp {
   return FixedDateTimeFormatter('YYYY-MM-DD').encode(clock.now());
 }
 
+/// Returns `true` if analytics are suppressed based on the environment variable
+/// `DASH__SUPPRESS_ANALYTICS`.
+///
+/// Returns `true` if the variable is exactly `"true"`, `false` if it is exactly
+/// `"false"`, and [defaultValue] otherwise, including when it's unset.
+bool areAnalyticsSuppressed({bool defaultValue = false}) =>
+    areAnalyticsSuppressedIn(
+      io.Platform.environment,
+      defaultValue: defaultValue,
+    );
+
+/// Returns whether [environment] suppresses analytics through the
+/// `DASH__SUPPRESS_ANALYTICS` variable.
+///
+/// Returns `true` if the variable is exactly `"true"`, `false` if it is exactly
+/// `"false"`, and [defaultValue] otherwise, including when it's unset. This is
+/// the same parsing as [areAnalyticsSuppressed].
+///
+/// Unlike [areAnalyticsSuppressed], which always reads the real process
+/// environment, this is useful for tools that read an overridable or injected
+/// environment map (for example, to allow overriding it in tests).
+bool areAnalyticsSuppressedIn(
+  Map<String, String> environment, {
+  bool defaultValue = false,
+}) {
+  final value = environment[DashEnvVar.suppressAnalytics.name];
+  // Fallback to `defaultValue` if the value in ENV is invalid.
+  return (value == null ? null : bool.tryParse(value)) ?? defaultValue;
+}
+
 /// Reads in a directory and returns `true` if write permissions are enabled.
 ///
 /// Uses the [FileStat] method `modeString()` to return a string in the form
@@ -77,20 +107,84 @@ Map<String, Object?> generateRequestBody({
   required Map<String, Object?> eventData,
   required UserProperty userProperty,
   required String? enabledFeatures,
-}) =>
+}) => <String, Object?>{
+  'client_id': clientId,
+  'events': <Map<String, Object?>>[
     <String, Object?>{
-      'client_id': clientId,
-      'events': <Map<String, Object?>>[
-        <String, Object?>{
-          'name': eventName.label,
-          'params': {
-            ...eventData,
-            if (enabledFeatures != null) 'enabled_features': enabledFeatures,
-          },
-        }
-      ],
-      'user_properties': userProperty.preparePayload()
-    };
+      'name': eventName.label,
+      'params': {...eventData, 'enabled_features': ?enabledFeatures},
+    },
+  ],
+  'user_properties': userProperty.preparePayload(),
+};
+
+/// Returns a Map of environment variables that should be included in processes
+/// that spawn a Dash sub-tool.
+///
+/// Sets `DASH__TOOL` to the label of the root tool, the user's entry point,
+/// resolved for [currentTool]. A shared component therefore passes on its own
+/// root tool, never itself. If no root tool resolves, `DASH__TOOL` is left out,
+/// even if this process inherited a value for it.
+///
+/// [fallbackRootTool] is used as the root tool when `DASH__TOOL` doesn't name
+/// a valid one, resolved the same way as in the `Analytics` factories and
+/// `resolveRootTool`: `DASH__TOOL`, then [fallbackRootTool], then
+/// [currentTool]. A shared component can't be a root tool and is ignored.
+///
+/// Unlike the `Analytics` factories, passing a shared component as
+/// [fallbackRootTool] is not an error here and does not assert: building the
+/// environment for a child process must not fail, so the fallback is simply
+/// ignored and the root resolves from `DASH__TOOL` or [currentTool] instead.
+Map<String, String> getEnvironment({
+  required DashTool currentTool,
+  DashTool? fallbackRootTool,
+  bool suppressAnalytics = false,
+}) => getEnvironmentIn(
+  io.Platform.environment,
+  currentTool: currentTool,
+  fallbackRootTool: fallbackRootTool,
+  suppressAnalytics: suppressAnalytics,
+);
+
+/// Returns the variables to pass to a Dash sub-tool, starting from
+/// [environment].
+///
+/// Builds the map the same way as [getEnvironment].
+///
+/// This isn't exported from the package. Production code should call
+/// [getEnvironment], which always reads the real process environment.
+Map<String, String> getEnvironmentIn(
+  Map<String, String> environment, {
+  required DashTool currentTool,
+  DashTool? fallbackRootTool,
+  bool suppressAnalytics = false,
+}) {
+  final rootTool = resolveRootToolIn(
+    environment,
+    tool: currentTool,
+    // A shared component can't be a root tool; ignore such a fallback rather
+    // than letting it trip the contract assert in resolveRootToolIn. This is
+    // deliberately more permissive than the Analytics factories: producing
+    // the child process environment must not fail (see getEnvironment).
+    fallbackRootTool: fallbackRootTool != null && fallbackRootTool.canBeRootTool
+        ? fallbackRootTool
+        : null,
+  );
+  final result = {
+    ...environment,
+    DashEnvVar.suppressAnalytics.name: areAnalyticsSuppressedIn(
+      environment,
+      defaultValue: suppressAnalytics,
+    ).toString(),
+  };
+  if (rootTool != null) {
+    result[DashEnvVar.tool.name] = rootTool.label;
+  } else {
+    // Don't pass on an inherited value that isn't a valid root tool.
+    result.remove(DashEnvVar.tool.name);
+  }
+  return result;
+}
 
 /// This will use environment variables to get the user's
 /// home directory where all the directory will be created that will
@@ -221,8 +315,9 @@ String parseDartSDKVersion(String versionString) {
   final justVersion = versionString.split(' ')[0];
 
   // For non-stable versions, this regex will include build information
-  return justVersion.replaceFirstMapped(RegExp(r'(\d+\.\d+\.\d+)(.+)'),
-      (Match match) {
+  return justVersion.replaceFirstMapped(RegExp(r'(\d+\.\d+\.\d+)(.+)'), (
+    Match match,
+  ) {
     final noFlutter = match[2]!.replaceAll('.flutter-', ' ');
     return '${match[1]} (build ${match[1]}$noFlutter)'.trim();
   });
@@ -260,10 +355,108 @@ bool surveySnoozedOrDismissed(
   if (!persistedSurveyObj.snoozed) return true;
 
   // Find how many minutes has elapsed from the timestamp and now
-  final minutesElapsed =
-      clock.now().difference(persistedSurveyObj.timestamp).inMinutes;
+  final minutesElapsed = clock
+      .now()
+      .difference(persistedSurveyObj.timestamp)
+      .inMinutes;
 
   return survey.snoozeForMinutes > minutesElapsed;
+}
+
+/// Returns the top-level tool from the environment variable `DASH__TOOL`.
+///
+/// If the environment variable is set, valid, and names a tool that
+/// [DashTool.canBeRootTool], return the corresponding [DashTool]. Otherwise,
+/// return the [current] tool.
+///
+/// Deprecated: tools no longer need to read `DASH__TOOL` themselves. Pass the
+/// tool's own [DashTool] to `Analytics`, which resolves the root tool, and
+/// use [getEnvironment] to pass the root tool on to child processes.
+@Deprecated(
+  'Pass your own tool to Analytics, which resolves the root tool from '
+  'DASH__TOOL, and use getEnvironment() for child processes.',
+)
+DashTool topLevelTool({required DashTool current}) =>
+    topLevelToolIn(io.Platform.environment, current: current);
+
+/// Returns the top-level tool named by the `DASH__TOOL` variable in
+/// [environment].
+///
+/// Resolves the tool the same way as [topLevelTool].
+///
+/// This isn't exported from the package. It exists so that the deprecated
+/// [topLevelTool] can be tested without the real process environment.
+DashTool topLevelToolIn(
+  Map<String, String> environment, {
+  required DashTool current,
+}) => resolveRootToolIn(environment, tool: current) ?? current;
+
+/// Resolves the root tool, the user's entry point, for events sent by [tool].
+///
+/// The root tool decides opt-in status and consent. Only a [DashTool] that
+/// [DashTool.canBeRootTool] can be the root tool. Resolves, in order:
+///
+/// 1. The tool named by the `DASH__TOOL` environment variable, if it's set
+///    and valid.
+/// 2. [fallbackRootTool], for callers that can work out the entry point
+///    another way when `DASH__TOOL` isn't set.
+/// 3. [tool] itself.
+///
+/// Returns `null` when [tool] is a shared component and no root tool can be
+/// resolved.
+///
+/// This isn't exported from the package. The `Analytics` factories resolve the
+/// root tool themselves, so tools only need to pass their own `tool` and,
+/// optionally, a `fallbackRootTool`.
+DashTool? resolveRootTool({
+  required DashTool tool,
+  DashTool? fallbackRootTool,
+}) => resolveRootToolIn(
+  io.Platform.environment,
+  tool: tool,
+  fallbackRootTool: fallbackRootTool,
+);
+
+/// Returns the value for the deprecated `tool` user property.
+///
+/// Keeps the value tools sent before `root_tool` and `leaf_tool` existed, so
+/// existing dashboards keep working: a top-level [tool] reports itself, and a
+/// shared component reports its [rootTool]. Falls back to [tool] when there's
+/// no root tool, in which case analytics are disabled and nothing is sent.
+String legacyToolValue({required DashTool tool, required DashTool? rootTool}) =>
+    (tool.canBeRootTool ? tool : rootTool ?? tool).label;
+
+/// Resolves the root tool for events sent by [tool], reading `DASH__TOOL`
+/// from [environment].
+///
+/// Resolves the root tool the same way as [resolveRootTool].
+///
+/// This isn't exported from the package. Production code should call
+/// [resolveRootTool], which always reads the real process environment.
+DashTool? resolveRootToolIn(
+  Map<String, String> environment, {
+  required DashTool tool,
+  DashTool? fallbackRootTool,
+}) {
+  assert(
+    fallbackRootTool == null || fallbackRootTool.canBeRootTool,
+    'fallbackRootTool must be a tool that can be a root tool.',
+  );
+  final toolValue = environment[DashEnvVar.tool.name];
+  if (toolValue != null) {
+    try {
+      final envTool = DashTool.fromLabel(toolValue);
+      // Shared components can never be the root tool.
+      if (envTool.canBeRootTool) return envTool;
+    } on Exception {
+      // Invalid value. Fall through to the fallbacks.
+    }
+  }
+  if (fallbackRootTool != null && fallbackRootTool.canBeRootTool) {
+    return fallbackRootTool;
+  }
+  // Only a tool, not a shared component, can be its own root.
+  return tool.canBeRootTool ? tool : null;
 }
 
 /// Due to some limitations for GA4, this function can be used to
@@ -287,7 +480,8 @@ bool surveySnoozedOrDismissed(
 String truncateStringToLength(String str, int maxLength) {
   if (maxLength <= 0) {
     throw ArgumentError(
-        'The length to truncate a string must be greater than 0');
+      'The length to truncate a string must be greater than 0',
+    );
   }
 
   if (maxLength > str.length) return str;
@@ -300,9 +494,15 @@ String truncateStringToLength(String str, int maxLength) {
 /// The `last_ping` key:value pair has been deprecated, it remains included
 /// for backward compatibility.
 void writeSessionContents({required File sessionFile}) {
-  final now = clock.now();
-  sessionFile.writeAsStringSync('{"session_id": ${now.millisecondsSinceEpoch}, '
-      '"last_ping": ${now.millisecondsSinceEpoch}}');
+  try {
+    final now = clock.now();
+    sessionFile.writeAsStringSync(
+      '{"session_id": ${now.millisecondsSinceEpoch}, '
+      '"last_ping": ${now.millisecondsSinceEpoch}}',
+    );
+  } on Object {
+    // Ignore exceptions and errors.
+  }
 }
 
 /// A UUID generator.

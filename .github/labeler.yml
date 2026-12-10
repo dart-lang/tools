@@ -4,6 +4,10 @@
   - changed-files:
     - any-glob-to-any-file: '.github/**'
 
+'package:api_summary':
+  - changed-files:
+    - any-glob-to-any-file: 'pkgs/api_summary/**'
+
 'package:bazel_worker':
   - changed-files:
     - any-glob-to-any-file: 'pkgs/bazel_worker/**'
@@ -15,6 +19,10 @@
 'package:boolean_selector':
   - changed-files:
     - any-glob-to-any-file: 'pkgs/boolean_selector/**'
+
+'package:boring':
+  - changed-files:
+    - any-glob-to-any-file: 'pkgs/boring/**'
 
 'package:browser_launcher':
   - changed-files:
@@ -108,6 +116,14 @@
   - changed-files:
     - any-glob-to-any-file: 'pkgs/pubspec_parse/**'
 
+'package:sigstore':
+  - changed-files:
+    - any-glob-to-any-file: 'pkgs/sigstore/**'
+
+'package:snippets':
+  - changed-files:
+    - any-glob-to-any-file: 'pkgs/snippets/**'
+
 'package:source_map_stack_trace':
   - changed-files:
     - any-glob-to-any-file: 'pkgs/source_map_stack_trace/**'
@@ -135,6 +151,10 @@
 'package:stream_transform':
   - changed-files:
     - any-glob-to-any-file: 'pkgs/stream_transform/**'
+
+'package:string_scanner':
+  - changed-files:
+    - any-glob-to-any-file: 'pkgs/string_scanner/**'
 
 'package:term_glyph':
   - changed-files:

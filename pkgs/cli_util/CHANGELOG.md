@@ -1,12 +1,59 @@
-## 0.5.0-wip
+## 0.6.2
+
+- Add `flutterExecutable` getter to locate the `flutter` binary.
+
+## 0.6.1
+
+- Add `SelectOption` and `SelectComponentSizing`
+  (`SelectComponentSizing.fixed` and `SelectComponentSizing.fit`) to
+  `package:cli_util/cli_components.dart`.
+- Update `showSingleSelectDialog` and `showMultiSelectDialog` to accept
+  `List<Object /* String|SelectOption */>` along with a `sizing` parameter, and
+  deprecate `maxVisibleItems`.
+- By default, the dialogs will now use the entire screen instead of a fixed
+  size of 5 items (using `SelectComponentSizing.fit`).
+- Allow ANSI SGR styling sequences (`\x1b[...m`) in option labels and
+  descriptions.
+
+## 0.6.0
+
+- **Breaking Change**: `sdkPath` now returns `String?` (returning `null` if no
+  valid Dart SDK can be located).
+- Support robust SDK discovery for AOT-compiled tools (`dart install`,
+  `dart build cli`) probing `Platform.resolvedExecutable`, `DART_ROOT`,
+  `DART_SDK`, system `PATH` (with Flutter wrapper layout awareness), and
+  `FLUTTER_ROOT`.
+- Add `dartExecutable` getter (`String?`) to locate the `dart` binary.
+- Add `isValidSdkPath(String candidatePath)` validation helper.
+
+## 0.5.2
+
+- Add a legend to multiselect dialogs to make the usage more obvious.
+
+## 0.5.1
+
+- Add `showMultiSelectDialog` and `showSingleSelectDialog` to new
+  `cli_components` library, as well as an example.
+- Adds a `package:cli_util/windows_compatibility.dart` library which initially
+  contains just the `Win32AnsiStdin` class. This can be used on Windows to get
+  a stdin stream that forwards arrow keys and other special keys in the way
+  that you'd expect, and converts then to ANSI escape sequences.
+  - Note that this is not a full implementation, and only handles the events
+    that are needed for the CLI components in this package.
+- Increases min SDK constraint to `^3.7.0`.
+
+## 0.5.0
 
 - Add `BaseDirectories` class and deprecate `applicationConfigHome`.
+- Removed unused `package:meta` dependency.
+- Require Dart 3.4.
 
 ## 0.4.2
 
 - Add `sdkPath` getter, deprecate `getSdkPath` function.
+
 * Move to `dart-lang/tools` monorepo.
-  
+
 ## 0.4.1
 
 - Fix a broken link in the readme.
@@ -18,6 +65,7 @@
 - Require Dart 2.19.
 
 ## 0.3.5
+
 - Make `applicationConfigHome` throw an `Exception` when it fails to find a
   configuration folder.
 

@@ -1,5 +1,11 @@
+// Copyright (c) project authors. All rights reserved.
+// Licensed under the MIT license.
+// See LICENSE file in the project root for details.
+
 /// Additional feature tests that aren't based on test data.
 library;
+
+import 'dart:convert';
 
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
@@ -11,6 +17,18 @@ import 'package:test/test.dart';
 
 void main() {
   _testElementSpans();
+
+  test('CDATA parser differential avoids XSS payload hiding (b/536201494)', () {
+    final payload = '<svg><![CDATA[x]]]><img src=1 onerror=alert(1)>]]></svg>';
+    final document = parseFragment(payload);
+
+    final images = document.querySelectorAll('img');
+
+    // Check that <img> wasn't incorrectly swallowed as part of the CDATA block.
+    expect(images, isNotEmpty);
+    expect(images.first.attributes.containsKey('onerror'), isTrue);
+  });
+
   test('doctype is cloneable', () {
     final doc = parse('<!doctype HTML>');
     final doctype = doc.nodes[0] as DocumentType;
@@ -157,6 +175,97 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
     expect(span.text, expectedUrl);
   });
 
+  test('attribute spans with tokenizer parse errors and duplicate attributes',
+      () {
+    final doc = parse(
+      '<div attr=\x00 a="1"b="2" dup="first" dup="second" empty=>',
+      generateSpans: true,
+    );
+    final div = doc.querySelector('div')!;
+    expect(div.attributeSpans!['attr']!.text, 'attr=\x00');
+    expect(div.attributeValueSpans!['attr']!.text, '\x00');
+    expect(div.attributeSpans!['a']!.text, 'a="1"');
+    expect(div.attributeSpans!['b']!.text, 'b="2"');
+    expect(div.attributeSpans!['dup']!.text, 'dup="first"');
+    expect(div.attributeValueSpans!['dup']!.text, 'first');
+    expect(div.attributeSpans!['empty']!.text, 'empty');
+    expect(div.attributeValueSpans!.containsKey('empty'), isFalse);
+  });
+
+  test('foster-parented text spans are updated when merged before table', () {
+    final doc1 = parse('<table>a</tr>b</table>', generateSpans: true);
+    final textNode1 = doc1.body!.nodes.first as Text;
+    expect(textNode1.data, 'ab');
+    expect(textNode1.sourceSpan!.text, 'a</tr>b');
+
+    final doc2 = parse('x<table>a</table>', generateSpans: true);
+    final textNode2 = doc2.body!.nodes.first as Text;
+    expect(textNode2.data, 'xa');
+    expect(textNode2.sourceSpan!.text, 'x<table>a');
+  });
+
+  test('numeric character reference overflowing 64-bit integer returns U+FFFD',
+      () {
+    final parser = HtmlParser(
+      '<!DOCTYPE html><html><head></head><body>'
+      '&#99999999999999999999;&#x10000000000000000;'
+      '</body></html>',
+    );
+    final doc = parser.parse();
+    expect(doc.body!.text, '\uFFFD\uFFFD');
+    expect(
+      parser.errors.map((e) => e.errorCode),
+      contains('illegal-codepoint-for-numeric-entity'),
+    );
+  });
+
+  test('byte input tolerates malformed UTF-8, invalid ASCII, and other codecs',
+      () {
+    final malformedUtf8 = <int>[0x3c, 0x6d, 0x65, 0x74, 0x61, 0x20, 0xea];
+    final doc1 = parse(malformedUtf8);
+    expect(doc1.body, isNotNull);
+
+    final invalidAscii = <int>[
+      ...utf8.encode('<meta charset="ascii"><body>'),
+      0xFF,
+    ];
+    final doc2 = parse(invalidAscii);
+    expect(doc2.body!.text, '\uFFFD');
+
+    final unsupportedMeta = utf8.encode(
+      '<meta charset="windows-1252"><body>hello</body>',
+    );
+    final doc3 = parse(unsupportedMeta);
+    expect(doc3.body!.text, 'hello');
+  });
+
+  test('ParseError.message formats all tokenizer error codes without crashing',
+      () {
+    final expectedCodes = {
+      '</div/>': 'self-closing-flag-on-end-tag',
+      '<div a ': 'expected-end-of-tag-name-but-got-eof',
+      '<div a="1"': 'unexpected-EOF-after-attribute-value',
+    };
+    for (final entry in expectedCodes.entries) {
+      final parser = HtmlParser(entry.key, generateSpans: true);
+      parser.parse();
+      expect(
+        parser.errors.map((e) => e.errorCode),
+        contains(entry.value),
+      );
+      for (final error in parser.errors) {
+        expect(error.message, isNotEmpty);
+        expect(error.toString(), isNotEmpty);
+      }
+    }
+    final eofAfterValue = HtmlParser('<div a="1"', generateSpans: true)
+      ..parse();
+    expect(
+      eofAfterValue.errors.map((e) => e.message),
+      contains('Unexpected end of file after attribute value.'),
+    );
+  });
+
   test('void element innerHTML', () {
     var doc = parse('<div></div>');
     expect(doc.body!.innerHtml, '<div></div>');
@@ -206,7 +315,9 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
 
     test('Escaping attributes', () {
       var e = parseFragment('<div class="a<b>">').firstChild as Element;
-      expect(e.outerHtml, '<div class="a<b>"></div>');
+      expect(e.outerHtml, '<div class="a&lt;b&gt;"></div>');
+      expect(
+          (parseFragment(e.outerHtml).firstChild as Element).className, 'a<b>');
       e = parseFragment('<div class=\'a"b\'>').firstChild as Element;
       expect(e.outerHtml, '<div class="a&quot;b"></div>');
     });
@@ -268,11 +379,13 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
   });
 
   test('Element.text', () {
-    final doc = parseFragment('<div>foo<div>bar</div>baz</div>');
+    final doc = parseFragment('<div>foo<div><br>bar</div>baz<br></div>');
     final e = doc.firstChild!;
     final text = e.firstChild!;
     expect((text as Text).data, 'foo');
     expect(e.text, 'foobarbaz');
+    expect(e.textContent(convertBRsToNewlines: true), 'foo\nbarbaz\n');
+    expect(e.textContent(convertBRsToNewlines: false), 'foobarbaz');
 
     e.text = 'FOO';
     expect(e.nodes.length, 1);
@@ -282,7 +395,7 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
   });
 
   test('Text.text', () {
-    final doc = parseFragment('<div>foo<div>bar</div>baz</div>');
+    final doc = parseFragment('<div>foo<div>bar</div><br>baz</div>');
     final e = doc.firstChild!;
     final text = e.firstChild as Text;
     expect(text.data, 'foo');
@@ -291,6 +404,8 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
     text.text = 'FOO';
     expect(text.data, 'FOO');
     expect(e.text, 'FOObarbaz');
+    expect(e.textContent(convertBRsToNewlines: true), 'FOObar\nbaz');
+    expect(e.textContent(convertBRsToNewlines: false), 'FOObarbaz');
     expect(text.text, 'FOO');
   });
 
@@ -329,6 +444,12 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
       expect(getEncoding('<meta charset="utf-16">'), 'utf-16');
     });
 
+    test('gets encoding from meta charset with whitespace around =', () {
+      expect(getEncoding('<meta charset = "utf-16">'), 'utf-16');
+      expect(getEncoding('<meta a ><meta charset="utf-16">'), 'utf-16');
+      expect(getEncoding('<meta a   '), isNull);
+    });
+
     test('gets encoding from meta in head', () {
       expect(getEncoding('<head><meta charset="utf-16">'), 'utf-16');
     });
@@ -350,7 +471,15 @@ On line 4, column 3 of ParseError: Unexpected DOCTYPE. Ignored.
       expect(
           getEncoding(
               '<meta http-equiv="content-type" content="text/html; charset=UTF-8">'),
-          null);
+          'utf-8');
+      expect(
+          getEncoding(
+              '<meta http-equiv="content-type" content="text/html; charset=UTF-8 ">'),
+          'utf-8');
+      expect(
+          getEncoding(
+              '<meta http-equiv="content-type" content="text/html; charset=\'UTF-8">'),
+          isNull);
     });
   });
 }

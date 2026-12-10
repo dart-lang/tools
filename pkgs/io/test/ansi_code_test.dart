@@ -72,12 +72,14 @@ void main() {
       expect(style.type, AnsiCodeType.style);
       expect(style.name.toLowerCase(), style.name,
           reason: 'All names should be lower case');
+      expect(style.reset, isNotNull);
+      final reset = style.reset!;
       if (style == styleBold) {
-        expect(style.reset, resetBold);
+        expect(reset, resetBold);
       } else {
-        expect(style.reset!.code, equals(style.code + 20));
+        expect(reset.code, equals(style.code + 20));
       }
-      expect(style.name, equals(style.reset!.name));
+      expect(style.name, equals(reset.name));
     }
   });
 
@@ -137,14 +139,15 @@ void main() {
         });
 
         _test('style', () {
-          final expected = '$escapeLiteral[1m$sampleInput$escapeLiteral[0m';
+          final expected = '$escapeLiteral[1m$sampleInput$escapeLiteral[22m';
 
           expect(wrapWith(sampleInput, [styleBold], forScript: forScript),
               expected);
         });
 
         _test('2 styles', () {
-          final expected = '$escapeLiteral[1;3m$sampleInput$escapeLiteral[0m';
+          final expected =
+              '$escapeLiteral[1;3m$sampleInput$escapeLiteral[23;22m';
 
           expect(
               wrapWith(sampleInput, [styleBold, styleItalic],
@@ -160,7 +163,7 @@ void main() {
 
         _test('multi', () {
           final expected =
-              '$escapeLiteral[34;107;1;4m$sampleInput$escapeLiteral[0m';
+              '$escapeLiteral[1;4;34;107m$sampleInput$escapeLiteral[0m';
 
           expect(
               wrapWith(sampleInput,

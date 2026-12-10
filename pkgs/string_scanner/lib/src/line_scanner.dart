@@ -2,18 +2,14 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'package:meta/meta.dart';
+
 import 'charcode.dart';
+import 'span_scanner.dart';
 import 'string_scanner.dart';
 import 'utils.dart';
 
-// Note that much of this code is duplicated in eager_span_scanner.dart.
-
-/// A regular expression matching newlines. A newline is either a `\n`, a `\r\n`
-/// or a `\r` that is not immediately followed by a `\n`.
-final _newlineRegExp = RegExp(r'\n|\r\n|\r(?!\n)');
-
-/// A subclass of [StringScanner] that tracks line and column information.
-class LineScanner extends StringScanner {
+mixin _LineScanner on StringScanner {
   /// The scanner's current (zero-based) line number.
   int get line => _line;
   int _line = 0;
@@ -32,10 +28,6 @@ class LineScanner extends StringScanner {
   LineScannerState get state =>
       LineScannerState._(this, position, line, column);
 
-  /// Whether the current position is between a CR character and an LF
-  /// charactet.
-  bool get _betweenCRLF => peekChar(-1) == $cr && peekChar() == $lf;
-
   set state(LineScannerState state) {
     if (!identical(state._scanner, this)) {
       throw ArgumentError('The given LineScannerState was not returned by '
@@ -49,62 +41,65 @@ class LineScanner extends StringScanner {
 
   @override
   set position(int newPosition) {
-    if (newPosition == position) {
-      return;
-    }
-
     final oldPosition = position;
     super.position = newPosition;
+    if (newPosition == oldPosition) {
+      return;
+    }
 
     if (newPosition == 0) {
       _line = 0;
       _column = 0;
     } else if (newPosition > oldPosition) {
-      final newlines = _newlinesIn(string.substring(oldPosition, newPosition),
-          endPosition: newPosition);
-      _line += newlines.length;
-      if (newlines.isEmpty) {
-        _column += newPosition - oldPosition;
-      } else {
-        // The regex got a substring, so we need to account for where it started
-        // in the string.
-        final offsetOfLastNewline = oldPosition + newlines.last.end;
-        _column = newPosition - offsetOfLastNewline;
+      _advancePosition(oldPosition, newPosition);
+    } else {
+      var newlines = 0;
+      for (var i = newPosition; i < oldPosition; i++) {
+        if (_isNewlineAt(i)) newlines++;
       }
-    } else if (newPosition < oldPosition) {
-      final newlines = _newlinesIn(string.substring(newPosition, oldPosition),
-          endPosition: oldPosition);
+      _line -= newlines;
 
-      _line -= newlines.length;
-      if (newlines.isEmpty) {
+      if (newlines == 0) {
         _column -= oldPosition - newPosition;
       } else {
-        // To compute the new column, we need to locate the last newline before
-        // the new position. When searching, we must exclude the CR if we're
-        // between a CRLF because it's not considered a newline.
-        final crOffset = _betweenCRLF ? -1 : 0;
-        // Additionally, if we use newPosition as the end of the search and the
-        // character at that position itself (the next character) is a newline
-        // we should not use it, so also offset to account for that.
-        const currentCharOffset = -1;
-        final lastNewline = string.lastIndexOf(
-            _newlineRegExp, newPosition + currentCharOffset + crOffset);
-
-        // Now we need to know the offset after the newline. This is the index
-        // above plus the length of the newline (eg. if we found `\r\n`) we need
-        // to add two. However if no newline was found, that index is 0.
-        final offsetAfterLastNewline = lastNewline == -1
-            ? 0
-            : string[lastNewline] == '\r' && string[lastNewline + 1] == '\n'
-                ? lastNewline + 2
-                : lastNewline + 1;
-
+        var offsetAfterLastNewline = 0;
+        for (var i = newPosition - 1; i >= 0; i--) {
+          if (_isNewlineAt(i)) {
+            offsetAfterLastNewline = i + 1;
+            break;
+          }
+        }
         _column = newPosition - offsetAfterLastNewline;
       }
     }
   }
 
-  LineScanner(super.string, {super.sourceUrl, super.position});
+  /// Returns whether the character at [index] in [string] is a line break
+  /// (`\n`, or `\r` not immediately followed by `\n`).
+  bool _isNewlineAt(int index) {
+    final char = string.codeUnitAt(index);
+    return char == $lf ||
+        (char == $cr &&
+            (index + 1 == string.length ||
+                string.codeUnitAt(index + 1) != $lf));
+  }
+
+  void _advancePosition(int oldPosition, int newPosition) {
+    var newlines = 0;
+    var lastNewlineEnd = -1;
+    for (var i = oldPosition; i < newPosition; i++) {
+      if (_isNewlineAt(i)) {
+        newlines++;
+        lastNewlineEnd = i + 1;
+      }
+    }
+    _line += newlines;
+    if (newlines == 0) {
+      _column += newPosition - oldPosition;
+    } else {
+      _column = newPosition - lastNewlineEnd;
+    }
+  }
 
   @override
   bool scanChar(int character) {
@@ -122,9 +117,16 @@ class LineScanner extends StringScanner {
 
   /// Adjusts [_line] and [_column] after having consumed [character].
   void _adjustLineAndColumn(int character) {
-    if (character == $lf || (character == $cr && peekChar() != $lf)) {
+    if (character == $lf) {
       _line += 1;
       _column = 0;
+    } else if (character == $cr) {
+      if (position < string.length && string.codeUnitAt(position) == $lf) {
+        _column += 1;
+      } else {
+        _line += 1;
+        _column = 0;
+      }
     } else {
       _column += inSupplementaryPlane(character) ? 2 : 1;
     }
@@ -132,43 +134,28 @@ class LineScanner extends StringScanner {
 
   @override
   bool scan(Pattern pattern) {
+    final oldPosition = position;
     if (!super.scan(pattern)) return false;
-
-    final newlines = _newlinesIn(lastMatch![0]!, endPosition: position);
-    _line += newlines.length;
-    if (newlines.isEmpty) {
-      _column += lastMatch![0]!.length;
-    } else {
-      _column = lastMatch![0]!.length - newlines.last.end;
-    }
-
+    _advancePosition(oldPosition, position);
     return true;
   }
+}
 
-  /// Returns a list of [Match]es describing all the newlines in [text], which
-  /// ends at [endPosition].
-  ///
-  /// If [text] ends with `\r`, it will only be treated as a newline if the next
-  /// character at [position] is not a `\n`.
-  List<Match> _newlinesIn(String text, {required int endPosition}) {
-    final newlines = _newlineRegExp.allMatches(text).toList();
-    // If the last character is a `\r` it will have been treated as a newline,
-    // but this is only valid if the next character is not a `\n`.
-    if (endPosition < string.length &&
-        text.endsWith('\r') &&
-        string[endPosition] == '\n') {
-      // newlines should never be empty here, because if `text` ends with `\r`
-      // it would have matched `\r(?!\n)` in the newline regex.
-      newlines.removeLast();
-    }
-    return newlines;
-  }
+/// A [StringScanner] that tracks line and column information.
+class LineScanner extends StringScanner with _LineScanner {
+  LineScanner(super.string, {super.sourceUrl, super.position});
+}
+
+/// A [SpanScanner] that tracks the line and column eagerly, like [LineScanner].
+@internal
+class EagerSpanScanner extends SpanScanner with _LineScanner {
+  EagerSpanScanner(super.string, {super.sourceUrl, super.position});
 }
 
 /// A class representing the state of a [LineScanner].
 class LineScannerState {
-  /// The [LineScanner] that created this.
-  final LineScanner _scanner;
+  /// The [StringScanner] that created this.
+  final StringScanner _scanner;
 
   /// The position of the scanner in this state.
   final int position;

@@ -56,6 +56,22 @@ class SequenceNode extends AstNode {
   /// The nodes in the sequence.
   final List<AstNode> nodes;
 
+  /// The maximum number of branches that [flattenOptions] will materialize.
+  ///
+  /// Each `{a,b}` group multiplies the number of expanded sequences, so a
+  /// pattern like `{a,b}{a,b}...` produces `2^k` [SequenceNode]s. Bounding the
+  /// product prevents tiny hostile patterns from exhausting memory when the
+  /// glob is listed.
+  static const _maxFlattenedOptions = 10000;
+
+  void _checkFlattenedSize(int product) {
+    if (product > _maxFlattenedOptions) {
+      throw FormatException(
+          'Glob pattern expands to more than $_maxFlattenedOptions options',
+          toString());
+    }
+  }
+
   @override
   bool get canMatchAbsolute => nodes.first.canMatchAbsolute;
 
@@ -72,12 +88,16 @@ class SequenceNode extends AstNode {
       return OptionsNode([this], caseSensitive: caseSensitive);
     }
 
-    var sequences =
-        nodes.first.flattenOptions().options.map((sequence) => sequence.nodes);
+    var firstOptions = nodes.first.flattenOptions().options;
+    var product = firstOptions.length;
+    _checkFlattenedSize(product);
+    var sequences = firstOptions.map((sequence) => sequence.nodes);
     for (var node in nodes.skip(1)) {
       // Concatenate all sequences in the next options node ([nextSequences])
       // onto all previous sequences ([sequences]).
       var nextSequences = node.flattenOptions().options;
+      product *= nextSequences.length;
+      _checkFlattenedSize(product);
       sequences = sequences.expand((sequence) {
         return nextSequences.map((nextSequence) {
           return sequence.toList()..addAll(nextSequence.nodes);
@@ -184,7 +204,44 @@ class SequenceNode extends AstNode {
   }
 
   @override
-  String _toRegExp() => nodes.map((node) => node._toRegExp()).join();
+  String _toRegExp() {
+    var buffer = StringBuffer();
+    var i = 0;
+    while (i < nodes.length) {
+      var node = nodes[i];
+      if (node is DoubleStarNode && _isDirBoundary(i)) {
+        // A `**/` may match a zero-length subset of the path, but the
+        // following `/` on its own requires a directory separator. Encode the
+        // following `/` as part of the overall optional segment instead of
+        // separately as a subsequent segment.
+        buffer.write(node._toRegExp(followedBySlash: true));
+        var next = nodes[++i] as LiteralNode;
+        var remaining = next.text.substring(1);
+        if (remaining.isNotEmpty) buffer.write(regExpQuote(remaining));
+      } else {
+        buffer.write(node._toRegExp());
+      }
+      i++;
+    }
+    return buffer.toString();
+  }
+
+  /// Whether the node at index [i] is bounded by directory separators.
+  ///
+  /// A node is at a directory boundary if the next node starts with `/`, and
+  /// either it is the first node or the previous node ends with `/`.
+  bool _isDirBoundary(int i) {
+    if (i + 1 >= nodes.length) return false;
+    if (nodes[i + 1] case LiteralNode(text: final nextText)
+        when nextText.startsWith('/')) {
+      if (i == 0) return true;
+      if (nodes[i - 1] case LiteralNode(text: final prevText)
+          when prevText.endsWith('/')) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -226,7 +283,7 @@ class DoubleStarNode extends AstNode {
       : super._(caseSensitive);
 
   @override
-  String _toRegExp() {
+  String _toRegExp({bool followedBySlash = false}) {
     // Double star shouldn't match paths with a leading "../", since these paths
     // wouldn't be listed with this glob. We only check for "../" at the
     // beginning since the paths are normalized before being checked against the
@@ -246,7 +303,7 @@ class DoubleStarNode extends AstNode {
     }
 
     // Use `[^]` rather than `.` so that it matches newlines as well.
-    buffer.write(r'))[^]*');
+    buffer.write(followedBySlash ? r'))(?:[^]*/)?' : r'))[^]*');
 
     return buffer.toString();
   }

@@ -10,6 +10,7 @@ import 'package:file/file.dart';
 import 'constants.dart';
 import 'event.dart';
 import 'initializer.dart';
+import 'is_external.dart' as ie;
 import 'utils.dart';
 
 class UserProperty {
@@ -17,10 +18,25 @@ class UserProperty {
   final String host;
   final String? flutterVersion;
   final String dartVersion;
+
+  /// Deprecated: the legacy `tool` value, kept so existing dashboards keep
+  /// working while they move to [rootTool] and [leafTool]. It's the leaf tool
+  /// for top-level tools and the root tool for shared components. It will be
+  /// removed in a future release.
   final String tool;
+
+  /// The label of the root tool, the user's entry point, or `null` if no root
+  /// tool could be resolved.
+  final String? rootTool;
+
+  /// The label of the leaf tool, the logical tool that sent the event. This
+  /// can be a top-level tool or a shared component.
+  final String leafTool;
   final String hostOsVersion;
   final String locale;
   final String? clientIde;
+  final String? aiAgent;
+  final bool isExternal;
 
   final File sessionFile;
 
@@ -39,10 +55,14 @@ class UserProperty {
     required this.flutterVersion,
     required this.dartVersion,
     required this.tool,
+    required this.rootTool,
+    required this.leafTool,
     required this.hostOsVersion,
     required this.locale,
     required this.clientIde,
+    required this.aiAgent,
     required this.sessionFile,
+    this.isExternal = ie.isExternal,
   });
 
   /// This will use the data parsed from the
@@ -86,7 +106,7 @@ class UserProperty {
   Map<String, Map<String, Object?>> preparePayload() {
     return <String, Map<String, Object?>>{
       for (final entry in _toMap().entries)
-        entry.key: <String, Object?>{'value': entry.value}
+        entry.key: <String, Object?>{'value': entry.value},
     };
   }
 
@@ -119,22 +139,26 @@ class UserProperty {
     } on FormatException catch (err) {
       final now = createSessionFile(sessionFile: sessionFile);
 
-      errorSet.add(Event.analyticsException(
-        workflow: 'UserProperty._refreshSessionData',
-        error: err.runtimeType.toString(),
-        description: 'message: ${err.message}\nsource: ${err.source}',
-      ));
+      errorSet.add(
+        Event.analyticsException(
+          workflow: 'UserProperty._refreshSessionData',
+          error: err.runtimeType.toString(),
+          description: 'message: ${err.message}\nsource: ${err.source}',
+        ),
+      );
 
       // Fallback to setting the session id as the current time
       _sessionId = now.millisecondsSinceEpoch;
     } on FileSystemException catch (err) {
       final now = createSessionFile(sessionFile: sessionFile);
 
-      errorSet.add(Event.analyticsException(
-        workflow: 'UserProperty._refreshSessionData',
-        error: err.runtimeType.toString(),
-        description: err.osError?.toString(),
-      ));
+      errorSet.add(
+        Event.analyticsException(
+          workflow: 'UserProperty._refreshSessionData',
+          error: err.runtimeType.toString(),
+          description: err.osError?.toString(),
+        ),
+      );
 
       // Fallback to setting the session id as the current time
       _sessionId = now.millisecondsSinceEpoch;
@@ -144,16 +168,20 @@ class UserProperty {
   /// Convert the data stored in this class into a map while also
   /// getting the latest session id using the [UserProperty] class.
   Map<String, Object?> _toMap() => <String, Object?>{
-        'session_id': getSessionId(),
-        'flutter_channel': flutterChannel,
-        'host': host,
-        'flutter_version': flutterVersion,
-        'dart_version': dartVersion,
-        'analytics_pkg_version': kPackageVersion,
-        'tool': tool,
-        'local_time': formatDateTime(clock.now()),
-        'host_os_version': hostOsVersion,
-        'locale': locale,
-        'client_ide': clientIde,
-      };
+    'session_id': getSessionId(),
+    'flutter_channel': flutterChannel,
+    'host': host,
+    'flutter_version': flutterVersion,
+    'dart_version': dartVersion,
+    'analytics_pkg_version': kPackageVersion,
+    'tool': tool,
+    'root_tool': rootTool,
+    'leaf_tool': leafTool,
+    'local_time': formatDateTime(clock.now()),
+    'host_os_version': hostOsVersion,
+    'locale': locale,
+    'client_ide': clientIde,
+    'ai_agent': aiAgent,
+    'is_external': isExternal,
+  };
 }

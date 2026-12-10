@@ -16,6 +16,8 @@ class _$Mixin extends Mixin {
   @override
   final Reference? on;
   @override
+  final BuiltList<Reference> onTypes;
+  @override
   final BuiltList<Reference> implements;
   @override
   final BuiltList<Reference> types;
@@ -27,35 +29,26 @@ class _$Mixin extends Mixin {
   final String name;
 
   factory _$Mixin([void Function(MixinBuilder)? updates]) =>
-      (new MixinBuilder()..update(updates)).build() as _$Mixin;
+      (MixinBuilder()..update(updates)).build() as _$Mixin;
 
   _$Mixin._({
     required this.base,
     required this.annotations,
     required this.docs,
     this.on,
+    required this.onTypes,
     required this.implements,
     required this.types,
     required this.methods,
     required this.fields,
     required this.name,
-  }) : super._() {
-    BuiltValueNullFieldError.checkNotNull(base, r'Mixin', 'base');
-    BuiltValueNullFieldError.checkNotNull(annotations, r'Mixin', 'annotations');
-    BuiltValueNullFieldError.checkNotNull(docs, r'Mixin', 'docs');
-    BuiltValueNullFieldError.checkNotNull(implements, r'Mixin', 'implements');
-    BuiltValueNullFieldError.checkNotNull(types, r'Mixin', 'types');
-    BuiltValueNullFieldError.checkNotNull(methods, r'Mixin', 'methods');
-    BuiltValueNullFieldError.checkNotNull(fields, r'Mixin', 'fields');
-    BuiltValueNullFieldError.checkNotNull(name, r'Mixin', 'name');
-  }
-
+  }) : super._();
   @override
   Mixin rebuild(void Function(MixinBuilder) updates) =>
       (toBuilder()..update(updates)).build();
 
   @override
-  _$MixinBuilder toBuilder() => new _$MixinBuilder()..replace(this);
+  _$MixinBuilder toBuilder() => _$MixinBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
@@ -65,6 +58,7 @@ class _$Mixin extends Mixin {
         annotations == other.annotations &&
         docs == other.docs &&
         on == other.on &&
+        onTypes == other.onTypes &&
         implements == other.implements &&
         types == other.types &&
         methods == other.methods &&
@@ -79,6 +73,7 @@ class _$Mixin extends Mixin {
     _$hash = $jc(_$hash, annotations.hashCode);
     _$hash = $jc(_$hash, docs.hashCode);
     _$hash = $jc(_$hash, on.hashCode);
+    _$hash = $jc(_$hash, onTypes.hashCode);
     _$hash = $jc(_$hash, implements.hashCode);
     _$hash = $jc(_$hash, types.hashCode);
     _$hash = $jc(_$hash, methods.hashCode);
@@ -95,6 +90,7 @@ class _$Mixin extends Mixin {
           ..add('annotations', annotations)
           ..add('docs', docs)
           ..add('on', on)
+          ..add('onTypes', onTypes)
           ..add('implements', implements)
           ..add('types', types)
           ..add('methods', methods)
@@ -153,6 +149,18 @@ class _$MixinBuilder extends MixinBuilder {
   set on(Reference? on) {
     _$this;
     super.on = on;
+  }
+
+  @override
+  ListBuilder<Reference> get onTypes {
+    _$this;
+    return super.onTypes;
+  }
+
+  @override
+  set onTypes(ListBuilder<Reference> onTypes) {
+    _$this;
+    super.onTypes = onTypes;
   }
 
   @override
@@ -224,6 +232,7 @@ class _$MixinBuilder extends MixinBuilder {
       super.annotations = $v.annotations.toBuilder();
       super.docs = $v.docs.toBuilder();
       super.on = $v.on;
+      super.onTypes = $v.onTypes.toBuilder();
       super.implements = $v.implements.toBuilder();
       super.types = $v.types.toBuilder();
       super.methods = $v.methods.toBuilder();
@@ -236,7 +245,6 @@ class _$MixinBuilder extends MixinBuilder {
 
   @override
   void replace(Mixin other) {
-    ArgumentError.checkNotNull(other, 'other');
     _$v = other as _$Mixin;
   }
 
@@ -253,11 +261,12 @@ class _$MixinBuilder extends MixinBuilder {
     try {
       _$result =
           _$v ??
-          new _$Mixin._(
+          _$Mixin._(
             base: BuiltValueNullFieldError.checkNotNull(base, r'Mixin', 'base'),
             annotations: annotations.build(),
             docs: docs.build(),
             on: on,
+            onTypes: onTypes.build(),
             implements: implements.build(),
             types: types.build(),
             methods: methods.build(),
@@ -272,6 +281,8 @@ class _$MixinBuilder extends MixinBuilder {
         _$failedField = 'docs';
         docs.build();
 
+        _$failedField = 'onTypes';
+        onTypes.build();
         _$failedField = 'implements';
         implements.build();
         _$failedField = 'types';
@@ -281,11 +292,7 @@ class _$MixinBuilder extends MixinBuilder {
         _$failedField = 'fields';
         fields.build();
       } catch (e) {
-        throw new BuiltValueNestedFieldError(
-          r'Mixin',
-          _$failedField,
-          e.toString(),
-        );
+        throw BuiltValueNestedFieldError(r'Mixin', _$failedField, e.toString());
       }
       rethrow;
     }
