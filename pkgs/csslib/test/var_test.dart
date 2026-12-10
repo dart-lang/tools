@@ -955,17 +955,51 @@ void cycles() {
   expect(compactOutput(stylesheet), 'x{c:1}');
   expect(errors, isEmpty);
 
+  // A definition that refers to itself.
+  stylesheet = compileCss(':root { var-a: 1 var(a, 3) 2; } x { c: var(a); }',
+      errors: errors, opts: simpleOptions, polyfill: true);
+  expect(compactOutput(stylesheet), ':root{}x{c:1 3 2}');
+}
+
+void limits() {
+  String compileWith(String include, String css, List<Message> errors) =>
+      compactOutput(compileCss(css,
+          errors: errors,
+          opts: simpleOptions,
+          polyfill: true,
+          includes: [parseCss(include, errors: errors, opts: simpleOptions)]));
+
+  // A chain of 64 definitions is substituted, a longer chain is an error.
+  String chain(int length) => [
+        for (var i = 1; i < length; i++) 'var-v$i: var(v${i + 1})',
+        'var-v$length: 1',
+      ].join(';');
+  var errors = <Message>[];
+  expect(compileWith(':root { ${chain(64)} }', 'x { c: var(v1); }', errors),
+      'x{c:1}');
+  expect(errors, isEmpty);
+  compileWith(':root { ${chain(65)} }', 'x { c: var(v1); }', errors);
+  expect(errors.single.message, 'Circular or too deep var() resolution');
+
   // Definitions whose nesting adds up when substituted into each other.
-  final definitions = [
-    for (var i = 0; i < 70; i++)
-      'var-v$i: ${'f(' * 250}var(v${i + 1})${')' * 250}'
+  errors = <Message>[];
+  final nested = [
+    for (var i = 1; i <= 100; i++)
+      'var-v$i: ${'f(' * 63}var(v${i - 1})${')' * 63}'
   ];
-  include = parseCss(':root { ${definitions.join(';')} }',
-      errors: errors, opts: simpleOptions);
-  compileCss('x { c: var(v0); }',
-      errors: errors, opts: simpleOptions, polyfill: true, includes: [include]);
+  compileWith('', ':root { var-v0: 1; ${nested.join(';')} }', errors);
   expect(errors.map((e) => e.message),
       contains('Circular or too deep var() resolution'));
+
+  // Definitions that double in size when substituted into each other.
+  errors = <Message>[];
+  final doubling = [
+    for (var i = 1; i <= 100; i++) 'var-v$i: f(var(v${i - 1}) var(v${i - 1}))'
+  ];
+  final css = ':root { var-v0: 1; ${doubling.join(';')} } x { c: var(v0); }';
+  expect(compileWith('', css, errors), endsWith('x{c:1}'));
+  expect(errors.map((e) => e.message),
+      contains('Maximum var() expansion size reached'));
 }
 
 void longChain() {
@@ -986,12 +1020,31 @@ void longChain() {
 
 void sharedDefinitions() {
   final errors = <Message>[];
-  final include = parseCss(':root { var-a: f(7 0 8) 8 2; var-b: var(a) 2; }',
+  var include = parseCss(':root { var-a: f(7 0 8) 8 2; var-b: var(a) 2; }',
       errors: errors, opts: simpleOptions);
-  final stylesheet = compileCss('x { p: var(b) f(0); q: var(b); }',
+  var stylesheet = compileCss('x { p: var(b) f(0); q: var(b); }',
       errors: errors, opts: simpleOptions, polyfill: true, includes: [include]);
   expect(
       compactOutput(stylesheet), 'x{p:f(7 0 8) 8 2 2 f(0);q:f(7 0 8) 8 2 2}');
+
+  // Each usage gets its own copy of the definition.
+  include = parseCss(':root { var-a: f(var(b)); }',
+      errors: errors, opts: simpleOptions);
+  stylesheet = compileCss(
+      ':root { var-b: 1; } x { p: var(a); } '
+      ':root { var-b: 2; } y { p: var(a); }',
+      errors: errors,
+      opts: simpleOptions,
+      polyfill: true,
+      includes: [include]);
+  expect(compactOutput(stylesheet), ':root{}x{p:f(1)}:root{}y{p:f(2)}');
+
+  // An undefined variable in an included definition is not reported.
+  include = parseCss(':root { var-a: 1 var(undefined) 2; }',
+      errors: errors, opts: options);
+  stylesheet = compileCss('x { p: var(a); }',
+      errors: errors, opts: options, polyfill: true, includes: [include]);
+  expect(compactOutput(stylesheet), 'x{p:1 2}');
   expect(errors, isEmpty);
 }
 
@@ -1008,6 +1061,7 @@ void main() {
   test('Polyfill', polyfill);
   test('Multi-file', includes);
   test('Cycles', cycles);
+  test('Limits', limits);
   test('Long chain of definitions', longChain);
   test('Definition used in several places', sharedDefinitions);
 }

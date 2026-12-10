@@ -81,7 +81,7 @@ class _VarDefAndUsage extends Visitor {
   /// Nesting of [_resolve] calls.
   int _depth = 0;
 
-  /// Number of expressions substituted into the outermost [Expressions].
+  /// Number of substituted expressions in the outermost [Expressions].
   int _expansions = 0;
 
   _VarDefAndUsage(this._messages, this._knownVarDefs);
@@ -98,9 +98,7 @@ class _VarDefAndUsage extends Visitor {
 
     _knownVarDefs[node.definedName] = node;
 
-    _resolving.add(node.definedName);
     super.visitVarDefinition(node);
-    _resolving.remove(node.definedName);
 
     currVarDefinition = null;
   }
@@ -122,30 +120,36 @@ class _VarDefAndUsage extends Visitor {
   /// Returns [expressions] with each `var()` replaced by its value.
   ///
   /// A `var()` is replaced by a copy of the value of its definition. If it has
-  /// no definition, or refers to a variable that is being substituted, it is
-  /// replaced by its default values, or removed if it has none.
+  /// no definition, or refers to a variable that is being defined or
+  /// substituted, it is replaced by its default values, or removed if it has
+  /// none.
   List<Expression> _resolve(List<Expression> expressions) {
+    if (_depth >= _Parser._maxNestingDepth) {
+      _messages.error('Circular or too deep var() resolution',
+          expressions.firstOrNull?.span);
+      return [];
+    }
     _depth++;
     final result = <Expression>[];
     for (final expr in expressions) {
+      if (_resolving.isNotEmpty) _expansions++;
       if (expr is! VarUsage || (currVarDefinition?.badUsage ?? false)) {
         // Resolves any var() in the arguments of a function.
         expr.visit(this);
         result.add(expr);
         continue;
       }
-      final def =
-          _resolving.contains(expr.name) ? null : _knownVarDefs[expr.name];
-      if (def != null && !def.badUsage) {
+      var def = _knownVarDefs[expr.name];
+      if (def == currVarDefinition) def = null;
+      if (def != null && !def.badUsage && !_resolving.contains(expr.name)) {
         final value = def.expression;
         if (value is! Expressions) {
           result.add(expr);
-        } else if (_depth > _maxExpansionDepth) {
+        } else if (_resolving.length >= _maxExpansionDepth) {
           _messages.error('Circular or too deep var() resolution', expr.span);
-        } else if (_expansions + value.expressions.length > _maxExpansions) {
+        } else if (_expansions >= _maxExpansions) {
           _messages.error('Maximum var() expansion size reached', expr.span);
         } else {
-          _expansions += value.expressions.length;
           _resolving.add(expr.name);
           result
               .addAll(_resolve([for (final e in value.expressions) e.clone()]));
@@ -156,7 +160,7 @@ class _VarDefAndUsage extends Visitor {
       } else {
         // Remove var usage that points at an undefined definition.
         currVarDefinition?.badUsage = true;
-        if (def == null) {
+        if (def == null && _resolving.isEmpty) {
           _messages.warning('Variable is not defined.', expr.span);
         }
       }

@@ -1,10 +1,11 @@
 ## 1.0.3-wip
 
 - A long chain of `var()` definitions in an included style sheet no longer
-  overflows the stack in the polyfill.
+  overflows the stack in the polyfill, and the polyfill no longer modifies
+  included style sheets.
 - Cyclic `var()` definitions no longer make the polyfill overflow the stack,
   hang or throw, and values are no longer dropped when a definition is used in
-  several places.
+  several places. A chain of more than 64 definitions is reported as an error.
 - Parsing stops with an error when blocks, expression terms and pseudo
   selectors are nested more than 256 levels deep in total, instead of
   overflowing the stack.
