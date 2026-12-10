@@ -60,7 +60,8 @@ Output:
   coverage collection error, exits 1 and prints `status: "error"` and
   `message`. Do not use `lcov`, `format_coverage`, or scratch scripts. Only VM
   tests and loaded libraries are covered (browser tests and unimported files
-  are omitted).
+  are omitted). Due to a bug, completely unimported files that are never
+  compiled by the VM don't appear in the report at all.
 
 Suggested workflow:
   1. Run `coverage:agentic_coverage` once to get the baseline JSON report.
