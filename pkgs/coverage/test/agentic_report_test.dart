@@ -274,4 +274,15 @@ void main() {
       });
     });
   });
+
+  group('buildErrorReport', () {
+    test('returns status and message', () {
+      final report = buildErrorReport('unbalanced ignore comment');
+      expect(report.keys.toList(), ['status', 'message']);
+      expect(report, {
+        'status': 'error',
+        'message': 'unbalanced ignore comment',
+      });
+    });
+  });
 }

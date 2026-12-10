@@ -512,7 +512,7 @@ void main() {
   });
 
   test(
-    'returns JSON failure report on unbalanced coverage:ignore-start comment',
+    'returns JSON error report on unbalanced coverage:ignore-start comment',
     () async {
       final result = await _run([
         'run',
@@ -524,13 +524,9 @@ void main() {
       expect(result.exitCode, 1);
       expect(result.stderr, isEmpty);
       final json = _decodeStdoutJson(result);
-      expect(json.keys.toList(), ['status', 'exit_code', 'test_output']);
-      expect(json['status'], 'test_failed');
-      expect(json['exit_code'], 1);
-      expect(
-        json['test_output'],
-        contains('has no matching coverage:ignore-end'),
-      );
+      expect(json.keys.toList(), ['status', 'message']);
+      expect(json['status'], 'error');
+      expect(json['message'], contains('has no matching coverage:ignore-end'));
     },
   );
 }

@@ -56,8 +56,9 @@ Output:
   `total_lines`; `percent` is `null` when `total_lines` is 0) and `files`
   sorted by `uncovered_lines` descending, each with `uncovered_ranges`
   (100%-covered and ignored files are omitted). On test failure, exits non-zero
-  and prints `status: "test_failed"`, `exit_code`, and `test_output`. Do not
-  use `lcov`, `format_coverage`, or scratch scripts.
+  and prints `status: "test_failed"`, `exit_code`, and `test_output`. On
+  coverage collection error, exits 1 and prints `status: "error"` and
+  `message`. Do not use `lcov`, `format_coverage`, or scratch scripts.
 
 Workflow:
   1. Run `coverage:agentic_coverage` once to get the baseline JSON report. When
@@ -168,7 +169,7 @@ Future<void> main(List<String> arguments) async {
         code = 0;
     }
   } on Object catch (error) {
-    report = buildTestFailedReport(exitCode: 1, testOutput: '$error');
+    report = buildErrorReport('$error');
     code = 1;
   }
 

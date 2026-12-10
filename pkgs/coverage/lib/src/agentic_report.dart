@@ -105,3 +105,9 @@ Map<String, Object?> buildTestFailedReport({
     'test_output': testOutput,
   };
 }
+
+/// Builds the JSON-encodable report when coverage collection fails.
+Map<String, Object?> buildErrorReport(String message) => {
+  'status': 'error',
+  'message': message,
+};
