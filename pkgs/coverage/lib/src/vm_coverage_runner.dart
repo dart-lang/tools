@@ -30,24 +30,26 @@ const _CollectionOutcome _vmServiceStartFailedOutcome = (
   diagnostic: 'Could not start the VM service.',
 );
 
-_CollectionOutcome _earlyExitOutcome(int code, {required bool serviceReady}) {
-  if (code == 0) {
-    return (exitCode: 1, coverage: null, diagnostic: _earlyExitZeroMessage);
-  } else if (serviceReady) {
-    return (
-      exitCode: code,
-      coverage: null,
-      diagnostic:
-          'Process exited with code $code before coverage collection finished.',
-    );
-  } else {
-    return (
-      exitCode: code,
-      coverage: null,
-      diagnostic:
-          'Process exited before the VM service was ready (exit code $code).',
-    );
-  }
+_CollectionOutcome _earlyExitOutcome(
+  int code, {
+  required bool serviceReady,
+  Object? error,
+}) {
+  final baseMessage = switch ((code, serviceReady)) {
+    (0, _) => _earlyExitZeroMessage,
+    (_, true) =>
+      'Process exited with code $code before coverage collection finished.',
+    (_, false) =>
+      'Process exited before the VM service was ready (exit code $code).',
+  };
+  final diagnostic = error == null
+      ? baseMessage
+      : '$baseMessage Collection error: $error';
+  return (
+    exitCode: code == 0 ? 1 : code,
+    coverage: null,
+    diagnostic: diagnostic,
+  );
 }
 
 /// Result of running a Dart VM command and collecting coverage over the VM
@@ -133,7 +135,11 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
     if (lateCollection is Map<String, dynamic>) {
       return (exitCode: raced, coverage: lateCollection, diagnostic: null);
     }
-    return _earlyExitOutcome(raced, serviceReady: true);
+    return _earlyExitOutcome(
+      raced,
+      serviceReady: true,
+      error: lateCollection is AsyncError ? lateCollection.error : null,
+    );
   }
 
   final collected = raced;
@@ -150,7 +156,11 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
     if (timedOutWaitingForExit) {
       Error.throwWithStackTrace(collected.error, collected.stackTrace);
     }
-    return _earlyExitOutcome(exitCode, serviceReady: true);
+    return _earlyExitOutcome(
+      exitCode,
+      serviceReady: true,
+      error: collected.error,
+    );
   }
 
   final exitCode = await exitCodeFuture.timeout(

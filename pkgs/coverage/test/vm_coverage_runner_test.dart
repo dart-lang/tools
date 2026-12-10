@@ -6,6 +6,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -545,6 +546,122 @@ Future<void> main(List<String> args) async {
       );
     },
   );
+
+  test(
+    'preserves collection error in diagnostic when child exits after RPC error',
+    () async {
+      // Run inside a fresh isolate so dart:io's WebSocket.connect has not yet
+      // cached a static HttpClient from earlier tests.
+      final dir = sandboxDir;
+      final outcome = await Isolate.run(() async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final realClient = HttpClient();
+        Process? childProcess;
+        var rpcErrorSent = false;
+
+        final serverSub = server.listen((request) async {
+          final socket = await WebSocketTransformer.upgrade(request);
+          socket.listen(
+            (data) {
+              final msg = jsonDecode(data as String) as Map<String, dynamic>;
+              final id = msg['id'];
+              final method = msg['method'];
+              if (method == 'getVersion') {
+                socket.add(
+                  jsonEncode({
+                    'jsonrpc': '2.0',
+                    'id': id,
+                    'result': {'type': 'Version', 'major': 4, 'minor': 0},
+                  }),
+                );
+              } else {
+                rpcErrorSent = true;
+                socket.add(
+                  jsonEncode({
+                    'jsonrpc': '2.0',
+                    'id': id,
+                    'error': {
+                      'code': -32000,
+                      'message': 'simulated RPC failure',
+                    },
+                  }),
+                );
+              }
+            },
+            onDone: () {
+              if (rpcErrorSent) {
+                unawaited(childProcess?.stdin.close());
+              }
+            },
+          );
+        });
+
+        try {
+          final result = await HttpOverrides.runZoned(
+            () => runDartAndCollectCoverage(
+              command: const ['tool/exit_after_service.dart'],
+              scopeOutput: const {_pkgName},
+              workingDirectory: dir,
+              forwardOutput: false,
+              port: '0',
+              branchCoverage: false,
+              functionCoverage: false,
+              onProcessStarted: (p) => childProcess = p,
+            ).timeout(const Duration(seconds: 20)),
+            createHttpClient: (_) => _RedirectingHttpClient(
+              delegate: realClient,
+              targetHost: server.address.host,
+              targetPort: server.port,
+            ),
+          );
+
+          return (
+            exitCode: result.exitCode,
+            hasCoverage: result.coverage != null,
+            diagnostic: result.diagnostic,
+            rpcErrorSent: rpcErrorSent,
+          );
+        } finally {
+          await serverSub.cancel();
+          await server.close(force: true);
+          realClient.close(force: true);
+        }
+      });
+
+      expect(outcome.rpcErrorSent, isTrue);
+      expect(outcome.exitCode, 1);
+      expect(outcome.hasCoverage, isFalse);
+      expect(
+        outcome.diagnostic,
+        allOf(
+          contains('before coverage collection finished'),
+          contains('simulated RPC failure'),
+        ),
+      );
+    },
+  );
+}
+
+final class _RedirectingHttpClient implements HttpClient {
+  _RedirectingHttpClient({
+    required this.delegate,
+    required this.targetHost,
+    required this.targetPort,
+  });
+
+  final HttpClient delegate;
+  final String targetHost;
+  final int targetPort;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) =>
+      delegate.openUrl(method, url.replace(host: targetHost, port: targetPort));
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _FailingHttpClient implements HttpClient {
