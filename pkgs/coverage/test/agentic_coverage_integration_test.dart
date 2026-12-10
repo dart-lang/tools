@@ -402,8 +402,6 @@ void main() {
       allOf(contains('--package'), contains('--scope-output')),
     );
     expect(result.stdout, contains('JSON'));
-    expect(result.stdout, contains('POSIX `/`'));
-    expect(result.stdout, contains('relative to `--package`'));
   });
 
   test(

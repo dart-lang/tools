@@ -58,20 +58,17 @@ Output:
   (100%-covered and ignored files are omitted). On test failure, exits non-zero
   and prints `status: "test_failed"`, `exit_code`, and `test_output`. On
   coverage collection error, exits 1 and prints `status: "error"` and
-  `message`. Do not use `lcov`, `format_coverage`, or scratch scripts.
+  `message`. Do not use `lcov`, `format_coverage`, or scratch scripts. Only VM
+  tests and loaded libraries are covered (browser tests and unimported files
+  are omitted).
 
-Workflow:
-  1. Run `coverage:agentic_coverage` once to get the baseline JSON report. When
-     delegating to subagents, pass the baseline JSON directly so they do not
-     re-run baseline coverage.
+Suggested workflow:
+  1. Run `coverage:agentic_coverage` once to get the baseline JSON report.
   2. Inspect `lib/` code at `uncovered_ranges` and batch new tests by file or
      feature.
-  3. Iterate on test failures, `dart format`, and `dart analyze --fatal-infos`
-     using plain `dart test` first, as it is faster.
-  4. Re-run `coverage:agentic_coverage` sequentially only after tests pass
-     (never in parallel with `dart test`, and skip re-running coverage after
-     lint-only or formatting edits to test files). Repeat until `files` is empty
-     or the target coverage is met.
+  3. Iterate on test failures using plain `dart test` first, as it is faster.
+  4. Re-run `coverage:agentic_coverage` after tests pass to check remaining
+     uncovered ranges.
 
 Ignoring lines:
   For genuinely unreachable or untestable code, coverage respects:
