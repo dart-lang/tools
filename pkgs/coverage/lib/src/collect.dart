@@ -65,6 +65,35 @@ Future<Map<String, dynamic>> collect(
   bool branchCoverage = false,
   Map<String, Set<int>>? coverableLineCache,
   VmService? serviceOverrideForTesting,
+}) => collectWithCancel(
+  serviceUri,
+  resume,
+  waitPaused,
+  includeDart,
+  scopedOutput,
+  isolateIds: isolateIds,
+  timeout: timeout,
+  functionCoverage: functionCoverage,
+  branchCoverage: branchCoverage,
+  coverableLineCache: coverableLineCache,
+  serviceOverrideForTesting: serviceOverrideForTesting,
+);
+
+/// Internal variant of [collect] that stops retrying and disposes the active
+/// VM service connection if [cancel] completes before collection finishes.
+Future<Map<String, dynamic>> collectWithCancel(
+  Uri serviceUri,
+  bool resume,
+  bool waitPaused,
+  bool includeDart,
+  Set<String>? scopedOutput, {
+  Set<String>? isolateIds,
+  Duration? timeout,
+  bool functionCoverage = false,
+  bool branchCoverage = false,
+  Map<String, Set<int>>? coverableLineCache,
+  VmService? serviceOverrideForTesting,
+  Future<void>? cancel,
 }) async {
   scopedOutput ??= <String>{};
 
@@ -82,9 +111,23 @@ Future<Map<String, dynamic>> collect(
               () => _connect(uri),
               _retryInterval,
               timeout: timeout,
+              cancel: cancel,
               onDiscard: (service) => (service as VmService).dispose(),
             )
             as VmService;
+  }
+
+  var finished = false;
+  var cancelled = false;
+  if (cancel != null) {
+    void onCancel() {
+      if (!finished) {
+        cancelled = true;
+        unawaited(service.dispose());
+      }
+    }
+
+    unawaited(cancel.then<void>((_) => onCancel(), onError: (_) => onCancel()));
   }
 
   try {
@@ -99,7 +142,8 @@ Future<Map<String, dynamic>> collect(
       waitPaused,
     );
   } finally {
-    if (resume && !waitPaused) {
+    finished = true;
+    if (resume && !waitPaused && !cancelled) {
       await _resumeIsolates(service);
     }
     await service.dispose();
