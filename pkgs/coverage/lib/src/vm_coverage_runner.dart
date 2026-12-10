@@ -94,7 +94,9 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
   required bool branchCoverage,
   required bool functionCoverage,
 }) async {
-  Future<Map<String, dynamic>> startCollect() => collect(
+  final cancelCompleter = Completer<void>();
+
+  Future<Map<String, dynamic>> startCollect() => collectWithCancel(
     serviceUri,
     true,
     true,
@@ -103,6 +105,7 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
     timeout: _connectTimeout,
     functionCoverage: functionCoverage,
     branchCoverage: branchCoverage,
+    cancel: cancelCompleter.future,
   );
 
   // When capturing output silently, suppress StdoutLog prints inside collect().
@@ -122,7 +125,10 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
   if (raced is int) {
     final lateCollection = await safeCollection.timeout(
       raced == 0 ? _earlyExitCollectTimeout : _nonZeroExitCollectGrace,
-      onTimeout: () => null,
+      onTimeout: () {
+        cancelCompleter.complete();
+        return null;
+      },
     );
     if (lateCollection is Map<String, dynamic>) {
       return (exitCode: raced, coverage: lateCollection, diagnostic: null);

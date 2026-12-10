@@ -5,6 +5,7 @@
 @Tags(['integration'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -130,6 +131,14 @@ Future<void> main() async {
   await Future<void>.delayed(const Duration(milliseconds: 200));
   stderr.writeln('Could not start the VM service: simulated child log');
   await stderr.flush();
+}
+'''),
+          d.file('exit_after_service.dart', '''
+import 'dart:io';
+
+Future<void> main() async {
+  await stdin.drain<void>();
+  exit(1);
 }
 '''),
         ]),
@@ -456,4 +465,102 @@ Future<void> main(List<String> args) async {
       );
     },
   );
+
+  test(
+    'leaves no active or newly scheduled timers after early child exit',
+    () async {
+      // Run inside a fresh isolate so dart:io's WebSocket.connect has not yet
+      // cached a static HttpClient from earlier tests, guaranteeing
+      // HttpOverrides intercepts the connection attempt.
+      final dir = sandboxDir;
+      final outcome = await Isolate.run(() async {
+        final createdTimers = <Timer>[];
+        var recordAfterReturn = false;
+        final postReturnTimers = <Timer>[];
+        Process? childProcess;
+        var connectAttempts = 0;
+
+        final result = await runZoned(
+          () => HttpOverrides.runZoned(
+            () => runDartAndCollectCoverage(
+              command: const ['tool/exit_after_service.dart'],
+              scopeOutput: const {_pkgName},
+              workingDirectory: dir,
+              forwardOutput: false,
+              port: '0',
+              branchCoverage: false,
+              functionCoverage: false,
+              onProcessStarted: (p) => childProcess = p,
+            ).timeout(const Duration(seconds: 20)),
+            createHttpClient: (_) => _FailingHttpClient(
+              onConnectAttempt: () {
+                connectAttempts++;
+                if (connectAttempts == 1) {
+                  unawaited(childProcess!.stdin.close());
+                }
+              },
+            ),
+          ),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (self, parent, zone, duration, f) {
+              final timer = parent.createTimer(zone, duration, f);
+              createdTimers.add(timer);
+              if (recordAfterReturn) {
+                postReturnTimers.add(timer);
+              }
+              return timer;
+            },
+          ),
+        );
+
+        recordAfterReturn = true;
+        final activeTimerCount = createdTimers.where((t) => t.isActive).length;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        return (
+          exitCode: result.exitCode,
+          hasCoverage: result.coverage != null,
+          diagnostic: result.diagnostic,
+          connectAttempts: connectAttempts,
+          activeTimerCount: activeTimerCount,
+          postReturnTimerCount: postReturnTimers.length,
+        );
+      });
+
+      expect(outcome.connectAttempts, greaterThanOrEqualTo(1));
+      expect(outcome.exitCode, 1);
+      expect(outcome.hasCoverage, isFalse);
+      expect(
+        outcome.diagnostic,
+        contains('before coverage collection finished'),
+      );
+      expect(
+        outcome.activeTimerCount,
+        0,
+        reason: 'Expected all timers to be cancelled before return',
+      );
+      expect(
+        outcome.postReturnTimerCount,
+        0,
+        reason: 'Expected no retry timers to be scheduled after return',
+      );
+    },
+  );
+}
+
+final class _FailingHttpClient implements HttpClient {
+  _FailingHttpClient({required this.onConnectAttempt});
+
+  final void Function() onConnectAttempt;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) {
+    onConnectAttempt();
+    return Future.error(const SocketException('Simulated connection failure'));
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

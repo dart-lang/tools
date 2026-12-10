@@ -15,48 +15,70 @@ import 'package:yaml/yaml.dart';
 /// Retries the specified function with the specified interval and returns
 /// the result on successful completion.
 ///
-/// If [timeout] expires while an attempt is still in flight and that attempt
-/// later completes with a value, [onDiscard] is called with that value.
+/// If [timeout] expires or [cancel] completes while an attempt is still in
+/// flight and that attempt later completes with a value, [onDiscard] is called
+/// with that value.
 Future<dynamic> retry(
   Future Function() f,
   Duration interval, {
   Duration? timeout,
+  Future<void>? cancel,
   FutureOr<void> Function(dynamic)? onDiscard,
-}) async {
-  var keepGoing = true;
+}) {
+  final completer = Completer<dynamic>();
+  Timer? timeoutTimer;
+  Timer? retryTimer;
 
-  Future<dynamic> withTimeout(Future Function() f, {Duration? duration}) {
-    if (duration == null) {
-      return f();
-    }
+  void stopWithError(Object error) {
+    if (completer.isCompleted) return;
+    timeoutTimer?.cancel();
+    retryTimer?.cancel();
+    completer.completeError(error);
+  }
 
-    return f().timeout(
-      duration,
-      onTimeout: () {
-        keepGoing = false;
-        final msg = duration.inSeconds == 0
-            ? '${duration.inMilliseconds}ms'
-            : '${duration.inSeconds}s';
-        throw StateError('Failed to complete within $msg');
+  if (timeout != null) {
+    timeoutTimer = Timer(timeout, () {
+      final msg = timeout.inSeconds == 0
+          ? '${timeout.inMilliseconds}ms'
+          : '${timeout.inSeconds}s';
+      stopWithError(StateError('Failed to complete within $msg'));
+    });
+  }
+
+  cancel?.then<void>(
+    (_) => stopWithError(StateError('Cancelled')),
+    onError: (_) => stopWithError(StateError('Cancelled')),
+  );
+
+  void attempt() {
+    if (completer.isCompleted) return;
+    Future<dynamic>.sync(f).then(
+      (result) {
+        if (completer.isCompleted) {
+          if (onDiscard != null) {
+            Future<void>.sync(() => onDiscard(result)).ignore();
+          }
+          return;
+        }
+        timeoutTimer?.cancel();
+        retryTimer?.cancel();
+        completer.complete(result);
+      },
+      onError: (_) {
+        if (!completer.isCompleted) {
+          retryTimer = Timer(interval, attempt);
+        }
       },
     );
   }
 
-  return withTimeout(() async {
-    while (keepGoing) {
-      try {
-        final result = await f();
-        if (!keepGoing) {
-          await onDiscard?.call(result);
-        }
-        return result;
-      } catch (_) {
-        if (keepGoing) {
-          await Future<dynamic>.delayed(interval);
-        }
-      }
-    }
-  }, duration: timeout);
+  if (cancel != null) {
+    scheduleMicrotask(attempt);
+  } else {
+    attempt();
+  }
+
+  return completer.future;
 }
 
 /// Scrapes and returns the Dart VM service URI from a string, or null if not

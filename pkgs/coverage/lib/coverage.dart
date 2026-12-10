@@ -3,7 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 export 'src/chrome.dart';
-export 'src/collect.dart';
+export 'src/collect.dart' hide collectWithCancel;
 export 'src/formatter.dart';
 export 'src/hitmap.dart' hide hitmapToJson;
 export 'src/resolver.dart';
