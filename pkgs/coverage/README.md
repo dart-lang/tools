@@ -113,6 +113,26 @@ coverage will also be output.
 
 Then pass `--check-ignore` to `format_coverage`.
 
+#### Files that were never loaded
+
+A file that no test imports is never compiled, so it is missing from the
+coverage data and doesn't lower the percentage. `format_coverage` and
+`test_with_coverage` report such files under `lib/src` with zero hits. Pass
+`--include-uncovered` to choose other files, or `--include-uncovered=` to turn
+this off:
+
+```shell
+dart run coverage:test_with_coverage --include-uncovered='**/lib/**'
+```
+
+The option takes glob patterns, relative to the package directory. Nested
+packages that are not part of a workspace, such as example apps, are not
+searched, and neither is anything with `--bazel`.
+
+The VM never saw these files, so their executable lines are approximated as every
+line that isn't blank, a comment, a directive or only punctuation. Files with
+nothing to execute, such as interfaces, constants and exports, are left out.
+
 #### Function and branch coverage
 
 To gather function level coverage information, pass `--function-coverage` to

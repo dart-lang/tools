@@ -103,6 +103,44 @@ dependency_overrides:
     }, reason: 'only `sum` tests should be run');
   });
 
+  group('files that no test loads', () {
+    late File neverLoaded;
+
+    setUp(() {
+      neverLoaded = File(
+        p.join(d.sandbox, 'lib', 'src', 'never_loaded_for_test.dart'),
+      );
+      neverLoaded.createSync(recursive: true);
+      neverLoaded.writeAsStringSync('// Not imported.\nint three() => 3;\n');
+      addTearDown(neverLoaded.deleteSync);
+    });
+
+    String lcov() =>
+        File(p.join(d.sandbox, 'coverage', 'lcov.info')).readAsStringSync();
+
+    test('are reported under lib/src by default', () async {
+      await _runTest(['run', _testWithCoveragePath]);
+
+      expect(lcov(), contains('never_loaded_for_test.dart\nDA:2,0\n'));
+    });
+
+    test('are reported when they match --include-uncovered', () async {
+      await _runTest([
+        'run',
+        _testWithCoveragePath,
+        '--include-uncovered=**/never_loaded_for_*.dart',
+      ]);
+
+      expect(lcov(), contains('never_loaded_for_test.dart\nDA:2,0\n'));
+    });
+
+    test('are left out with an empty --include-uncovered', () async {
+      await _runTest(['run', _testWithCoveragePath, '--include-uncovered=']);
+
+      expect(lcov(), isNot(contains('never_loaded_for_test.dart')));
+    });
+  });
+
   test('dart run coverage:test_with_coverage', () async {
     await _runTest(['run', 'coverage:test_with_coverage']);
   });

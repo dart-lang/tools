@@ -8,6 +8,7 @@ import 'package:args/args.dart';
 import 'package:coverage/coverage.dart';
 import 'package:coverage/src/coverage_options.dart';
 import 'package:coverage/src/coverage_percentage.dart';
+import 'package:coverage/src/uncovered.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
@@ -28,6 +29,7 @@ class Environment {
     required this.prettyPrintBranch,
     required this.reportOn,
     required this.ignoreFiles,
+    required this.includeUncovered,
     required this.sdkRoot,
     required this.verbose,
     required this.workers,
@@ -48,6 +50,7 @@ class Environment {
   bool prettyPrintBranch;
   List<String>? reportOn;
   List<String>? ignoreFiles;
+  List<String> includeUncovered;
   String? sdkRoot;
   bool verbose;
   int workers;
@@ -94,6 +97,25 @@ Future<void> main(List<String> arguments) async {
           packagePath: env.packagePath,
           sdkRoot: env.sdkRoot,
         );
+  // Relative patterns are relative to the package, not the current directory.
+  final packageDir = p.absolute(env.packagePath);
+  final globContext = p.Context(
+    current: resolver.resolveSymbolicLinks(packageDir) ?? packageDir,
+  );
+  // Bazel paths can't be compared with the files found on disk.
+  final uncoveredGlobs = [
+    if (!env.bazel)
+      for (final pattern in env.includeUncovered)
+        if (pattern.isNotEmpty) Glob(pattern, context: globContext),
+  ];
+  final includeUncovered = uncoveredGlobs.isEmpty
+      ? null
+      : (String path) {
+          final canonicalizedPath = p.canonicalize(path);
+          return uncoveredGlobs.any((g) => g.matches(canonicalizedPath)) &&
+              !(ignoreGlobs?.any((g) => g.matches(canonicalizedPath)) ?? false);
+        };
+
   final loader = Loader();
   if (env.prettyPrint) {
     output = await hitmap.prettyPrint(
@@ -103,6 +125,8 @@ Future<void> main(List<String> arguments) async {
       ignoreGlobs: ignoreGlobs,
       reportFuncs: env.prettyPrintFunc,
       reportBranches: env.prettyPrintBranch,
+      includeUncovered: includeUncovered,
+      checkIgnoredLines: env.checkIgnore,
     );
   } else {
     assert(env.lcov);
@@ -111,6 +135,8 @@ Future<void> main(List<String> arguments) async {
       reportOn: env.reportOn,
       ignoreGlobs: ignoreGlobs,
       basePath: env.baseDirectory,
+      includeUncovered: includeUncovered,
+      checkIgnoredLines: env.checkIgnore,
     );
   }
 
@@ -144,7 +170,17 @@ Future<void> main(List<String> arguments) async {
   final failUnder = env.failUnder;
   if (failUnder != null) {
     // Calculate the overall coverage percentage using the utility function.
-    final result = calculateCoveragePercentage(hitmap);
+    final result = calculateCoveragePercentage({
+      ...hitmap,
+      if (includeUncovered != null)
+        ...findUncoveredFiles(
+          hitmap,
+          resolver,
+          include: includeUncovered,
+          reportOn: env.reportOn,
+          checkIgnoredLines: env.checkIgnore,
+        ),
+    });
 
     if (env.verbose) {
       print(
@@ -248,6 +284,16 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
       'ignore-files',
       defaultsTo: [],
       help: 'Ignore files by glob patterns',
+    )
+    ..addMultiOption(
+      'include-uncovered',
+      defaultsTo: [defaultIncludeUncovered],
+      help:
+          'Report Dart files that were never loaded, and so are missing from '
+          'the coverage data, if they match these glob patterns. Searches '
+          '--report-on, or else --package. Pass an empty value '
+          '(--include-uncovered=) to turn this off. Not supported with '
+          '--bazel.',
     )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'show this help');
 
@@ -391,6 +437,7 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
     prettyPrintBranch: prettyPrintBranch,
     reportOn: reportOn,
     ignoreFiles: ignoredGlobs,
+    includeUncovered: args['include-uncovered'] as List<String>,
     sdkRoot: sdkRoot,
     verbose: verbose,
     workers: workers,

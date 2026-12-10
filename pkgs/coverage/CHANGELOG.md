@@ -1,3 +1,11 @@
+## 1.17.0-wip
+
+- Report Dart files that were never loaded, and so were missing from coverage
+  reports. Use the new `includeUncovered` parameter of `formatLcov` and
+  `prettyPrint`, or the `--include-uncovered` option of `format_coverage` and
+  `test_with_coverage`. The command line options default to the files under
+  `lib/src`.
+
 ## 1.16.2
 
 - Use `getVersion()` instead of `getVM()` when pinging the VM service API.
