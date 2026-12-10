@@ -18,6 +18,10 @@ const _streamDrainTimeout = Duration(seconds: 3);
 const _earlyExitZeroMessage =
     'Process exited with code 0 before coverage could be collected.';
 
+final _devToolsBannerRegExp = RegExp(
+  r'^The Dart DevTools debugger and profiler\b.* is available at: ',
+);
+
 typedef _CollectionOutcome = ({
   int exitCode,
   Map<String, dynamic>? coverage,
@@ -238,9 +242,16 @@ Future<VmCoverageRunResult> runDartAndCollectCoverage({
   } else {
     final buffer = StringBuffer();
     output = buffer;
+    var devToolsBannerStripped = false;
     subscriptions.addAll([
       process.stdout.lines().listen((line) {
         if (consumeServiceUri(line)) return;
+        if (serviceUriCompleter.isCompleted &&
+            !devToolsBannerStripped &&
+            _devToolsBannerRegExp.hasMatch(line)) {
+          devToolsBannerStripped = true;
+          return;
+        }
         buffer.writeln(line);
       }),
       process.stderr.lines().listen((line) {

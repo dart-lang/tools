@@ -134,6 +134,22 @@ Future<void> main() async {
   await stderr.flush();
 }
 '''),
+          d.file('stdout_devtools_banner_message.dart', '''
+import 'dart:developer';
+import 'dart:io';
+
+import 'package:$_pkgName/math.dart';
+
+Future<void> main() async {
+  print('classify=\${classify(5)}');
+  await Service.controlWebServer(enable: true);
+  stdout.writeln(
+    'The Dart DevTools debugger and profiler is available at: '
+    'http://example.test/devtools',
+  );
+  await stdout.flush();
+}
+'''),
           d.file('exit_after_service.dart', '''
 import 'dart:io';
 
@@ -147,35 +163,70 @@ Future<void> main() async {
     );
   });
 
+  test('captures output when forwardOutput is false and omits VM service and '
+      'DevTools banners', () async {
+    Process? started;
+    final result = await runDartAndCollectCoverage(
+      command: const ['tool/run_positive.dart'],
+      scopeOutput: const {_pkgName},
+      workingDirectory: sandboxDir,
+      forwardOutput: false,
+      port: '0',
+      branchCoverage: false,
+      functionCoverage: false,
+      onProcessStarted: (p) => started = p,
+    );
+
+    expect(started, isNotNull);
+    expect(result.exitCode, 0);
+    expect(result.diagnostic, isNull);
+    expect(result.coverage, isNotNull);
+    expect(result.capturedOutput, contains('classify=1'));
+    expect(
+      result.capturedOutput,
+      isNot(contains('The Dart VM service is listening on')),
+    );
+    expect(
+      result.capturedOutput,
+      isNot(contains('The Dart DevTools debugger and profiler')),
+    );
+
+    final entries = coverageDataFromJson(result.coverage!);
+    expect(
+      entries.any((e) => e['source'] == 'package:$_pkgName/math.dart'),
+      isTrue,
+    );
+  });
+
   test(
-    'captures output when forwardOutput is false and omits VM service URI',
+    'preserves child-emitted DevTools banner text after VM banner is stripped',
     () async {
-      Process? started;
       final result = await runDartAndCollectCoverage(
-        command: const ['tool/run_positive.dart'],
+        command: const ['tool/stdout_devtools_banner_message.dart'],
         scopeOutput: const {_pkgName},
         workingDirectory: sandboxDir,
         forwardOutput: false,
         port: '0',
         branchCoverage: false,
         functionCoverage: false,
-        onProcessStarted: (p) => started = p,
-      );
+      ).timeout(const Duration(seconds: 20));
 
-      expect(started, isNotNull);
       expect(result.exitCode, 0);
       expect(result.diagnostic, isNull);
       expect(result.coverage, isNotNull);
       expect(result.capturedOutput, contains('classify=1'));
       expect(
         result.capturedOutput,
-        isNot(contains('The Dart VM service is listening on')),
+        contains(
+          'The Dart DevTools debugger and profiler is available at: '
+          'http://example.test/devtools',
+        ),
       );
-
-      final entries = coverageDataFromJson(result.coverage!);
       expect(
-        entries.any((e) => e['source'] == 'package:$_pkgName/math.dart'),
-        isTrue,
+        'The Dart DevTools debugger and profiler'
+            .allMatches(result.capturedOutput!)
+            .length,
+        1,
       );
     },
   );
