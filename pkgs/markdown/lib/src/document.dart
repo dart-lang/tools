@@ -124,30 +124,32 @@ class Document {
   List<Node> parseInline(String text) => InlineParser(text, this).parse();
 
   void _parseInlineContent(List<Node> nodes) {
-    final stack = <({List<Node> source, List<Node> target, int index})>[
-      (source: [...nodes], target: nodes..clear(), index: 0),
+    // Only lists that hold UnparsedContent are modified; `parsed` collects the
+    // new content of such a list.
+    final stack = <({List<Node> list, int index, List<Node>? parsed})>[
+      (list: nodes, index: 0, parsed: null),
     ];
+    outer:
     while (stack.isNotEmpty) {
-      final (:source, :target, :index) = stack.removeLast();
-      for (var i = index; i < source.length; i++) {
-        final node = source[i];
+      var (:list, :index, :parsed) = stack.removeLast();
+      for (; index < list.length; index++) {
+        final node = list[index];
         if (node is UnparsedContent) {
-          target.addAll(parseInline(node.textContent));
-        } else {
-          target.add(node);
-          if (node is Element) {
-            final children = node.children;
-            if (children != null && children.isNotEmpty) {
-              stack.add((source: source, target: target, index: i + 1));
-              stack.add((
-                source: [...children],
-                target: children..clear(),
-                index: 0,
-              ));
-              break;
-            }
+          parsed ??= list.sublist(0, index);
+          parsed.addAll(parseInline(node.textContent));
+          continue;
+        }
+        parsed?.add(node);
+        if (node is Element) {
+          if (node.children case final children?) {
+            stack.add((list: list, index: index + 1, parsed: parsed));
+            stack.add((list: children, index: 0, parsed: null));
+            continue outer;
           }
         }
+      }
+      if (parsed != null) {
+        list.replaceRange(0, list.length, parsed);
       }
     }
   }
