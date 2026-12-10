@@ -232,12 +232,26 @@ class InlineParser {
   bool _canFormEmphasis(Delimiter opener, Delimiter closer) {
     if ((opener.canOpen && opener.canClose) ||
         (closer.canOpen && closer.canClose)) {
-      return (opener.length + closer.length) % 3 != 0 ||
-          (opener.length % 3 == 0 && closer.length % 3 == 0);
+      final openerLength = _originalLength(opener);
+      final closerLength = _originalLength(closer);
+      return (openerLength + closerLength) % 3 != 0 ||
+          (openerLength % 3 == 0 && closerLength % 3 == 0);
     } else {
       return true;
     }
   }
+
+  /// The length of [delimiter]'s whole run, before any of it was matched.
+  static int _originalLength(Delimiter delimiter) =>
+      delimiter is DelimiterRun ? delimiter.originalLength : delimiter.length;
+
+  /// The index into an `openersBottom` list for [closer].
+  ///
+  /// As in the "process emphasis" procedure of the CommonMark spec, an opener
+  /// that was rejected for one closer may still match a closer of a different
+  /// original length modulo 3, or one that differs in whether it can open.
+  static int _openersBottomIndex(Delimiter closer) =>
+      (closer.canOpen ? 3 : 0) + _originalLength(closer) % 3;
 
   /// Maximum nesting depth of inline elements created by [_linkOrImage] and
   /// [_processDelimiterRun].
@@ -250,11 +264,11 @@ class InlineParser {
   void _processDelimiterRun(_DelimiterNode? bottom) {
     final bottomIndex = bottom?.pos ?? -1;
     var next = bottom == null ? _delimiterStack.firstOrNull : bottom.next;
-    // Track the lowest index where we might find an open delimiter given a
-    // closing delimiter length modulo 3.
+    // Track the lowest index where we might find an open delimiter for a
+    // closing delimiter.
     // Each key in this map is an open delimiter character. Each value is a
-    // 3-element list. Each value in the list is the lowest index for the given
-    // delimiter length modulo 3 (0, 1, 2).
+    // 6-element list, indexed by [_openersBottomIndex]: whether the closer can
+    // also open, and its original length modulo 3 (0, 1, 2).
     final openersBottom = <int, List<int>>{};
     while (next != null) {
       final current = next;
@@ -263,9 +277,9 @@ class InlineParser {
       if (!closer.canClose || closer is! DelimiterRun) {
         continue;
       }
-      openersBottom.putIfAbsent(closer.char, () => List.filled(3, bottomIndex));
-      final openersBottomPerCloserLength = openersBottom[closer.char]!;
-      final openerBottom = openersBottomPerCloserLength[closer.length % 3];
+      openersBottom.putIfAbsent(closer.char, () => List.filled(6, bottomIndex));
+      final openersBottomPerCloser = openersBottom[closer.char]!;
+      final openerBottom = openersBottomPerCloser[_openersBottomIndex(closer)];
       var openerNode = current.previous;
       while (openerNode != null &&
           openerNode.pos > openerBottom &&
@@ -362,7 +376,7 @@ class InlineParser {
         }
       } else {
         // No opener is found.
-        openersBottomPerCloserLength[closer.length % 3] =
+        openersBottomPerCloser[_openersBottomIndex(closer)] =
             current.previous?.pos ?? -1;
         if (!closer.canOpen) {
           current.unlink();
