@@ -190,7 +190,7 @@ void main() {
         'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
         'files': [
           {
-            'file': p.join('lib', 'math.dart'),
+            'file': 'lib/math.dart',
             'percent': 50.0,
             'uncovered_lines': 2,
             'uncovered_ranges': ['5-6'],
@@ -250,8 +250,8 @@ void main() {
     expect((totalPercent * 100).round() / 100, totalPercent);
 
     final files = (json['files'] as List<Object?>).cast<Map<String, Object?>>();
-    final manyPath = p.join('lib', 'many.dart');
-    final mathPath = p.join('lib', 'math.dart');
+    const manyPath = 'lib/many.dart';
+    const mathPath = 'lib/math.dart';
     expect([for (final f in files) f['file']], [manyPath, mathPath]);
 
     final manyEntry = files[0];
@@ -316,7 +316,7 @@ void main() {
       'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
       'files': [
         {
-          'file': p.join('lib', 'math.dart'),
+          'file': 'lib/math.dart',
           'percent': 50.0,
           'uncovered_lines': 2,
           'uncovered_ranges': ['1-2'],
@@ -408,7 +408,7 @@ void main() {
       'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
       'files': [
         {
-          'file': p.join('lib', 'greet.dart'),
+          'file': 'lib/greet.dart',
           'percent': 50.0,
           'uncovered_lines': 2,
           'uncovered_ranges': ['5-6'],
@@ -426,6 +426,8 @@ void main() {
       allOf(contains('--package'), contains('--scope-output')),
     );
     expect(result.stdout, contains('JSON'));
+    expect(result.stdout, contains('POSIX `/`'));
+    expect(result.stdout, contains('relative to `--package`'));
   });
 
   test(
@@ -487,7 +489,7 @@ void main() {
       'coverage': {'percent': 50.0, 'uncovered_lines': 2, 'total_lines': 4},
       'files': [
         {
-          'file': p.join('lib', 'math.dart'),
+          'file': 'lib/math.dart',
           'percent': 50.0,
           'uncovered_lines': 2,
           'uncovered_ranges': ['1-2'],

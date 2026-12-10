@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'hitmap.dart';
@@ -16,7 +17,7 @@ sealed class AgenticRunResult {}
 final class AgenticRunSuccess implements AgenticRunResult {
   const AgenticRunSuccess(this.hitMaps);
 
-  /// Coverage hitmaps keyed by path relative to the package root.
+  /// Coverage hitmaps keyed by POSIX-style path relative to the package root.
   final Map<String, HitMap> hitMaps;
 }
 
@@ -32,6 +33,20 @@ String _appendMessage(String childOutput, String message) {
   if (childOutput.isEmpty) return '$message\n';
   final sep = childOutput.endsWith('\n') ? '' : '\n';
   return '$childOutput$sep$message\n';
+}
+
+/// Returns [filePath] relative to [from] with POSIX `/` path separators.
+@visibleForTesting
+String relativePosixPath(
+  String filePath, {
+  required String from,
+  required p.Context pathContext,
+}) {
+  final relativePath = pathContext.relative(filePath, from: from);
+  if (pathContext.style == p.Style.windows) {
+    return relativePath.replaceAll(r'\', '/');
+  }
+  return relativePath;
 }
 
 Future<Map<String, HitMap>> _resolveRelativeHitMaps({
@@ -52,7 +67,11 @@ Future<Map<String, HitMap>> _resolveRelativeHitMaps({
   for (final MapEntry(key: uri, value: hitMap) in parsed.entries) {
     final resolvedPath = resolver.resolve(uri);
     if (resolvedPath == null) continue;
-    final relativePath = p.relative(resolvedPath, from: canonicalPackageDir);
+    final relativePath = relativePosixPath(
+      resolvedPath,
+      from: canonicalPackageDir,
+      pathContext: p.context,
+    );
     resolvedHitMaps.merge({relativePath: hitMap});
   }
   return resolvedHitMaps;

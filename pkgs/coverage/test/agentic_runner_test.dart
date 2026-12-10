@@ -116,7 +116,7 @@ void main() {
     expect(result, isA<AgenticRunSuccess>());
     final hitMaps = (result as AgenticRunSuccess).hitMaps;
 
-    final samplePath = p.join('lib', 'sample.dart');
+    const samplePath = 'lib/sample.dart';
     expect(hitMaps.keys, [samplePath]);
 
     final lineHits = hitMaps[samplePath]!.lineHits;
@@ -143,7 +143,7 @@ void main() {
 
     expect(result, isA<AgenticRunSuccess>());
     final hitMaps = (result as AgenticRunSuccess).hitMaps;
-    final lineHits = hitMaps[p.join('lib', 'sample.dart')]!.lineHits;
+    final lineHits = hitMaps['lib/sample.dart']!.lineHits;
     expect(lineHits[1], 0);
     expect(lineHits[2], 0);
     expect(lineHits[5], greaterThan(0));
@@ -235,7 +235,7 @@ void main() {
 
       expect(result, isA<AgenticRunSuccess>());
       final hitMaps = (result as AgenticRunSuccess).hitMaps;
-      final samplePath = p.join('lib', 'sample.dart');
+      const samplePath = 'lib/sample.dart';
       expect(hitMaps.keys, [samplePath]);
       final lineHits = hitMaps[samplePath]!.lineHits;
       expect(lineHits[1], 0);
@@ -337,8 +337,8 @@ void main() {
     );
     expect(rootResult, isA<AgenticRunSuccess>());
     final rootHitMaps = (rootResult as AgenticRunSuccess).hitMaps;
-    final aRelPath = p.join('pkgs', 'pkg_a', 'lib', 'a.dart');
-    final bRelPath = p.join('pkgs', 'pkg_b', 'lib', 'b.dart');
+    const aRelPath = 'pkgs/pkg_a/lib/a.dart';
+    const bRelPath = 'pkgs/pkg_b/lib/b.dart';
     expect(rootHitMaps.keys, unorderedEquals([aRelPath, bRelPath]));
     expect(rootHitMaps[aRelPath]!.lineHits[1], greaterThan(0));
     expect(rootHitMaps[aRelPath]!.lineHits[2], greaterThan(0));
@@ -358,8 +358,80 @@ void main() {
     );
     expect(memberResult, isA<AgenticRunSuccess>());
     final memberHitMaps = (memberResult as AgenticRunSuccess).hitMaps;
-    expect(memberHitMaps.keys, [p.join('lib', 'b.dart')]);
-    expect(memberHitMaps[p.join('lib', 'b.dart')]!.lineHits[3], greaterThan(0));
-    expect(memberHitMaps[p.join('lib', 'b.dart')]!.lineHits[7], 0);
+    expect(memberHitMaps.keys, ['lib/b.dart']);
+    expect(memberHitMaps['lib/b.dart']!.lineHits[3], greaterThan(0));
+    expect(memberHitMaps['lib/b.dart']!.lineHits[7], 0);
+  });
+
+  group('relativePosixPath', () {
+    test('normalizes Windows separators to POSIX /', () {
+      expect(
+        relativePosixPath(
+          r'C:\repo\pkg\lib\src\math.dart',
+          from: r'C:\repo\pkg',
+          pathContext: p.windows,
+        ),
+        'lib/src/math.dart',
+      );
+      expect(
+        relativePosixPath(
+          r'C:\repo\other\lib\foo.dart',
+          from: r'C:\repo\pkg',
+          pathContext: p.windows,
+        ),
+        '../other/lib/foo.dart',
+      );
+      expect(
+        relativePosixPath(
+          r'C:\repo\pkg\lib\my dir\file name.dart',
+          from: r'C:\repo\pkg',
+          pathContext: p.windows,
+        ),
+        'lib/my dir/file name.dart',
+      );
+      expect(
+        relativePosixPath(
+          r'D:\other\foo.dart',
+          from: r'C:\repo\pkg',
+          pathContext: p.windows,
+        ),
+        'D:/other/foo.dart',
+      );
+      expect(
+        relativePosixPath(
+          r'\\server\share\foo.dart',
+          from: r'C:\repo\pkg',
+          pathContext: p.windows,
+        ),
+        '//server/share/foo.dart',
+      );
+      expect(
+        relativePosixPath(
+          r'C:\repo\pkg',
+          from: r'C:\repo\pkg',
+          pathContext: p.windows,
+        ),
+        '.',
+      );
+    });
+
+    test('preserves POSIX relative paths', () {
+      expect(
+        relativePosixPath(
+          '/repo/pkg/lib/src/math.dart',
+          from: '/repo/pkg',
+          pathContext: p.posix,
+        ),
+        'lib/src/math.dart',
+      );
+      expect(
+        relativePosixPath(
+          '/repo/other/lib/foo.dart',
+          from: '/repo/pkg',
+          pathContext: p.posix,
+        ),
+        '../other/lib/foo.dart',
+      );
+    });
   });
 }
