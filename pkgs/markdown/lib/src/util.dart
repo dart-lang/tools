@@ -41,7 +41,8 @@ String normalizeLinkLabel(String label) {
   final text = label.trim().replaceAll(_oneOrMoreWhitespacePattern, ' ');
   final buffer = StringBuffer();
   for (var i = 0; i < text.length; i++) {
-    buffer.write(caseFoldingMap[text[i]] ?? text[i]);
+    final char = text[i];
+    buffer.write(caseFoldingMap[char] ?? char);
   }
   return buffer.toString();
 }
