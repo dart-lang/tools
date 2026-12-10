@@ -13,7 +13,7 @@ import 'package:test_process/test_process.dart';
 
 final String testAppPath = p.join('test', 'test_files', 'test_app.dart');
 
-final String _packageRoot = () {
+final String packageRoot = () {
   final libUri = Isolate.resolvePackageUriSync(
     Uri.parse('package:coverage/coverage.dart'),
   );
@@ -24,7 +24,7 @@ final String _packageRoot = () {
 }();
 
 String _pubCachePath(String suiteName) =>
-    p.join(_packageRoot, 'var', 'pub-cache', suiteName);
+    p.join(packageRoot, 'var', 'pub-cache', suiteName);
 
 /// Returns an isolated `PUB_CACHE` environment for the given test [suiteName].
 ///
@@ -71,7 +71,7 @@ Future<String> createSandboxPackage({
 
   final coverageDevDep = includeCoverageDep ? '\n  coverage: any' : '';
   final coverageOverride = includeCoverageDep
-      ? '\ndependency_overrides:\n  coverage:\n    path: $_packageRoot\n'
+      ? '\ndependency_overrides:\n  coverage:\n    path: $packageRoot\n'
       : '';
   await d
       .file('pubspec.yaml', '''

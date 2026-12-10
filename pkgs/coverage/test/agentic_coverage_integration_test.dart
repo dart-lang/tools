@@ -14,8 +14,7 @@ import 'package:test_descriptor/test_descriptor.dart' as d;
 
 import 'test_util.dart';
 
-final _pkgDir = p.absolute('');
-final _agenticPath = p.join(_pkgDir, 'bin', 'agentic_coverage.dart');
+final _agenticPath = p.join(packageRoot, 'bin', 'agentic_coverage.dart');
 
 const _fixturePkgName = 'agentic_integration_fixture';
 
@@ -367,7 +366,7 @@ dev_dependencies:
 
 dependency_overrides:
   coverage:
-    path: $_pkgDir
+    path: $packageRoot
 ''');
     Directory(p.join(passingDir.path, 'lib')).createSync();
     File(p.join(passingDir.path, 'lib', 'greet.dart')).writeAsStringSync('''
@@ -480,7 +479,7 @@ void main() {
       _sandboxDir,
       '--',
       'tool/custom_runner.dart',
-    ], workingDirectory: _pkgDir);
+    ], workingDirectory: packageRoot);
 
     expect(result.exitCode, 0, reason: 'stderr:\n${result.stderr}');
     final json = _decodeStdoutJson(result);
