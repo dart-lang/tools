@@ -292,16 +292,16 @@ abstract class ListSyntax extends BlockSyntax {
               if (lastNode is Element && !isTaskList) {
                 expandedChildren.add(Text('\n'));
               }
-              expandedChildren.addAll(child.children ?? const []);
+              if (child.children case final childContent?) {
+                expandedChildren.addAll(childContent);
+              }
             } else {
               expandedChildren.add(child);
             }
 
             lastNode = child;
           }
-          children
-            ..clear()
-            ..addAll(expandedChildren);
+          children.replaceRange(0, children.length, expandedChildren);
         }
       }
     }
