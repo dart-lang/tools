@@ -945,22 +945,25 @@ void main() {
     });
 
     test('findCmakeExecutable and findNinjaExecutable probe PATH and SDK', () {
+      final hostOS = OS.current;
+      final cmakeName = hostOS.executableFileName('cmake');
+      final ninjaName = hostOS.executableFileName('ninja');
       final temp = Directory.systemTemp.createTempSync('boring_tools_test_');
       addTearDown(() => temp.deleteSync(recursive: true));
 
       File touch(String relative) =>
           File.fromUri(temp.uri.resolve(relative))..createSync(recursive: true);
 
-      final pathCmake = touch('bin/cmake');
-      final oldSdkCmake = touch('sdk/cmake/3.22.1/bin/cmake');
-      final newSdkCmake = touch('sdk/cmake/3.31.0/bin/cmake');
-      final siblingNinja = touch('sdk/cmake/3.31.0/bin/ninja');
+      final pathCmake = touch('bin/$cmakeName');
+      final oldSdkCmake = touch('sdk/cmake/3.22.1/bin/$cmakeName');
+      final newSdkCmake = touch('sdk/cmake/3.31.0/bin/$cmakeName');
+      final siblingNinja = touch('sdk/cmake/3.31.0/bin/$ninjaName');
       expect(oldSdkCmake.existsSync(), isTrue);
 
       final sdkPath = temp.uri.resolve('sdk/').toFilePath();
       expect(
         findCmakeExecutable(
-          hostOS: OS.linux,
+          hostOS: hostOS,
           environment: {
             'PATH': temp.uri.resolve('bin/').toFilePath(),
             'ANDROID_HOME': sdkPath,
@@ -970,25 +973,25 @@ void main() {
       );
       expect(
         findCmakeExecutable(
-          hostOS: OS.linux,
+          hostOS: hostOS,
           environment: {'PATH': '', 'ANDROID_HOME': sdkPath},
         ),
         newSdkCmake.path,
       );
       expect(
-        () => findCmakeExecutable(hostOS: OS.linux, environment: const {}),
+        () => findCmakeExecutable(hostOS: hostOS, environment: const {}),
         throwsA(isA<CmakeBuildException>()),
       );
       expect(
         findNinjaExecutable(
-          hostOS: OS.linux,
+          hostOS: hostOS,
           environment: const {},
           cmakeExecutable: newSdkCmake.path,
         ),
         siblingNinja.path,
       );
       expect(
-        () => findNinjaExecutable(hostOS: OS.linux, environment: const {}),
+        () => findNinjaExecutable(hostOS: hostOS, environment: const {}),
         throwsA(isA<CmakeBuildException>()),
       );
     });
