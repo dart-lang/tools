@@ -385,6 +385,7 @@ Future<void> _formatCoverage(Flags flags, String outJson, String outLcov) =>
       '-o',
       outLcov,
       for (final glob in flags.includeUncovered) '--include-uncovered=$glob',
+      for (final scope in flags.scopeOutput) '--scope-output=$scope',
       if (flags.failUnder != null) '--fail-under=${flags.failUnder}',
     ]);
 

@@ -59,7 +59,11 @@ void b() {
     'end_of_record\n',
   ].join('\n');
 
-  final uncoveredLines = ['DA:6,0', 'DA:7,0', 'LF:2', 'LH:0'];
+  final uncoveredLines = [
+    for (var i = 1; i <= 8; i++) 'DA:$i,0',
+    'LF:8',
+    'LH:0',
+  ];
 
   test('formatLcov ignores unloaded files by default', () {
     final lcov = hitmap.formatLcov(resolver, reportOn: [root]);
@@ -87,9 +91,9 @@ void b() {
       include: FileHitMapsFormatter.isInLibSrc,
     );
 
-    // exports.dart only has a directive, so it has no lines to report.
-    expect(files.keys, [p.join(root, 'lib', 'src', 'uncovered.dart')]);
-    expect(files.values.single.lineHits, {6: 0, 7: 0});
+    expect(files.keys.map(p.basename), ['exports.dart', 'uncovered.dart']);
+    expect(files.values.first.lineHits, {1: 0, 2: 0});
+    expect(files.values.last.lineHits, {for (var i = 1; i <= 8; i++) i: 0});
   });
 
   test('formatLcov includes unloaded files under lib/src', () {
@@ -99,7 +103,7 @@ void b() {
     );
 
     expect(lcov, contains(record('lib/src/uncovered.dart', uncoveredLines)));
-    expect('SF:'.allMatches(lcov), hasLength(2));
+    expect('SF:'.allMatches(lcov), hasLength(3));
   });
 
   test('formatLcov applies basePath, reportOn and ignoreGlobs', () {
@@ -131,7 +135,7 @@ void b() {
       includeUncovered: FileHitMapsFormatter.isInLibSrc,
     );
 
-    expect('SF:'.allMatches(lcov), hasLength(2));
+    expect('SF:'.allMatches(lcov), hasLength(3));
   }, testOn: '!windows');
 
   test('formatLcov honors ignore comments when asked to', () {
@@ -170,80 +174,16 @@ void b() {
     }
   });
 
-  test('files with nothing to execute are left out', () {
-    write('lib/src/interface.dart', '''
-typedef Callback = void Function(String);
-
-const names = ['a => b', 'f() {'];
-
-// bool f() => true;
-abstract class Shape {
-  double get area;
-  void draw({bool fill});
-}
-
-enum Color { red, green }
-''');
-    write('lib/src/data.dart', '''
-class Point {
-  final int x;
-  Point(this.x);
-}
-''');
-    write('lib/src/globs.dart', '''
-const pattern = 'lib/**';
-
-int zero() => 0;
-''');
+  test('empty files are left out', () {
+    write('lib/src/empty.dart', '');
 
     final files = findUncoveredFiles(
       hitmap,
       resolver,
-      include: FileHitMapsFormatter.isInLibSrc,
+      include: (path) => path.endsWith('empty.dart'),
     );
 
-    expect(files.keys.map(p.basename), [
-      'data.dart',
-      'globs.dart',
-      'uncovered.dart',
-    ]);
-  });
-
-  test('a constructor with named parameters counts as code', () {
-    write('lib/src/named.dart', '''
-class Point {
-  final int x;
-  Point({required this.x});
-}
-''');
-
-    final files = findUncoveredFiles(
-      hitmap,
-      resolver,
-      include: (path) => path.endsWith('named.dart'),
-    );
-
-    expect(files.keys.map(p.basename), ['named.dart']);
-  });
-
-  test('code that looks like a directive or follows a comment counts', () {
-    write('lib/src/lines.dart', '''
-void f(List part) {
-  part.clear();
-  /* before */ print(part);
-  print(part); /* a comment
-  still the comment
-  */
-}
-''');
-
-    final files = findUncoveredFiles(
-      hitmap,
-      resolver,
-      include: (path) => path.endsWith('lines.dart'),
-    );
-
-    expect(files.values.single.lineHits.keys, [1, 2, 3, 4]);
+    expect(files, isEmpty);
   });
 
   test('only nested packages in the workspace are searched', () {
@@ -258,7 +198,46 @@ void f(List part) {
       include: FileHitMapsFormatter.isInLibSrc,
     );
 
-    expect(files.keys.map(p.basename), ['uncovered.dart', 'member.dart']);
+    expect(files.keys.map(p.basename), [
+      'exports.dart',
+      'uncovered.dart',
+      'member.dart',
+    ]);
+  });
+
+  test('isInPackages goes by the closest pubspec', () {
+    write('pubspec.yaml', 'name: root_pkg\n');
+    write('pkgs/member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+    final member = write('pkgs/member/lib/src/member.dart', 'void d() {}\n');
+    final uncovered = p.join(root, 'lib', 'src', 'uncovered.dart');
+
+    expect(isInPackages(member, {'member'}), isTrue);
+    expect(isInPackages(member, {'root_pkg'}), isFalse);
+    expect(isInPackages(uncovered, {'root_pkg'}), isTrue);
+    expect(isInPackages(uncovered, {'member'}), isFalse);
+  });
+
+  test('format_coverage --scope-output limits the files searched', () async {
+    write('pubspec.yaml', 'name: root_pkg\nworkspace:\n  - pkgs/member\n');
+    write('pkgs/member/pubspec.yaml', 'name: member\nresolution: workspace\n');
+    write('pkgs/member/lib/src/member.dart', 'void d() {}\n');
+    final input = write(
+      'coverage.json',
+      '{"type": "CodeCoverage", "coverage": []}',
+    );
+
+    final process = await TestProcess.start(Platform.resolvedExecutable, [
+      p.join('bin', 'format_coverage.dart'),
+      '--lcov',
+      '--package=$root',
+      '--in=$input',
+      '--scope-output=member',
+    ]);
+
+    final output = (await process.stdout.rest.toList()).join('\n');
+    await process.shouldExit(0);
+    expect(output, contains('member.dart'));
+    expect(output, isNot(contains('uncovered.dart')));
   });
 
   test('format_coverage --bazel does not search for files', () async {
@@ -302,7 +281,7 @@ void f(List part) {
 
       await expectLater(
         process.stdout,
-        emitsThrough(contains('Coverage 50.00% is less than required')),
+        emitsThrough(contains('Coverage 16.67% is less than required')),
       );
       await process.shouldExit(1);
       expect(File(output).readAsStringSync(), contains('uncovered.dart'));

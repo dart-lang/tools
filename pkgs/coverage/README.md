@@ -157,9 +157,10 @@ The option takes glob patterns, relative to the package directory. Nested
 packages that are not part of a workspace, such as example apps, are not
 searched, and neither is anything with `--bazel`.
 
-The VM never saw these files, so their executable lines are approximated as every
-line that isn't blank, a comment, a directive or only punctuation. Files with
-nothing to execute, such as interfaces, constants and exports, are left out.
+The VM never saw these files, so every line in them is reported as uncovered.
+To leave a file out, add a `// coverage:ignore-file` comment to it (with
+`format_coverage`, this needs `--check-ignore`).
+`--scope-output` limits the search to the given packages.
 
 #### Function and branch coverage
 

@@ -115,7 +115,7 @@ dependency_overrides:
     test('are reported under lib/src by default', () async {
       await _runTest(['run', _testWithCoveragePath]);
 
-      expect(lcov(), contains('never_loaded_for_test.dart\nDA:2,0\n'));
+      expect(lcov(), contains('never_loaded_for_test.dart\nDA:1,0\nDA:2,0\n'));
     });
 
     test('are reported when they match --include-uncovered', () async {
@@ -125,7 +125,7 @@ dependency_overrides:
         '--include-uncovered=**/never_loaded_for_*.dart',
       ]);
 
-      expect(lcov(), contains('never_loaded_for_test.dart\nDA:2,0\n'));
+      expect(lcov(), contains('never_loaded_for_test.dart\nDA:1,0\nDA:2,0\n'));
     });
 
     test('are left out with an empty --include-uncovered', () async {

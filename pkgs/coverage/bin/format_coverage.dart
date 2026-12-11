@@ -30,6 +30,7 @@ class Environment {
     required this.reportOn,
     required this.ignoreFiles,
     required this.includeUncovered,
+    required this.scopeOutput,
     required this.sdkRoot,
     required this.verbose,
     required this.workers,
@@ -51,6 +52,7 @@ class Environment {
   List<String>? reportOn;
   List<String>? ignoreFiles;
   List<String> includeUncovered;
+  Set<String> scopeOutput;
   String? sdkRoot;
   bool verbose;
   int workers;
@@ -113,6 +115,8 @@ Future<void> main(List<String> arguments) async {
       : (String path) {
           final canonicalizedPath = p.canonicalize(path);
           return uncoveredGlobs.any((g) => g.matches(canonicalizedPath)) &&
+              (env.scopeOutput.isEmpty ||
+                  isInPackages(canonicalizedPath, env.scopeOutput)) &&
               !(ignoreGlobs?.any((g) => g.matches(canonicalizedPath)) ?? false);
         };
 
@@ -295,6 +299,13 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
           '(--include-uncovered=) to turn this off. Not supported with '
           '--bazel.',
     )
+    ..addMultiOption(
+      'scope-output',
+      defaultsTo: defaultOptions.scopeOutput,
+      help:
+          'Only report never loaded files (see --include-uncovered) from '
+          'these packages.',
+    )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'show this help');
 
   final args = parser.parse(arguments);
@@ -438,6 +449,7 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
     reportOn: reportOn,
     ignoreFiles: ignoredGlobs,
     includeUncovered: args['include-uncovered'] as List<String>,
+    scopeOutput: (args['scope-output'] as List<String>).toSet(),
     sdkRoot: sdkRoot,
     verbose: verbose,
     workers: workers,

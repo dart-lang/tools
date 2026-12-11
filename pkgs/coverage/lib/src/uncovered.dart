@@ -20,11 +20,10 @@ const defaultIncludeUncovered = '**/lib/src/**';
 /// directory. Hidden directories are skipped, as are nested packages that are
 /// not part of a workspace, such as example apps.
 ///
-/// The VM never saw these files, so their executable lines are approximated as
-/// every line that isn't blank, a comment, a directive or only punctuation.
-///
-/// Files with nothing to execute, such as interfaces, constants and exports,
-/// are left out. The VM has no coverage data for them, even once loaded.
+/// The VM never saw these files, so it's not known which of their lines can be
+/// executed. Every line is reported as uncovered, so that the whole file counts
+/// against the coverage percentage. A `coverage:ignore-file` comment leaves a
+/// file out when [checkIgnoredLines] is true.
 Map<String, HitMap> findUncoveredFiles(
   Map<String, HitMap> hitmap,
   Resolver resolver, {
@@ -44,8 +43,6 @@ Map<String, HitMap> findUncoveredFiles(
       if (loaded.contains(p.canonicalize(path)) || !include(path)) continue;
 
       final lines = File(path).readAsLinesSync();
-      final code = _stripStringsAndComments(lines);
-      if (!_executableCode.hasMatch(code)) continue;
       final ignored = checkIgnoredLines
           ? getIgnoredLines(path, lines)
           : <List<int>>[];
@@ -53,7 +50,7 @@ Map<String, HitMap> findUncoveredFiles(
       if (ignored == null) continue;
 
       final lineHits = {
-        for (final line in _codeLines(code))
+        for (var line = 1; line <= lines.length; line++)
           if (!ignored.any((r) => line >= r.first && line <= r.last)) line: 0,
       };
       if (lineHits.isNotEmpty) result[path] = HitMap(lineHits);
@@ -96,59 +93,22 @@ bool _isSeparatePackage(String directory) {
       !_workspaceMember.hasMatch(pubspec.readAsStringSync());
 }
 
-/// Strings and comments, matched together so that a `//` or `/*` inside a
-/// string is not taken for the start of a comment.
-final _stringsAndComments = RegExp(
-  [
-    r'//[^\n]*',
-    r'/\*[\s\S]*?\*/',
-    r"r'{3}[\s\S]*?'{3}",
-    r'r"{3}[\s\S]*?"{3}',
-    r"'{3}(?:\\[\s\S]|[\s\S])*?'{3}",
-    r'"{3}(?:\\[\s\S]|[\s\S])*?"{3}',
-    r"r'[^'\n]*'",
-    r'r"[^"\n]*"',
-    r"'(?:\\.|[^'\\\n])*'",
-    r'"(?:\\.|[^"\\\n])*"',
-  ].join('|'),
-);
-
-/// A function body, or a constructor that isn't const.
-final _executableCode = RegExp(
-  r'=>'
-  r'|\)\s*(?:async\*?|sync\*)?\s*\{'
-  r'|\bget\s+\w+\s*(?:async\*?|sync\*)?\s*\{'
-  r'|^\s*(?:factory\s+)?_?[A-Z]\w*(?:\.\w+)?\([^;]*?\)\s*[;:{]',
-  multiLine: true,
-);
-
-/// The source in [lines] without comments or string contents. Line numbers are
-/// kept.
-String _stripStringsAndComments(List<String> lines) =>
-    lines.join('\n').replaceAllMapped(_stringsAndComments, (match) {
-      final text = match[0]!;
-      final replacement = text.startsWith('/') ? ' ' : "''";
-      return replacement + '\n' * '\n'.allMatches(text).length;
+/// Whether [path] belongs to one of [packages], going by the name in the
+/// closest `pubspec.yaml` above it.
+bool isInPackages(String path, Set<String> packages) {
+  var directory = p.dirname(p.absolute(path));
+  while (true) {
+    final name = _packageNames.putIfAbsent(directory, () {
+      final pubspec = File(getPubspecPath(directory));
+      if (!pubspec.existsSync()) return null;
+      return _packageName.firstMatch(pubspec.readAsStringSync())?[1] ?? '';
     });
-
-final _directive = RegExp(
-  r"^(?:(?:import|export|part)\s*'"
-  r'|part\s+of\b'
-  r'|library(?:\s+[\w.]+)?\s*;'
-  r'|(?:import|export|library|part)$)',
-);
-final _punctuation = RegExp(r'^[\[\](){};,]*$');
-
-/// The 1-based numbers of the lines in [code] that look like they run.
-Iterable<int> _codeLines(String code) sync* {
-  final lines = code.split('\n');
-  var inDirective = false;
-  for (var i = 0; i < lines.length; i++) {
-    final line = lines[i].trim();
-    if (inDirective || _directive.hasMatch(line)) {
-      inDirective = !line.contains(';');
-    } else if (!_punctuation.hasMatch(line)) {
-      yield i + 1;
-    }
+    if (name != null) return packages.contains(name);
+    final parent = p.dirname(directory);
+    if (parent == directory) return false;
+    directory = parent;
   }
 }
+
+final _packageNames = <String, String?>{};
+final _packageName = RegExp(r'^name:\s*(\w+)', multiLine: true);
