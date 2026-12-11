@@ -5,6 +5,9 @@
   `prettyPrint`, or the `--include-uncovered` option of `format_coverage` and
   `test_with_coverage`. The command line options default to the files under
   `lib/src`.
+- Add an experimental `coverage:agentic_coverage` script
+  (`dart run coverage:agentic_coverage`) to run tests with line coverage and
+  emit a compact JSON coverage report with per-file uncovered line ranges.
 
 ## 1.16.2
 
