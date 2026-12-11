@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:boring/src/hook_helpers/build_options.dart';
+import 'package:boring/src/hook_helpers/cmake.dart';
 import 'package:boring/src/hook_helpers/fetch.dart';
 import 'package:boring/src/hook_helpers/hashes.dart';
 import 'package:boring/src/hook_helpers/targets.dart';
@@ -745,6 +746,347 @@ void main() {
         expect(delays, [const Duration(seconds: 1)]);
       },
     );
+  });
+
+  group('cmake helpers', () {
+    final sourceDir = Uri.directory('/repo/src/');
+    final buildDir = Uri.directory('/repo/build/');
+    final installDir = Uri.directory('/repo/install/');
+
+    test('formatAppleVersion omits zero patch component', () {
+      expect(formatAppleVersion(AppleVersion(12)), '12.0');
+      expect(formatAppleVersion(AppleVersion(10, minor: 15)), '10.15');
+      expect(
+        formatAppleVersion(AppleVersion(17, minor: 2, patch: 1)),
+        '17.2.1',
+      );
+    });
+
+    test('cmakeConfigureArguments for native Linux omits cross flags', () {
+      final args = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.linux,
+        targetArch: Architecture.x64,
+        hostOS: OS.linux,
+        hostArch: Architecture.x64,
+      );
+      expect(args, [
+        '-S',
+        '/repo/src',
+        '-B',
+        '/repo/build',
+        '-DCMAKE_BUILD_TYPE=Release',
+        '-DCMAKE_INSTALL_PREFIX=/repo/install',
+      ]);
+    });
+
+    test('cmakeConfigureArguments for cross Linux sets cross compilers', () {
+      final args = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.linux,
+        targetArch: Architecture.arm64,
+        hostOS: OS.linux,
+        hostArch: Architecture.x64,
+      );
+      expect(
+        args,
+        containsAll([
+          '-DCMAKE_SYSTEM_NAME=Linux',
+          '-DCMAKE_SYSTEM_PROCESSOR=aarch64',
+          '-DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc',
+          '-DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++',
+          '-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER',
+          '-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY',
+          '-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY',
+        ]),
+      );
+    });
+
+    test('cmakeConfigureArguments for macOS and iOS', () {
+      final macArgs = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.macOS,
+        targetArch: Architecture.arm64,
+        hostOS: OS.macOS,
+        hostArch: Architecture.arm64,
+        macOSDeploymentTarget: '13.0',
+      );
+      expect(
+        macArgs,
+        containsAll([
+          '-DCMAKE_OSX_ARCHITECTURES=arm64',
+          '-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0',
+        ]),
+      );
+
+      final iosSimArgs = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.iOS,
+        targetArch: Architecture.arm64,
+        hostOS: OS.macOS,
+        hostArch: Architecture.arm64,
+        iosSdk: IOSSdk.iPhoneSimulator,
+      );
+      expect(
+        iosSimArgs,
+        containsAll([
+          '-DCMAKE_SYSTEM_NAME=iOS',
+          '-DCMAKE_OSX_SYSROOT=iphonesimulator',
+          '-DCMAKE_OSX_ARCHITECTURES=arm64',
+          '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0',
+          '-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY',
+        ]),
+      );
+    });
+
+    test('cmakeConfigureArguments for Android enforces minimum API levels', () {
+      final ndk = Uri.directory('/sdk/ndk/27.0.12077973/');
+      final arm64Args = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.android,
+        targetArch: Architecture.arm64,
+        hostOS: OS.linux,
+        hostArch: Architecture.x64,
+        androidNdk: ndk,
+        androidTargetNdkApi: 19,
+      );
+      expect(
+        arm64Args,
+        containsAll([
+          '-DCMAKE_TOOLCHAIN_FILE='
+              '/sdk/ndk/27.0.12077973/build/cmake/android.toolchain.cmake',
+          '-DANDROID_ABI=arm64-v8a',
+          '-DANDROID_PLATFORM=android-21',
+          '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+        ]),
+      );
+
+      final riscvArgs = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.android,
+        targetArch: Architecture.riscv64,
+        hostOS: OS.linux,
+        hostArch: Architecture.x64,
+        androidNdk: ndk,
+        androidTargetNdkApi: 24,
+      );
+      expect(riscvArgs, contains('-DANDROID_PLATFORM=android-35'));
+    });
+
+    test('cmakeConfigureArguments for Windows sets platform and processor', () {
+      final nativeArgs = cmakeConfigureArguments(
+        sourceDir: Uri.file(r'C:\repo\src\', windows: true),
+        buildDir: Uri.file(r'C:\repo\build\', windows: true),
+        installDir: Uri.file(r'C:\repo\install\', windows: true),
+        targetOS: OS.windows,
+        targetArch: Architecture.x64,
+        hostOS: OS.windows,
+        hostArch: Architecture.x64,
+        extraDefines: const ['-DCMAKE_ASM_NASM_FLAGS=--reproducible'],
+      );
+      expect(nativeArgs, [
+        '-S',
+        r'C:\repo\src',
+        '-B',
+        r'C:\repo\build',
+        '-A',
+        'x64',
+        '-DCMAKE_ASM_NASM_FLAGS=--reproducible',
+        '-DCMAKE_BUILD_TYPE=Release',
+        r'-DCMAKE_INSTALL_PREFIX=C:\repo\install',
+      ]);
+
+      final crossArgs = cmakeConfigureArguments(
+        sourceDir: Uri.file(r'C:\repo\src\', windows: true),
+        buildDir: Uri.file(r'C:\repo\build\', windows: true),
+        installDir: Uri.file(r'C:\repo\install\', windows: true),
+        targetOS: OS.windows,
+        targetArch: Architecture.arm64,
+        hostOS: OS.windows,
+        hostArch: Architecture.x64,
+      );
+      expect(
+        crossArgs,
+        containsAllInOrder([
+          '-DCMAKE_SYSTEM_NAME=Windows',
+          '-DCMAKE_SYSTEM_PROCESSOR=ARM64',
+          '-A',
+          'ARM64',
+        ]),
+      );
+
+      final nonWindowsHostArgs = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.windows,
+        targetArch: Architecture.x64,
+        hostOS: OS.linux,
+        hostArch: Architecture.x64,
+      );
+      expect(
+        nonWindowsHostArgs,
+        containsAll([
+          '-DCMAKE_SYSTEM_NAME=Windows',
+          '-DCMAKE_SYSTEM_PROCESSOR=AMD64',
+        ]),
+      );
+      expect(nonWindowsHostArgs, isNot(contains('-A')));
+    });
+
+    test('cmakeBuildArguments passes build, config, target, and parallel', () {
+      expect(
+        cmakeBuildArguments(buildDir: buildDir, hostOS: OS.linux),
+        [
+          '--build',
+          '/repo/build',
+          '--config',
+          'Release',
+          '--target',
+          'install',
+          '--parallel',
+          '${Platform.numberOfProcessors}',
+        ],
+      );
+    });
+
+    test('findCmakeExecutable and findNinjaExecutable probe PATH and SDK', () {
+      final hostOS = OS.current;
+      final cmakeName = hostOS.executableFileName('cmake');
+      final ninjaName = hostOS.executableFileName('ninja');
+      final temp = Directory.systemTemp.createTempSync('boring_tools_test_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+
+      File touch(String relative) =>
+          File.fromUri(temp.uri.resolve(relative))..createSync(recursive: true);
+
+      final pathCmake = touch('bin/$cmakeName');
+      final oldSdkCmake = touch('sdk/cmake/3.22.1/bin/$cmakeName');
+      final newSdkCmake = touch('sdk/cmake/3.31.0/bin/$cmakeName');
+      final siblingNinja = touch('sdk/cmake/3.31.0/bin/$ninjaName');
+      expect(oldSdkCmake.existsSync(), isTrue);
+
+      final sdkPath = temp.uri.resolve('sdk/').toFilePath();
+      expect(
+        findCmakeExecutable(
+          hostOS: hostOS,
+          environment: {
+            'PATH': temp.uri.resolve('bin/').toFilePath(),
+            'ANDROID_HOME': sdkPath,
+          },
+        ),
+        pathCmake.path,
+      );
+      expect(
+        findCmakeExecutable(
+          hostOS: hostOS,
+          environment: {'PATH': '', 'ANDROID_HOME': sdkPath},
+        ),
+        newSdkCmake.path,
+      );
+      expect(
+        () => findCmakeExecutable(hostOS: hostOS, environment: const {}),
+        throwsA(isA<CmakeBuildException>()),
+      );
+      expect(
+        findNinjaExecutable(
+          hostOS: hostOS,
+          environment: const {},
+          cmakeExecutable: newSdkCmake.path,
+        ),
+        siblingNinja.path,
+      );
+      expect(
+        () => findNinjaExecutable(hostOS: hostOS, environment: const {}),
+        throwsA(isA<CmakeBuildException>()),
+      );
+
+      final legacyNdk = Directory.fromUri(temp.uri.resolve('sdk/ndk-bundle/'))
+        ..createSync(recursive: true);
+      final unrelatedParentCmake = touch('cmake/9.9.9/bin/$cmakeName');
+      expect(unrelatedParentCmake.existsSync(), isTrue);
+      expect(
+        findCmakeExecutable(
+          hostOS: hostOS,
+          environment: const {},
+          androidNdk: legacyNdk.uri,
+        ),
+        newSdkCmake.path,
+      );
+    });
+
+    test('findAndroidNdk respects priority and numeric version sorting', () {
+      final temp = Directory.systemTemp.createTempSync('boring_ndk_test_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+
+      Uri makeNdk(String relative) {
+        final dir = Directory.fromUri(temp.uri.resolve('$relative/'));
+        File.fromUri(
+          dir.uri.resolve('build/cmake/android.toolchain.cmake'),
+        ).createSync(recursive: true);
+        return dir.uri.normalizePath();
+      }
+
+      final explicitNdk = makeNdk('explicit');
+      final compilerNdk = makeNdk('from-compiler');
+      final envNdk = makeNdk('from-env');
+      makeNdk('sdk/ndk/9.0.0');
+      final newestSdkNdk = makeNdk('sdk/ndk/27.0.12077973');
+      final compiler = compilerNdk.resolve(
+        'toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
+      );
+      final env = <String, String>{
+        'ANDROID_NDK_HOME': '',
+        'ANDROID_NDK_ROOT': envNdk.toFilePath(),
+        'ANDROID_HOME': temp.uri.resolve('sdk/').toFilePath(),
+      };
+
+      expect(
+        findAndroidNdk(
+          explicitPath: explicitNdk.toFilePath(),
+          compiler: compiler,
+          environment: env,
+          hostOS: OS.linux,
+        ),
+        explicitNdk,
+      );
+      expect(
+        findAndroidNdk(compiler: compiler, environment: env, hostOS: OS.linux),
+        compilerNdk,
+      );
+      expect(findAndroidNdk(environment: env, hostOS: OS.linux), envNdk);
+      expect(
+        findAndroidNdk(
+          environment: {'ANDROID_HOME': temp.uri.resolve('sdk/').toFilePath()},
+          hostOS: OS.linux,
+        ),
+        newestSdkNdk,
+      );
+      expect(
+        () => findAndroidNdk(
+          explicitPath: temp.uri.resolve('missing/').toFilePath(),
+          environment: env,
+          hostOS: OS.linux,
+        ),
+        throwsA(isA<CmakeBuildException>()),
+      );
+      expect(
+        () => findAndroidNdk(environment: const {}, hostOS: OS.linux),
+        throwsA(isA<CmakeBuildException>()),
+      );
+    });
   });
 }
 
