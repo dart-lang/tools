@@ -387,8 +387,10 @@ List<String> _windowsConfigureArgs(
       '-DCMAKE_SYSTEM_NAME=Windows',
       '-DCMAKE_SYSTEM_PROCESSOR=$processor',
     ],
-    '-A',
-    platform,
+    if (hostOS == OS.windows) ...[
+      '-A',
+      platform,
+    ],
   ];
 }
 
@@ -520,8 +522,15 @@ List<Uri> _androidSdkRoots(
 
   if (androidNdk != null) {
     // `<sdk>/ndk/<version>/` -> `<sdk>/`, `<sdk>/ndk-bundle/` -> `<sdk>/`.
-    add(androidNdk.resolve('../../'));
-    add(androidNdk.resolve('../'));
+    final segments = [
+      for (final segment in androidNdk.pathSegments)
+        if (segment.isNotEmpty) segment,
+    ];
+    if (segments.length >= 2 && segments[segments.length - 2] == 'ndk') {
+      add(androidNdk.resolve('../../'));
+    } else if (segments.isNotEmpty && segments.last == 'ndk-bundle') {
+      add(androidNdk.resolve('../'));
+    }
   }
   final caseInsensitive = hostOS == OS.windows;
   for (final key in const ['ANDROID_HOME', 'ANDROID_SDK_ROOT']) {

@@ -926,6 +926,24 @@ void main() {
           'ARM64',
         ]),
       );
+
+      final nonWindowsHostArgs = cmakeConfigureArguments(
+        sourceDir: sourceDir,
+        buildDir: buildDir,
+        installDir: installDir,
+        targetOS: OS.windows,
+        targetArch: Architecture.x64,
+        hostOS: OS.linux,
+        hostArch: Architecture.x64,
+      );
+      expect(
+        nonWindowsHostArgs,
+        containsAll([
+          '-DCMAKE_SYSTEM_NAME=Windows',
+          '-DCMAKE_SYSTEM_PROCESSOR=AMD64',
+        ]),
+      );
+      expect(nonWindowsHostArgs, isNot(contains('-A')));
     });
 
     test('cmakeBuildArguments passes build, config, target, and parallel', () {
@@ -993,6 +1011,19 @@ void main() {
       expect(
         () => findNinjaExecutable(hostOS: hostOS, environment: const {}),
         throwsA(isA<CmakeBuildException>()),
+      );
+
+      final legacyNdk = Directory.fromUri(temp.uri.resolve('sdk/ndk-bundle/'))
+        ..createSync(recursive: true);
+      final unrelatedParentCmake = touch('cmake/9.9.9/bin/$cmakeName');
+      expect(unrelatedParentCmake.existsSync(), isTrue);
+      expect(
+        findCmakeExecutable(
+          hostOS: hostOS,
+          environment: const {},
+          androidNdk: legacyNdk.uri,
+        ),
+        newSdkCmake.path,
       );
     });
 
