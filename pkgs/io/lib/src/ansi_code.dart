@@ -51,14 +51,7 @@ final class AnsiCode {
   /// The numeric value associated with this code.
   ///
   /// `-1` if this code is a composite code with multiple integer values.
-  /// See [codes].
   final int code;
-
-  /// The numeric values associated with this code.
-  ///
-  /// A composite code may have more than one integer value, in which case the
-  /// [code] property will be `-1`.
-  Iterable<int> get codes => [code];
 
   /// The [AnsiCode] that resets this value, if one exists.
   ///
@@ -71,11 +64,66 @@ final class AnsiCode {
   /// The type of code that is represented.
   final AnsiCodeType type;
 
+  final String _codes;
+
+  final int _sortKey;
+
   const AnsiCode._(this.name, this.type, this.code, this.reset)
-      : assert(identical(type, AnsiCodeType.reset) == (reset == null),
+      : _codes = '$code',
+        _sortKey = code,
+        assert(identical(type, AnsiCodeType.reset) == (reset == null),
             'Reset codes cannot have a reset, non-reset codes must.');
 
-  String get _codes => '$code';
+  const AnsiCode._composite(
+    this.name,
+    this.type,
+    this._codes,
+    this._sortKey,
+    this.reset,
+  )   : code = -1,
+        assert(identical(type, AnsiCodeType.reset) == (reset == null),
+            'Reset codes cannot have a reset, non-reset codes must.');
+
+  /// Creates an [AnsiCode] for a 24-bit RGB color.
+  ///
+  /// The [red], [green], and [blue] values must be in the range `0..255`.
+  ///
+  /// By default, creates a foreground color. Pass [type] as
+  /// [AnsiCodeType.background] to create a background color.
+  ///
+  /// Throws a [RangeError] if any color channel is outside `0..255`, or an
+  /// [ArgumentError] if [type] is neither [AnsiCodeType.foreground] nor
+  /// [AnsiCodeType.background].
+  ///
+  /// [See also](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit)
+  factory AnsiCode.rgb(
+    int red,
+    int green,
+    int blue, {
+    AnsiCodeType type = AnsiCodeType.foreground,
+  }) {
+    RangeError.checkValueInInterval(red, 0, 255, 'red');
+    RangeError.checkValueInInterval(green, 0, 255, 'green');
+    RangeError.checkValueInInterval(blue, 0, 255, 'blue');
+    final int prefix;
+    switch (type) {
+      case AnsiCodeType.foreground:
+        prefix = 38;
+      case AnsiCodeType.background:
+        prefix = 48;
+      case AnsiCodeType.reset:
+      case AnsiCodeType.style:
+        throw ArgumentError.value(
+            type, 'type', 'Must be either foreground or background.');
+    }
+    return AnsiCode._composite(
+      'rgb($red,$green,$blue)',
+      type,
+      '$prefix;2;$red;$green;$blue',
+      prefix,
+      resetAll,
+    );
+  }
 
   /// Represents the value escaped for use in terminal output.
   String get escape => '$_ansiEscapeLiteral[${_codes}m';
@@ -115,37 +163,14 @@ final class AnsiCode {
   /// ```
   @override
   String toString() => escape;
-}
-
-/// An ANSI escape code for RGB colours.
-///
-/// Represents a true colour (24-bit RGB) escape sequence that can be used for
-/// both foreground and background colours.
-///
-/// Use [rgb] to create an instance of this class.
-///
-/// [See also](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit)
-final class AnsiRgbCode extends AnsiCode {
-  /// The red value (0-255).
-  final int red;
-
-  /// The green value (0-255).
-  final int green;
-
-  /// The blue value (0-255).
-  final int blue;
-
-  /// Creates an RGB [AnsiCode] for the given [type].
-  AnsiRgbCode._(this.red, this.green, this.blue, AnsiCodeType type)
-      : super._('rgb($red,$green,$blue)', type, -1, resetAll);
-
-  int get _prefix => type == AnsiCodeType.background ? 48 : 38;
 
   @override
-  Iterable<int> get codes => [_prefix, 2, red, green, blue];
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AnsiCode && other._codes == _codes && other.name == name;
 
   @override
-  String get _codes => '$_prefix;2;$red;$green;$blue';
+  int get hashCode => Object.hash(_codes, name);
 }
 
 /// Returns a [String] formatted with [codes].
@@ -195,7 +220,7 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
     }
   }
   final sortedCodes = myCodes.toList()
-    ..sort((a, b) => a.codes.first.compareTo(b.codes.first));
+    ..sort((a, b) => a._sortKey.compareTo(b._sortKey));
   final resets = <AnsiCode>{}; // Include each reset only once.
   for (var code in sortedCodes.reversed) {
     final resetCode = code.reset!;
@@ -221,37 +246,6 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
     ..writeAll(resets.map((c) => c._codes), ';')
     ..write('m');
   return buffer.toString();
-}
-
-/// Creates an [AnsiRgbCode] with the given RGB colour values.
-///
-/// The [red], [green], and [blue] parameters must be between 0 and 255.
-///
-/// By default, it creates a foreground colour. Pass [type] as
-/// [AnsiCodeType.background] to create a background colour.
-///
-/// Throws an [ArgumentError] if any colour value is outside the 0-255 range or
-/// if [type] is neither foreground nor background.
-AnsiCode rgb(
-  int red,
-  int green,
-  int blue, {
-  AnsiCodeType type = AnsiCodeType.foreground,
-}) {
-  if (red < 0 || red > 255) {
-    throw ArgumentError.value(red, 'red', 'Must be between 0 and 255.');
-  }
-  if (green < 0 || green > 255) {
-    throw ArgumentError.value(green, 'green', 'Must be between 0 and 255.');
-  }
-  if (blue < 0 || blue > 255) {
-    throw ArgumentError.value(blue, 'blue', 'Must be between 0 and 255.');
-  }
-  if (type != AnsiCodeType.foreground && type != AnsiCodeType.background) {
-    throw ArgumentError.value(
-        type, 'type', 'Must be either foreground or background.');
-  }
-  return AnsiRgbCode._(red, green, blue, type);
 }
 
 //

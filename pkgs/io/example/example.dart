@@ -17,15 +17,24 @@ void main(List<String> args) {
   _preview('Foreground', foregroundColors, forScript);
   _preview('Background', backgroundColors, forScript);
   _preview('Styles', styles, forScript);
-  _preview('Rgb', [rgb(255, 0, 0), rgb(0, 255, 0), rgb(0, 0, 255)], forScript);
+  _preview(
+    'Rgb',
+    [
+      AnsiCode.rgb(255, 0, 0),
+      AnsiCode.rgb(0, 255, 0),
+      AnsiCode.rgb(0, 0, 255),
+    ],
+    forScript,
+  );
   _gradient('** Gradient Text Sample **', forScript);
 }
 
 void _gradient(String text, bool forScript) {
   final length = text.length;
+  if (length == 0) return;
   final buffer = StringBuffer();
   for (var i = 0; i < length; i++) {
-    final ratio = i / (length - 1);
+    final ratio = length > 1 ? i / (length - 1) : 0.0;
     int red, green, blue;
     if (ratio < .5) {
       red = ((1 - (ratio * 2)) * 255).round();
@@ -36,7 +45,8 @@ void _gradient(String text, bool forScript) {
       green = ((1 - ((ratio - .5) * 2)) * 255).round();
       blue = (((ratio - .5) * 2) * 255).round();
     }
-    buffer.write(rgb(red, green, blue).wrap(text[i], forScript: forScript));
+    buffer.write(
+        AnsiCode.rgb(red, green, blue).wrap(text[i], forScript: forScript));
   }
   print(buffer.toString());
 }
@@ -47,8 +57,8 @@ void _preview(String name, List<AnsiCode> values, bool forScript) {
 
   print(wrapWith('** $name **', [styleBold, styleUnderlined]));
   for (var code in values) {
-    final header =
-        '${code.name.padRight(longest)} ${code.code.toString().padLeft(3)}';
+    final codeStr = code.code >= 0 ? code.code.toString().padLeft(3) : '   ';
+    final header = '${code.name.padRight(longest)} $codeStr';
 
     print("$header: ${code.wrap('Sample', forScript: forScript)}");
   }

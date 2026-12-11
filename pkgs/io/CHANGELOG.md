@@ -1,6 +1,6 @@
 ## 1.2.0-wip
 
-* Added an `AnsiRgbCode` class and a `rgb` utility function.
+* Added `AnsiCode.rgb` for 24-bit RGB foreground and background colors.
 * Makes `AnsiCode.toString()` return `AnsiCode.escape`, so the code can be
   embedded in strings directly like `"a ${red}red${resetAll} word"`.
 * Makes `AnsiCodeType` an `enum`.
