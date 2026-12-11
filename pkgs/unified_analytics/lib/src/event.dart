@@ -916,6 +916,46 @@ final class Event {
          },
        );
 
+  /// Event that is emitted to report which lints are enabled, with many lint
+  /// names packed into each event rather than one [Event.lintUsageCount] event
+  /// per lint.
+  ///
+  /// Use [Event.lintUsageEvents] to split the full set of enabled lints into
+  /// as few events as possible.
+  ///
+  /// * [lints] - the lints reported in this event. Each entry is the name of
+  ///   a lint, followed by `:` and the number of options files in which it is
+  ///   enabled when that number is greater than 1 (for example `avoid_print`
+  ///   or `avoid_print:3`). In the order given, the entries are joined with
+  ///   commas into the parameters `lints_0`, `lints_1`, and so on, each at
+  ///   most 100 characters long. At most [maxLintUsageChunks] parameters are
+  ///   used; entries that don't fit are dropped.
+  ///
+  /// * [part] - the 1-based index of this event among the events that together
+  ///   report the enabled lints.
+  ///
+  /// * [parts] - the number of events that together report the enabled lints,
+  ///   so that incomplete reports can be detected.
+  ///
+  /// * [total] - the total number of enabled lints, across all [parts].
+  Event.lintUsage({
+    required List<String> lints,
+    required int part,
+    required int parts,
+    required int total,
+  }) : this._(
+         eventName: DashEvent.lintUsage,
+         eventData: {
+           'part': part,
+           'parts': parts,
+           'total': total,
+           for (final (index, chunk) in packValues(
+             lints,
+           ).take(maxLintUsageChunks).indexed)
+             'lints_$index': chunk,
+         },
+       );
+
   /// Event that is emitted periodically to report the number of times each lint
   /// has been enabled.
   ///
@@ -927,6 +967,50 @@ final class Event {
         eventName: DashEvent.lintUsageCount,
         eventData: {'count': count, 'name': name},
       );
+
+  /// The maximum number of `lints_N` parameters in an [Event.lintUsage] event.
+  ///
+  /// GA4 allows at most 25 parameters per event. [Event.lintUsage] has three
+  /// other parameters (`part`, `parts`, and `total`), and `enabled_features`
+  /// may be added when the event is sent, which leaves room for 21.
+  static const int maxLintUsageChunks = 20;
+
+  /// Returns the [Event.lintUsage] events that report the enabled lints in
+  /// [lintCounts], using as few events as possible.
+  ///
+  /// [lintCounts] maps the name of each enabled lint to the number of options
+  /// files in which it is enabled. A count greater than 1 is reported after
+  /// the name (`name:count`), so that the common case of 1 takes no space.
+  /// Names that contain `:` are skipped.
+  ///
+  /// The lints are sorted by name so that the same lints always produce the
+  /// same events. Returns an empty list if [lintCounts] is empty.
+  static List<Event> lintUsageEvents(Map<String, int> lintCounts) {
+    final names = lintCounts.keys.where((name) => !name.contains(':')).toList()
+      ..sort();
+    final chunks = packValues([
+      for (final name in names)
+        if (lintCounts[name]! > 1) '$name:${lintCounts[name]}' else name,
+    ]);
+    final parts = (chunks.length / maxLintUsageChunks).ceil();
+    final total = chunks.fold(0, (sum, chunk) => sum + chunk.split(',').length);
+    final events = <Event>[];
+    for (var part = 0; part < parts; part++) {
+      final partLints = chunks
+          .skip(part * maxLintUsageChunks)
+          .take(maxLintUsageChunks)
+          .expand((chunk) => chunk.split(','))
+          .toList();
+      final event = Event.lintUsage(
+        lints: partLints,
+        part: part + 1,
+        parts: parts,
+        total: total,
+      );
+      events.add(event);
+    }
+    return events;
+  }
 
   /// Event that is emitted periodically to report the amount of memory being
   /// used.
@@ -1502,4 +1586,29 @@ int _fnv1a(String s, [int seed = 2166136261]) {
     hash = (((hash & 0xff) << 24) + (hash * 403)) & 0xffffffff;
   }
   return hash;
+}
+
+/// Joins [values], in the order given, with commas into strings of at most
+/// [maxLength] characters each, as GA4 limits parameter values to 100
+/// characters.
+///
+/// Values that are empty, contain a comma, or are longer than [maxLength] are
+/// skipped.
+@visibleForTesting
+List<String> packValues(Iterable<String> values, {int maxLength = 100}) {
+  final chunks = <String>[];
+  final current = StringBuffer();
+  for (final value in values) {
+    if (value.isEmpty || value.contains(',') || value.length > maxLength) {
+      continue;
+    }
+    if (current.isNotEmpty && current.length + 1 + value.length > maxLength) {
+      chunks.add(current.toString());
+      current.clear();
+    }
+    if (current.isNotEmpty) current.write(',');
+    current.write(value);
+  }
+  if (current.isNotEmpty) chunks.add(current.toString());
+  return chunks;
 }
