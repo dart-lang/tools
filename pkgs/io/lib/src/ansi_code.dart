@@ -50,7 +50,8 @@ enum AnsiCodeType {
 final class AnsiCode {
   /// The numeric value associated with this code.
   ///
-  /// `-1` if this code is a composite code with multiple integer values.
+  /// `-1` if this code is a composite code with multiple integer values. Use
+  /// [escape], [escapeForScript], or [toString] to format escape sequences.
   final int code;
 
   /// The [AnsiCode] that resets this value, if one exists.
@@ -84,38 +85,40 @@ final class AnsiCode {
         assert(identical(type, AnsiCodeType.reset) == (reset == null),
             'Reset codes cannot have a reset, non-reset codes must.');
 
-  /// Creates an [AnsiCode] for a 24-bit RGB color.
+  /// Creates an [AnsiCode] for a 24-bit RGB foreground color.
   ///
   /// The [red], [green], and [blue] values must be in the range `0..255`.
+  /// Throws a [RangeError] if any channel is outside that range.
   ///
-  /// By default, creates a foreground color. Pass [type] as
-  /// [AnsiCodeType.background] to create a background color.
+  /// Note that 24-bit RGB color is not supported by all terminals, and
+  /// [ansiOutputEnabled] does not detect truecolor support.
   ///
-  /// Throws a [RangeError] if any color channel is outside `0..255`, or an
-  /// [ArgumentError] if [type] is neither [AnsiCodeType.foreground] nor
-  /// [AnsiCodeType.background].
+  /// See [ANSI 24-bit colors](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit).
+  factory AnsiCode.rgb(int red, int green, int blue) =>
+      AnsiCode._rgb(red, green, blue, AnsiCodeType.foreground, 38);
+
+  /// Creates an [AnsiCode] for a 24-bit RGB background color.
   ///
-  /// [See also](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit)
-  factory AnsiCode.rgb(
+  /// The [red], [green], and [blue] values must be in the range `0..255`.
+  /// Throws a [RangeError] if any channel is outside that range.
+  ///
+  /// Note that 24-bit RGB color is not supported by all terminals, and
+  /// [ansiOutputEnabled] does not detect truecolor support.
+  ///
+  /// See [ANSI 24-bit colors](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit).
+  factory AnsiCode.backgroundRgb(int red, int green, int blue) =>
+      AnsiCode._rgb(red, green, blue, AnsiCodeType.background, 48);
+
+  factory AnsiCode._rgb(
     int red,
     int green,
-    int blue, {
-    AnsiCodeType type = AnsiCodeType.foreground,
-  }) {
+    int blue,
+    AnsiCodeType type,
+    int prefix,
+  ) {
     RangeError.checkValueInInterval(red, 0, 255, 'red');
     RangeError.checkValueInInterval(green, 0, 255, 'green');
     RangeError.checkValueInInterval(blue, 0, 255, 'blue');
-    final int prefix;
-    switch (type) {
-      case AnsiCodeType.foreground:
-        prefix = 38;
-      case AnsiCodeType.background:
-        prefix = 48;
-      case AnsiCodeType.reset:
-      case AnsiCodeType.style:
-        throw ArgumentError.value(
-            type, 'type', 'Must be either foreground or background.');
-    }
     return AnsiCode._composite(
       'rgb($red,$green,$blue)',
       type,
@@ -163,14 +166,6 @@ final class AnsiCode {
   /// ```
   @override
   String toString() => escape;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is AnsiCode && other._codes == _codes && other.name == name;
-
-  @override
-  int get hashCode => Object.hash(_codes, name);
 }
 
 /// Returns a [String] formatted with [codes].
@@ -190,8 +185,13 @@ final class AnsiCode {
 String? wrapWith(String? value, Iterable<AnsiCode> codes,
     {bool forScript = false}) {
   if (value == null || value.isEmpty) return value;
-  // Eliminate duplicates
-  final myCodes = codes.toSet();
+  // Eliminate duplicates by value so repeated composite codes deduplicate
+  // without overriding `AnsiCode.==` (which would break primitive equality).
+  final seen = <(String, String)>{};
+  final myCodes = [
+    for (var code in codes)
+      if (seen.add((code._codes, code.name))) code,
+  ];
 
   if (myCodes.isEmpty || _isNoop(forScript)) {
     return value;
@@ -210,7 +210,7 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
         background++;
         if (background > 1) {
           throw ArgumentError.value(codes, 'codes',
-              'Cannot contain more than one foreground color code.');
+              'Cannot contain more than one background color code.');
         }
       case AnsiCodeType.reset:
         throw ArgumentError.value(
@@ -219,10 +219,9 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
       // Ignore.
     }
   }
-  final sortedCodes = myCodes.toList()
-    ..sort((a, b) => a._sortKey.compareTo(b._sortKey));
+  myCodes.sort((a, b) => a._sortKey.compareTo(b._sortKey));
   final resets = <AnsiCode>{}; // Include each reset only once.
-  for (var code in sortedCodes.reversed) {
+  for (var code in myCodes.reversed) {
     final resetCode = code.reset!;
     if (!identical(resetCode, resetAll)) {
       resets.add(resetCode);
@@ -238,7 +237,7 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
   buffer
     ..write(escapeValue)
     ..write('[')
-    ..writeAll(sortedCodes.map((c) => c._codes), ';')
+    ..writeAll(myCodes.map((c) => c._codes), ';')
     ..write('m')
     ..write(value)
     ..write(escapeValue)
@@ -364,7 +363,8 @@ const List<AnsiCode> styles = [
   styleCrossedOut
 ];
 
-/// All of the [AnsiCode] values that represent [AnsiCodeType.foreground].
+/// All of the predefined [AnsiCode] constants that represent
+/// [AnsiCodeType.foreground].
 const List<AnsiCode> foregroundColors = [
   black,
   red,
@@ -385,7 +385,8 @@ const List<AnsiCode> foregroundColors = [
   white
 ];
 
-/// All of the [AnsiCode] values that represent [AnsiCodeType.background].
+/// All of the predefined [AnsiCode] constants that represent
+/// [AnsiCodeType.background].
 const List<AnsiCode> backgroundColors = [
   backgroundBlack,
   backgroundRed,

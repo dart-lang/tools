@@ -18,7 +18,7 @@ void main(List<String> args) {
   _preview('Background', backgroundColors, forScript);
   _preview('Styles', styles, forScript);
   _preview(
-    'Rgb',
+    'RGB',
     [
       AnsiCode.rgb(255, 0, 0),
       AnsiCode.rgb(0, 255, 0),
@@ -32,21 +32,21 @@ void main(List<String> args) {
 void _gradient(String text, bool forScript) {
   final length = text.length;
   if (length == 0) return;
+  print('');
   final buffer = StringBuffer();
   for (var i = 0; i < length; i++) {
     final ratio = length > 1 ? i / (length - 1) : 0.0;
-    int red, green, blue;
+    int r, g, b;
     if (ratio < .5) {
-      red = ((1 - (ratio * 2)) * 255).round();
-      green = (ratio * 2 * 255).round();
-      blue = 0;
+      r = ((1 - (ratio * 2)) * 255).round();
+      g = (ratio * 2 * 255).round();
+      b = 0;
     } else {
-      red = 0;
-      green = ((1 - ((ratio - .5) * 2)) * 255).round();
-      blue = (((ratio - .5) * 2) * 255).round();
+      r = 0;
+      g = ((1 - ((ratio - .5) * 2)) * 255).round();
+      b = (((ratio - .5) * 2) * 255).round();
     }
-    buffer.write(
-        AnsiCode.rgb(red, green, blue).wrap(text[i], forScript: forScript));
+    buffer.write(AnsiCode.rgb(r, g, b).wrap(text[i], forScript: forScript));
   }
   print(buffer.toString());
 }

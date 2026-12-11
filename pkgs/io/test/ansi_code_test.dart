@@ -124,8 +124,7 @@ void main() {
         });
 
         _test('rgb background', () {
-          final rgbCode =
-              AnsiCode.rgb(128, 64, 32, type: AnsiCodeType.background);
+          final rgbCode = AnsiCode.backgroundRgb(128, 64, 32);
           final expected =
               '$escapeLiteral[48;2;128;64;32m$sampleInput$escapeLiteral[0m';
 
@@ -199,9 +198,16 @@ void main() {
               isNull);
         });
 
+        _test('2 backgrounds', () {
+          expect(
+              () => wrapWith(sampleInput, [backgroundBlue, backgroundWhite],
+                  forScript: forScript),
+              throwsArgumentError);
+        });
+
         _test('rgb', () {
           final fg = AnsiCode.rgb(128, 64, 32);
-          final bg = AnsiCode.rgb(10, 20, 30, type: AnsiCodeType.background);
+          final bg = AnsiCode.backgroundRgb(10, 20, 30);
           final expected = '$escapeLiteral[4;38;2;128;64;32;48;2;10;20;30m'
               '$sampleInput$escapeLiteral[0m';
 
@@ -212,22 +218,94 @@ void main() {
           );
         });
 
-        _test('duplicate rgb deduplicated', () {
-          final expected =
-              '$escapeLiteral[38;2;128;64;32m$sampleInput$escapeLiteral[0m';
+        _test('rgb mixed with named colors sorts by leading SGR code', () {
+          expect(
+            wrapWith(
+              sampleInput,
+              [white, AnsiCode.backgroundRgb(0, 0, 255)],
+              forScript: forScript,
+            ),
+            '$escapeLiteral[48;2;0;0;255;97m$sampleInput$escapeLiteral[0m',
+          );
+          expect(
+            wrapWith(
+              sampleInput,
+              [backgroundWhite, AnsiCode.rgb(255, 0, 0)],
+              forScript: forScript,
+            ),
+            '$escapeLiteral[38;2;255;0;0;107m$sampleInput$escapeLiteral[0m',
+          );
+        });
 
+        _test('duplicate rgb deduplicated', () {
           expect(
             wrapWith(
               sampleInput,
               [AnsiCode.rgb(128, 64, 32), AnsiCode.rgb(128, 64, 32)],
               forScript: forScript,
             ),
-            expected,
+            '$escapeLiteral[38;2;128;64;32m$sampleInput$escapeLiteral[0m',
+          );
+          expect(
+            wrapWith(
+              sampleInput,
+              [
+                AnsiCode.backgroundRgb(128, 64, 32),
+                AnsiCode.backgroundRgb(128, 64, 32),
+              ],
+              forScript: forScript,
+            ),
+            '$escapeLiteral[48;2;128;64;32m$sampleInput$escapeLiteral[0m',
+          );
+        });
+
+        _test('conflicting rgb colors throw', () {
+          expect(
+            () => wrapWith(
+              sampleInput,
+              [AnsiCode.rgb(1, 2, 3), red],
+              forScript: forScript,
+            ),
+            throwsArgumentError,
+          );
+          expect(
+            () => wrapWith(
+              sampleInput,
+              [AnsiCode.rgb(1, 2, 3), AnsiCode.rgb(1, 2, 4)],
+              forScript: forScript,
+            ),
+            throwsArgumentError,
+          );
+          expect(
+            () => wrapWith(
+              sampleInput,
+              [AnsiCode.backgroundRgb(1, 2, 3), backgroundRed],
+              forScript: forScript,
+            ),
+            throwsArgumentError,
+          );
+          expect(
+            () => wrapWith(
+              sampleInput,
+              [
+                AnsiCode.backgroundRgb(1, 2, 3),
+                AnsiCode.backgroundRgb(1, 2, 4),
+              ],
+              forScript: forScript,
+            ),
+            throwsArgumentError,
           );
         });
       });
     });
   }
+
+  test('AnsiCode preserves primitive equality for const collections', () {
+    const codeSet = {red, styleBold};
+    const codeMap = {red: 'error', yellow: 'warn'};
+    expect(codeSet, contains(red));
+    expect(codeMap[red], 'error');
+  });
 
   group('AnsiCode.rgb', () {
     test('properties', () {
@@ -240,23 +318,38 @@ void main() {
       expect(fg.escapeForScript, '$_ansiEscapeForScript[38;2;128;64;32m');
       expect(fg.toString(), fg.escape);
 
-      final bg = AnsiCode.rgb(0, 255, 128, type: AnsiCodeType.background);
+      final bg = AnsiCode.backgroundRgb(0, 255, 128);
       expect(bg.code, -1);
+      expect(bg.name, 'rgb(0,255,128)');
       expect(bg.type, AnsiCodeType.background);
+      expect(bg.reset, resetAll);
       expect(bg.escape, '$_ansiEscapeLiteral[48;2;0;255;128m');
+      expect(bg.escapeForScript, '$_ansiEscapeForScript[48;2;0;255;128m');
+      expect(bg.toString(), bg.escape);
     });
 
-    test('equality and hashCode', () {
-      final a = AnsiCode.rgb(1, 2, 3);
-      final b = AnsiCode.rgb(1, 2, 3);
-      final bg = AnsiCode.rgb(1, 2, 3, type: AnsiCodeType.background);
-      final other = AnsiCode.rgb(1, 2, 4);
+    test('accepts boundary channel values 0 and 255', () {
+      expect(AnsiCode.rgb(0, 0, 0).escape, '$_ansiEscapeLiteral[38;2;0;0;0m');
+      expect(
+        AnsiCode.rgb(255, 255, 255).escape,
+        '$_ansiEscapeLiteral[38;2;255;255;255m',
+      );
+      expect(
+        AnsiCode.backgroundRgb(0, 0, 0).escape,
+        '$_ansiEscapeLiteral[48;2;0;0;0m',
+      );
+      expect(
+        AnsiCode.backgroundRgb(255, 255, 255).escape,
+        '$_ansiEscapeLiteral[48;2;255;255;255m',
+      );
+    });
 
-      expect(a, equals(b));
-      expect(a.hashCode, equals(b.hashCode));
-      expect(a, isNot(equals(bg)));
-      expect(a, isNot(equals(other)));
-      expect(resetBold, isNot(equals(resetDim)));
+    test('no-op when ansiOutputEnabled is false', () {
+      overrideAnsiOutput(false, () {
+        final fg = AnsiCode.rgb(128, 64, 32);
+        expect(fg.wrap(sampleInput), sampleInput);
+        expect(wrapWith(sampleInput, [fg]), sampleInput);
+      });
     });
 
     test('validates channel ranges', () {
@@ -266,17 +359,13 @@ void main() {
       expect(() => AnsiCode.rgb(0, 256, 0), throwsRangeError);
       expect(() => AnsiCode.rgb(0, 0, -1), throwsRangeError);
       expect(() => AnsiCode.rgb(0, 0, 256), throwsRangeError);
-    });
 
-    test('validates type', () {
-      expect(
-        () => AnsiCode.rgb(0, 0, 0, type: AnsiCodeType.style),
-        throwsArgumentError,
-      );
-      expect(
-        () => AnsiCode.rgb(0, 0, 0, type: AnsiCodeType.reset),
-        throwsArgumentError,
-      );
+      expect(() => AnsiCode.backgroundRgb(-1, 0, 0), throwsRangeError);
+      expect(() => AnsiCode.backgroundRgb(256, 0, 0), throwsRangeError);
+      expect(() => AnsiCode.backgroundRgb(0, -1, 0), throwsRangeError);
+      expect(() => AnsiCode.backgroundRgb(0, 256, 0), throwsRangeError);
+      expect(() => AnsiCode.backgroundRgb(0, 0, -1), throwsRangeError);
+      expect(() => AnsiCode.backgroundRgb(0, 0, 256), throwsRangeError);
     });
   });
 }
