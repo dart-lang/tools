@@ -185,6 +185,10 @@ enum DashEvent {
     label: 'diagnostic_reported_count',
     description: 'Number of times a given diagnostic is reported',
   ),
+  lintUsage(
+    label: 'lint_usage',
+    description: 'The lints that are enabled, with many names in each event',
+  ),
   lintUsageCount(
     label: 'lint_usage_count',
     description: 'Number of times a given lint is enabled',

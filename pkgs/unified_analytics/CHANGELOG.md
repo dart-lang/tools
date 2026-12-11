@@ -1,5 +1,11 @@
 ## 8.5.0-wip
 
+- Added `Event.lintUsage`, which reports many enabled lints in one event (as
+  comma-separated `lints_N` parameters, with `name:count` when a lint is
+  enabled in more than one options file) instead of one `Event.lintUsageCount`
+  event per lint, and `Event.lintUsageEvents` to split a map of lint counts
+  into as few `lintUsage` events as possible.
+
 - Added a `fallbackRootTool` parameter to `getEnvironment()` so callers can
   pass a root tool to fall back on (for example the IDE that spawned the
   process) instead of setting `DASH__TOOL` themselves.

@@ -457,6 +457,119 @@ void main() {
     expect(constructedEvent.eventData.length, 1);
   });
 
+  test('Event.lintUsage constructed', () {
+    Event generateEvent() => Event.lintUsage(
+      lints: ['avoid_print', 'prefer_const_constructors'],
+      part: 1,
+      parts: 2,
+      total: 30,
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.lintUsage);
+    expect(constructedEvent.eventData, {
+      'part': 1,
+      'parts': 2,
+      'total': 30,
+      'lints_0': 'avoid_print,prefer_const_constructors',
+    });
+  });
+
+  test('Event.lintUsage drops names beyond the chunk limit', () {
+    // Each name fills a whole chunk.
+    final lints = [
+      for (var i = 0; i < Event.maxLintUsageChunks + 1; i++)
+        '${'a' * 98}${i.toString().padLeft(2, '0')}',
+    ];
+    final event = Event.lintUsage(
+      lints: lints,
+      part: 1,
+      parts: 1,
+      total: lints.length,
+    );
+    expect(event.eventData, hasLength(3 + Event.maxLintUsageChunks));
+    expect(event.eventData['lints_0'], lints.first);
+    expect(
+      event.eventData.containsKey('lints_${Event.maxLintUsageChunks}'),
+      isFalse,
+    );
+  });
+
+  group('Event.lintUsageEvents', () {
+    test('returns no events for no lints', () {
+      expect(Event.lintUsageEvents({}), isEmpty);
+    });
+
+    test('reports a typical set of lints in one event', () {
+      final events = Event.lintUsageEvents({
+        'unawaited_futures': 1,
+        'avoid_print': 3,
+        'always_use_package_imports': 1,
+      });
+      expect(events, hasLength(1));
+      expect(events.single.eventData, {
+        'part': 1,
+        'parts': 1,
+        'total': 3,
+        'lints_0': 'always_use_package_imports,avoid_print:3,unawaited_futures',
+      });
+    });
+
+    test('skips names that contain a colon', () {
+      final events = Event.lintUsageEvents({'a:b': 1, 'avoid_print': 1});
+      expect(events.single.eventData['total'], 1);
+      expect(events.single.eventData['lints_0'], 'avoid_print');
+    });
+
+    test('splits a large set of lints across events', () {
+      final lints = [
+        for (var i = 0; i < 300; i++)
+          'lint_rule_${i.toString().padLeft(3, '0')}',
+      ];
+      final events = Event.lintUsageEvents({
+        for (final (index, lint) in lints.reversed.indexed) lint: index % 3 + 1,
+      });
+      expect(events.length, greaterThan(1));
+
+      final reported = <String>[];
+      for (final (index, event) in events.indexed) {
+        expect(event.eventName, DashEvent.lintUsage);
+        expect(event.eventData['part'], index + 1);
+        expect(event.eventData['parts'], events.length);
+        expect(event.eventData['total'], 300);
+        // GA4 allows at most 25 parameters, plus `enabled_features`.
+        expect(event.eventData.length, lessThanOrEqualTo(24));
+        for (final MapEntry(:key, :value) in event.eventData.entries) {
+          if (key.startsWith('lints_')) {
+            expect((value as String).length, lessThanOrEqualTo(100));
+            reported.addAll(value.split(','));
+          }
+        }
+      }
+      // Every lint is reported exactly once, in sorted order, with its count
+      // when it is greater than 1.
+      expect(reported.map((entry) => entry.split(':').first), lints);
+      expect(reported, contains('lint_rule_299'));
+      expect(reported, contains('lint_rule_298:2'));
+      expect(reported, contains('lint_rule_297:3'));
+    });
+  });
+
+  group('packValues', () {
+    test('packs values into strings of at most 100 characters', () {
+      final values = [for (var i = 0; i < 30; i++) 'value_$i'];
+      final chunks = packValues(values);
+      expect(chunks.every((chunk) => chunk.length <= 100), isTrue);
+      expect(chunks.expand((chunk) => chunk.split(',')), values);
+    });
+
+    test('skips values that are empty, contain commas, or are too long', () {
+      expect(packValues(['a', '', 'b,c', 'x' * 101, 'd']), ['a,d']);
+    });
+  });
+
   test('Event.lintUsageCount constructed', () {
     Event generateEvent() => Event.lintUsageCount(count: 5, name: 'name');
 
@@ -1332,7 +1445,7 @@ void main() {
 
     // Change this integer below if your PR either adds or removes
     // an Event constructor
-    final eventsAccountedForInTests = 38;
+    final eventsAccountedForInTests = 39;
     expect(
       eventsAccountedForInTests,
       constructorNames.length,
