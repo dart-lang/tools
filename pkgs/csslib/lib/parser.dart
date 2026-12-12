@@ -118,7 +118,8 @@ SelectorGroup? parseSelectorGroup(Object input, {List<Message>? errors}) {
   _createMessages(errors: errors);
 
   var file = SourceFile.fromString(source);
-  return _Parser(file, source, inSelector: true).processSelectorGroup();
+  final parser = _Parser(file, source, inSelector: true);
+  return parser._stopIfNestedTooDeep(parser.processSelectorGroup);
 }
 
 String _inputAsString(Object input) {
@@ -174,9 +175,19 @@ const _legacyPseudoElements = <String>{
   'first-line',
 };
 
+/// Thrown to stop parsing when nesting exceeds [_Parser._maxNestingDepth].
+class _NestingTooDeep implements Exception {
+  final SourceSpan span;
+
+  _NestingTooDeep(this.span);
+}
+
 /// A simple recursive descent parser for CSS.
 class _Parser {
   static const int _maxSupportsDepth = 512;
+
+  /// Maximum nesting of blocks, expression terms and pseudo selectors.
+  static const int _maxNestingDepth = 256;
 
   final Tokenizer tokenizer;
 
@@ -187,6 +198,7 @@ class _Parser {
   Token? _previousToken;
   late Token _peekToken;
   int _supportsDepth = 0;
+  int _nestingDepth = 0;
 
   _Parser(this.file, String text, {int start = 0, bool inSelector = false})
       : tokenizer = Tokenizer(file, text, true, start) {
@@ -203,7 +215,7 @@ class _Parser {
     var start = _peekToken.span;
     while (!_maybeEat(TokenKind.END_OF_FILE) && !_peekKind(TokenKind.RBRACE)) {
       // TODO(terry): Need to handle charset.
-      final rule = processRule();
+      final rule = _stopIfNestedTooDeep(processRule);
       if (rule != null) {
         productions.add(rule);
       } else {
@@ -222,7 +234,7 @@ class _Parser {
 
     var start = _peekToken.span;
     while (!_maybeEat(TokenKind.END_OF_FILE) && !_peekKind(TokenKind.RBRACE)) {
-      var selector = processSelector();
+      var selector = _stopIfNestedTooDeep(processSelector);
       if (selector != null) {
         productions.add(selector);
       } else {
@@ -253,6 +265,29 @@ class _Parser {
       return true;
     } else {
       return false;
+    }
+  }
+
+  /// Enters another level of nesting.
+  ///
+  /// The caller must decrement [_nestingDepth] when leaving the level.
+  void _enterNesting() {
+    if (_nestingDepth >= _maxNestingDepth) {
+      throw _NestingTooDeep(_peekToken.span);
+    }
+    _nestingDepth++;
+  }
+
+  /// Runs [parse], returns `null` and reports an error if nested too deeply.
+  T? _stopIfNestedTooDeep<T>(T? Function() body) {
+    final outerMessages = messages;
+    try {
+      return body();
+    } on _NestingTooDeep catch (e) {
+      // Look ahead in [_nestedSelector] may have replaced [messages].
+      messages = outerMessages;
+      _error('Nesting exceeded maximum depth of $_maxNestingDepth', e.span);
+      return null;
     }
   }
 
@@ -469,6 +504,15 @@ class _Parser {
   ///                         '}'
   ///     supports:           '@supports' supports_condition group_rule_body
   Directive? processDirective() {
+    _enterNesting();
+    try {
+      return _processDirective();
+    } finally {
+      _nestingDepth--;
+    }
+  }
+
+  Directive? _processDirective() {
     var start = _peekToken.span;
 
     var tokId = processVariableOrDirective();
@@ -1242,6 +1286,15 @@ class _Parser {
   }
 
   DeclarationGroup processDeclarations({bool checkBrace = true}) {
+    _enterNesting();
+    try {
+      return _processDeclarations(checkBrace: checkBrace);
+    } finally {
+      _nestingDepth--;
+    }
+  }
+
+  DeclarationGroup _processDeclarations({required bool checkBrace}) {
     var start = _peekToken.span;
 
     if (checkBrace) _eat(TokenKind.LBRACE);
@@ -1577,6 +1630,15 @@ class _Parser {
   }
 
   SimpleSelector? processPseudoSelector(FileSpan start) {
+    _enterNesting();
+    try {
+      return _processPseudoSelector(start);
+    } finally {
+      _nestingDepth--;
+    }
+  }
+
+  SimpleSelector? _processPseudoSelector(FileSpan start) {
     // :pseudo-class ::pseudo-element
     // TODO(terry): '::' should be token.
     _eat(TokenKind.COLON);
@@ -2267,6 +2329,16 @@ class _Parser {
   //
   dynamic /* Expression | List<Expression> | ... */ processTerm(
       [bool ieFilter = false]) {
+    _enterNesting();
+    try {
+      return _processTerm(ieFilter);
+    } finally {
+      _nestingDepth--;
+    }
+  }
+
+  dynamic /* Expression | List<Expression> | ... */ _processTerm(
+      bool ieFilter) {
     var start = _peekToken.span;
     var unary = '';
 
