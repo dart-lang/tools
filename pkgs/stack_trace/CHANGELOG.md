@@ -1,3 +1,7 @@
+## 1.12.3-wip
+
+* Avoid exponential backtracking when matching Firefox/Safari stack traces.
+
 ## 1.12.2
 
 * Relax parsing of V8 traces to allow a missing initial description.
