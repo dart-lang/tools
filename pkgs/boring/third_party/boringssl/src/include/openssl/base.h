@@ -73,7 +73,7 @@ extern "C" {
 // A consumer may use this symbol in the preprocessor to temporarily build
 // against multiple revisions of BoringSSL at the same time. It is not
 // recommended to do so for longer than is necessary.
-#define BORINGSSL_API_VERSION 44
+#define BORINGSSL_API_VERSION 45
 
 #if defined(BORINGSSL_SHARED_LIBRARY)
 
@@ -178,6 +178,14 @@ extern "C" {
 // clang-format on
 #else
 #define OPENSSL_UNUSED
+#endif
+
+// OPENSSL_ATTR_MALLOC marks allocation functions whose returned non-NULL
+// pointers never alias existing objects.
+#if defined(__GNUC__) || defined(__clang__)
+#define OPENSSL_ATTR_MALLOC __attribute__((__malloc__))
+#else
+#define OPENSSL_ATTR_MALLOC
 #endif
 
 #if defined(BORINGSSL_ALWAYS_USE_STATIC_INLINE)

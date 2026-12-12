@@ -1,5 +1,36 @@
-## 0.4.3-wip
-- Update BoringSSL to ed9209cf.
+## 0.6.1-wip
+
+## 0.6.0
+
+- **Breaking**: Update BoringSSL to
+  [3ee9d4fa](https://boringssl.googlesource.com/boringssl/+/3ee9d4fa365890a2d180ee809764895c8e4f007f):
+  removes `ASN1_digest` and `X509_V_FLAG_USE_MTC_DRAFT_PLANTS_07`, and changes
+  the return type of `ASN1_STRING_data` from `Pointer<UnsignedChar>` to
+  `Pointer<Uint8>`.
+- The Linux libraries could fail to load with eager binding (`LD_BIND_NOW=1`),
+  because they called libstdc++ functions without linking libstdc++:
+  `std::__throw_out_of_range_fmt`, and also `std::__glibcxx_assert_fail` when
+  building with `_GLIBCXX_ASSERTIONS`. BoringSSL is built without the C++
+  runtime, so these calls now abort, like on the other platforms.
+- The `fetch` build mode retries transient HTTP, network, and timeout failures
+  with exponential backoff (honoring `Retry-After`) and enforces connection and
+  download timeouts when downloading the prebuilt libraries.
+- The `fetch` build mode only follows redirects to `https` URLs when
+  downloading the prebuilt libraries.
+- BoringSSL is compiled with `OPENSSL_SMALL`, which for example makes the
+  tree-shaken library of `package:webcrypto` about 19% smaller, and P-256
+  operations about 2x slower.
+
+## 0.5.0
+
+- **Breaking**: Removed `package:boring/bindings.dart`. Its API is now in
+  `package:boring/boring.dart`, which was previously a re-export of it.
+  Replace `import 'package:boring/bindings.dart'` with
+  `import 'package:boring/boring.dart'`.
+- Fixed the bindings of the `BN_*_word` functions on 32-bit targets, such as
+  Android arm. `BN_ULONG` is now `UintPtr` instead of `Uint64`, because it is
+  `uint32_t` on 32-bit targets.
+- Update BoringSSL to [8f2554dc](https://boringssl.googlesource.com/boringssl/+/8f2554dc344d403fd6d628773d39637c323eb801).
 
 ## 0.4.2
 

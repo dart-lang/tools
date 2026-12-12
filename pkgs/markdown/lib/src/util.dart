@@ -38,14 +38,13 @@ String escapeAttributeCharactersValue(String text) => text
 ///
 /// [CommonMark spec] https://spec.commonmark.org/0.30/#link-label
 String normalizeLinkLabel(String label) {
-  var text = label.trim().replaceAll(_oneOrMoreWhitespacePattern, ' ');
+  final text = label.trim().replaceAll(_oneOrMoreWhitespacePattern, ' ');
+  final buffer = StringBuffer();
   for (var i = 0; i < text.length; i++) {
-    final mapped = caseFoldingMap[text[i]];
-    if (mapped != null) {
-      text = text.replaceRange(i, i + 1, mapped);
-    }
+    final char = text[i];
+    buffer.write(caseFoldingMap[char] ?? char);
   }
-  return text;
+  return buffer.toString();
 }
 
 /// Normalizes a link destination, including the process of HTML characters
@@ -166,35 +165,37 @@ extension StringExtensions on String {
   /// Removes up to [length] characters of leading whitespace.
   // The way of handling tabs: https://spec.commonmark.org/0.30/#tabs
   DedentedText dedent([int length = 4]) {
-    final whitespaceMatch = RegExp('^[ \t]{0,$length}').firstMatch(this);
-    const tabSize = 4;
+    // At most [length] characters are scanned; a tab may still count for up to
+    // four columns.
+    var whitespaceEnd = 0;
+    while (whitespaceEnd < length && whitespaceEnd < this.length) {
+      final char = codeUnitAt(whitespaceEnd);
+      if (char != $space && char != $tab) break;
+      whitespaceEnd++;
+    }
 
+    const tabSize = 4;
     int? tabRemaining;
     var start = 0;
-    final whitespaces = whitespaceMatch?[0];
-    if (whitespaces != null) {
-      var indentLength = 0;
-      for (; start < whitespaces.length; start++) {
-        final isTab = whitespaces[start] == '\t';
-        if (isTab) {
-          indentLength += tabSize;
-          tabRemaining = 4;
-        } else {
-          indentLength += 1;
-        }
-        if (indentLength >= length) {
-          if (tabRemaining != null) {
-            tabRemaining = indentLength - length;
-          }
-          if (indentLength == length || isTab) {
-            start += 1;
-          }
-          break;
-        }
-        if (tabRemaining != null) {
-          tabRemaining = 0;
-        }
+    var indentLength = 0;
+    for (; start < whitespaceEnd; start++) {
+      final isTab = codeUnitAt(start) == $tab;
+      if (isTab) {
+        indentLength += tabSize;
+        tabRemaining = 4;
+      } else {
+        indentLength += 1;
       }
+      if (indentLength >= length) {
+        if (tabRemaining != null) {
+          tabRemaining = indentLength - length;
+        }
+        if (indentLength == length || isTab) {
+          start++;
+        }
+        break;
+      }
+      if (tabRemaining != null) tabRemaining = 0;
     }
     return DedentedText(substring(start), tabRemaining);
   }

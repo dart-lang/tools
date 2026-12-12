@@ -11,6 +11,24 @@ reviews (e.g. using `diff` tests).
 > For robust breaking change tracking, you should use
 > [dart_apitool](https://pub.dev/packages/dart_apitool).
 
+## What Is Summarized
+
+In addition to exported `lib/` libraries and declarations, `api_summary` tracks
+the `pubspec.yaml` sections that define a package's external contract with
+downstream consumers (`dev_dependencies` are ignored):
+
+* `environment`: SDK (`sdk`, `flutter`) version constraints required to resolve
+  and run the package (caret-equivalent ranges normalize to `^x.y.z`).
+* `dependencies`: Runtime dependency version constraints for external packages
+  whose declarations or types are referenced or re-exported in the public API,
+  including transitive re-exports and external typedefs (rendered inline on
+  referenced `package:...` library headers in `api.txt`, under `dependencies:`
+  when no inline header exists, and under `dependencies` in `api.json` and
+  `api.yaml`). Internal-only runtime dependencies that do not appear in the
+  public API are omitted.
+* `executables`: Public command-line executables exposed via `dart run` or
+  `dart install`.
+
 ## Command Line Usage
 
 You can use the command-line tool to generate an API summary for any package
@@ -56,7 +74,13 @@ dart run api_summary
 * `-w, --write`: Write the summary to the default golden file (`api.txt`,
   `api.json`, or `api.yaml`, based on `--format`) in the package directory.
 * `-c, --check`: Verify that the golden file (`api.txt`, `api.json`, or
-  `api.yaml`) matches the current public API, exiting with code `1` on mismatch.
+  `api.yaml`) matches the current public API and exposes no non-public or
+  unexported primary-barrel types, exiting with code `1` on failure.
+* `--allow-non-public-types`: Allow non-public or unexported primary-barrel
+  types when running `--check` (opt-out for legacy packages).
+* `--omit-constant-values`: Omit the values of public constants.
+* `--omit-dependency-constraints`: Omit the `pubspec.yaml` constraints of
+  dependencies referenced in the public API.
 * `-h, --help`: Prints usage instructions.
 
 Note: `--output`, `--write`, and `--check` are mutually exclusive.
@@ -70,7 +94,7 @@ Add `api_summary` to your `pubspec.yaml`:
 
 ```yaml
 dev_dependencies:
-  api_summary: ^1.1.0
+  api_summary: ^1.3.0
 ```
 
 ### Basic Example
@@ -137,18 +161,6 @@ void main() async {
 }
 ```
 
-You can also override `includeReferencedTypes` to transitively include skeleton declarations (containing type hierarchy but no members) of classes, enums, or mixins from other packages and the SDK that are referenced in your public API:
-
-```dart
-import 'package:api_summary/api_summary.dart';
-
-base class MyCustomizer extends ApiSummaryCustomizer {
-  @override
-  bool get includeReferencedTypes => true;
-}
-```
-
-
 ## Golden File / Diff Testing (`expectApiSummaryClean`)
 
 A recommended practice is to verify in a unit test that your package's public
@@ -173,4 +185,42 @@ void main() {
 
 If a developer introduces a breaking change or adds a new public API element,
 `expectApiSummaryClean` fails the test with a compact line diff and instructs
-them to run `dart run api_summary --write` to update `api.txt`.
+them to run `dart run api_summary --write` to update `api.txt`. By default,
+`expectApiSummaryClean` also fails if public API signatures reference
+non-public `lib/src/` types or package-owned types not exported by the primary
+`package:<pkg>/<pkg>.dart` barrel; pass
+`ApiSummaryCustomizer(allowNonPublicTypes: true)` to opt out on legacy packages.
+Types named only by `@internal` or `@visibleForTesting` declarations and
+members are not flagged, and `@experimental` declarations and members of the
+primary barrel may name types exported by another public library.
+
+### Values that change without an API change
+
+By default, `api.txt` records public constant values and the constraints of
+dependencies referenced in the public API. If release tooling changes these
+routinely (for example a `const version = '1.2.3'` kept in sync with
+`pubspec.yaml`, or sibling package constraints in a monorepo), omit them
+so releases don't require regenerating the golden file:
+
+```dart
+void main() {
+  test(
+    'api_summary',
+    () => expectApiSummaryClean(
+      customizer: const ApiSummaryCustomizer(
+        omitConstantValues: true,
+        omitDependencyConstraints: true,
+      ),
+    ),
+  );
+}
+```
+
+Pass the matching flags when writing the golden file:
+
+```bash
+dart run api_summary --write --omit-constant-values --omit-dependency-constraints
+```
+
+On a mismatch, `expectApiSummaryClean` includes these flags in the command it
+suggests.

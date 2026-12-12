@@ -30,13 +30,18 @@ extern "C" {
 
 // Legacy ASN.1 library.
 //
-// This header is part of OpenSSL's ASN.1 implementation. It is retained for
-// compatibility but should not be used by new code. The functions are difficult
-// to use correctly, and have buggy or non-standard behaviors. They are thus
-// particularly prone to behavior changes and API removals, as BoringSSL
-// iterates on these issues.
+// This header is part of an ASN.1 implementation derived from OpenSSL. Compared
+// to other OpenSSL-derived parts of BoringSSL, it is particularly impacted by
+// that legacy. Many functions are difficult to use correctly and have a number
+// of known bugs or non-standard behaviors.
 //
-// Use the new `CBS` and `CBB` library in <openssl/bytestring.h> instead.
+// As BoringSSL iterates on these issues, this header will be particularly prone
+// to behavior changes and API removals. In particular, avoid depending on any
+// lax parsing. BoringSSL generally aims to implement strict DER parsing.
+//
+// For new code that does not otherwise need to interact with these types,
+// prefer to use the new `CBS` and `CBB` library in <openssl/bytestring.h>
+// instead.
 
 
 // Tag constants.
@@ -536,14 +541,16 @@ OPENSSL_EXPORT size_t ASN1_STRING_get_length(const ASN1_STRING *str);
 // values numerically. For a numerical comparison, use `ASN1_INTEGER_cmp`.
 OPENSSL_EXPORT int ASN1_STRING_cmp(const ASN1_STRING *a, const ASN1_STRING *b);
 
-// ASN1_STRING_set sets the contents of `str` to a copy of `len` bytes from
-// `data`. It returns one on success and zero on error. If `data` is NULL, it
-// updates the length and allocates the buffer as needed, but does not
-// initialize the contents.
+// ASN1_STRING_set1_data sets the contents of `str` to `len` bytes from `data`.
 //
 // If `str` is a BIT STRING, this function sets the number of unused bits to
 // zero. `ASN1_BIT_STRING_set1` may be used to set a BIT STRING that is not a
 // whole number of bytes.
+OPENSSL_EXPORT int ASN1_STRING_set1_data(ASN1_STRING *str, const uint8_t *data,
+                                         size_t len);
+
+// ASN1_STRING_set behaves like `ASN1_STRING_set1_data` except that, if `len` is
+// negative, it implicitly calls `strlen` on data to determine the length.
 OPENSSL_EXPORT int ASN1_STRING_set(ASN1_STRING *str, const void *data,
                                    ossl_ssize_t len);
 
@@ -1117,9 +1124,6 @@ OPENSSL_EXPORT void ASN1_UTCTIME_free(ASN1_UTCTIME *str);
 
 // d2i_ASN1_UTCTIME parses up to `len` bytes from `*inp` as a DER-encoded
 // ASN.1 UTCTime, as described in `d2i_SAMPLE`.
-//
-// TODO(https://crbug.com/boringssl/354): This function currently also accepts
-// BER, but this will be removed in the future.
 OPENSSL_EXPORT ASN1_UTCTIME *d2i_ASN1_UTCTIME(ASN1_UTCTIME **out,
                                               const uint8_t **inp, long len);
 
@@ -1226,9 +1230,6 @@ OPENSSL_EXPORT void ASN1_TIME_free(ASN1_TIME *str);
 
 // d2i_ASN1_TIME parses up to `len` bytes from `*inp` as a DER-encoded X.509
 // Time (RFC 5280), as described in `d2i_SAMPLE`.
-//
-// TODO(https://crbug.com/boringssl/354): This function currently also accepts
-// BER, but this will be removed in the future.
 OPENSSL_EXPORT ASN1_TIME *d2i_ASN1_TIME(ASN1_TIME **out, const uint8_t **inp,
                                         long len);
 
@@ -1810,7 +1811,7 @@ OPENSSL_EXPORT void ASN1_STRING_TABLE_cleanup(void);
 // type. See the documentation for `ASN1_STRING` for details.
 //
 // Prefer `ASN1_STRING_get0_data`. See crbug.com/574019297.
-OPENSSL_EXPORT unsigned char *ASN1_STRING_data(ASN1_STRING *str);
+OPENSSL_EXPORT const uint8_t *ASN1_STRING_data(const ASN1_STRING *str);
 
 // ASN1_STRING_length returns the length of `str`, in bytes. Prefer
 // `ASN1_STRING_get_length`.

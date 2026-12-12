@@ -366,12 +366,18 @@ class HostedDetails {
     throw ArgumentError.value(data, 'hosted', 'Must be a Map or String.');
   }
 
-  @override
-  bool operator ==(Object other) =>
-      other is HostedDetails && other.name == name && other.url == url;
+  /// Like [name], but null instead of throwing when this object was not
+  /// created by the parser and has no [declaredName].
+  String? get _effectiveName => declaredName ?? _nameOfPackage;
 
   @override
-  int get hashCode => Object.hash(name, url);
+  bool operator ==(Object other) =>
+      other is HostedDetails &&
+      other._effectiveName == _effectiveName &&
+      other.url == url;
+
+  @override
+  int get hashCode => Object.hash(_effectiveName, url);
 
   /// Creates a JSON representation of the data of this object.
   Map<String, dynamic> toJson() => {

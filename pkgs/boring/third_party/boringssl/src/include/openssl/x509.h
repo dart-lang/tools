@@ -45,14 +45,31 @@ extern "C" {
 
 // Legacy X.509 library.
 //
-// This header is part of OpenSSL's X.509 implementation. It is retained for
-// compatibility but should not be used by new code. The functions are difficult
-// to use correctly, and have buggy or non-standard behaviors. They are thus
-// particularly prone to behavior changes and API removals, as BoringSSL
-// iterates on these issues.
+// This header is part of an X.509 implementation derived from OpenSSL. Compared
+// to other OpenSSL-derived parts of BoringSSL, it is particularly impacted by
+// that legacy. Many functions are difficult to use correctly and have a number
+// of known bugs or non-standard behaviors.
 //
-// In the future, a replacement library will be available. Meanwhile, minimize
-// dependencies on this header where possible.
+// As BoringSSL iterates on these issues, this header will be particularly prone
+// to behavior changes and API removals. Callers should particularly avoid
+// depending on the following:
+//
+// - Permissive parsing and validation
+// - Path building and validation details
+// - Obscure features of X.509 that are not well-exercised by the Web PKI
+// - Mutating of `X509` objects outside of constructing new certificates
+// - Ad-hoc human-readable representations of objects
+// - Any other function-specific warnings mentioned in documentation
+//
+// BoringSSL contains a second X.509 implementation, libpki, found in
+// <openssl/pki/*.h>. However, libpki has a more limited API surface and does
+// not, e.g., provide APIs for constructing new certificates. For now, BoringSSL
+// maintains them as separate, parallel implementations, but we hope to
+// eventually converge them.
+//
+// Note that neither implementation comes with trust anchors (root CAs). The
+// calling application is ultimately responsible for managing PKI configuration
+// and ensuring, e.g., untrustworthy or compromised CAs are not trusted.
 
 
 // Certificates.
@@ -145,14 +162,24 @@ OPENSSL_EXPORT const ASN1_TIME *X509_get0_notBefore(const X509 *x509);
 OPENSSL_EXPORT const ASN1_TIME *X509_get0_notAfter(const X509 *x509);
 
 // X509_get_issuer_name returns `x509`'s issuer.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Use `X509_set_issuer_name` to
+// modify the issuer name.
 OPENSSL_EXPORT X509_NAME *X509_get_issuer_name(const X509 *x509);
 
 // X509_get_subject_name returns `x509`'s subject.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Use `X509_set_subject_name` to
+// modify the subject name.
 OPENSSL_EXPORT X509_NAME *X509_get_subject_name(const X509 *x509);
 
-// X509_get_X509_PUBKEY returns the public key of `x509`. Note this function is
-// not const-correct for legacy reasons. Callers should not modify the returned
-// object.
+// X509_get_X509_PUBKEY returns the public key of `x509`.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Use `X509_set_issuer_name` to
+// modify the issuer name.
 OPENSSL_EXPORT X509_PUBKEY *X509_get_X509_PUBKEY(const X509 *x509);
 
 // X509_get0_pubkey returns `x509`'s public key as an `EVP_PKEY`, or NULL if the
@@ -169,9 +196,9 @@ OPENSSL_EXPORT EVP_PKEY *X509_get_pubkey(const X509 *x509);
 // X509_get0_pubkey_bitstr returns the BIT STRING portion of `x509`'s public
 // key. Note this does not contain the AlgorithmIdentifier portion.
 //
-// WARNING: This function returns a non-const pointer for OpenSSL compatibility,
-// but the caller must not modify the resulting object. Doing so will break
-// internal invariants in `x509`.
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in `x509`.
 OPENSSL_EXPORT ASN1_BIT_STRING *X509_get0_pubkey_bitstr(const X509 *x509);
 
 // X509_check_private_key returns one if `x509`'s public key matches `pkey` and
@@ -355,8 +382,11 @@ OPENSSL_EXPORT int X509_get_ext_by_critical(const X509 *x, int crit,
                                             int lastpos);
 
 // X509_get_ext returns the extension in `x` at index `loc`, or NULL if `loc` is
-// out of bounds. This function returns a non-const pointer for OpenSSL
-// compatibility, but callers should not mutate the result.
+// out of bounds.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in `x`.
 OPENSSL_EXPORT X509_EXTENSION *X509_get_ext(const X509 *x, int loc);
 
 // X509_get_ext_d2i behaves like `X509V3_get_d2i` but looks for the extension in
@@ -522,6 +552,14 @@ OPENSSL_EXPORT int X509_add1_ext_i2d(X509 *x, int nid, void *value, int crit,
 // `X509_sign_ctx`.
 OPENSSL_EXPORT int X509_sign(X509 *x509, const EVP_PKEY *pkey,
                              const EVP_MD *md);
+
+// X509_set_unsigned fills in the placeholder fields in `x509` to make an
+// unsigned certificate (RFC 9925) and returns one on success or zero on error.
+// It sets the signature algorithm to id-alg-unsigned and the signature value to
+// the empty string. If the issuer is empty, it additionally sets the issuer to
+// the id-rdna-unsigned placeholder value. Otherwise, it retains the existing
+// issuer value.
+OPENSSL_EXPORT int X509_set_unsigned(X509 *x509);
 
 // X509_sign_ctx signs `x509` with `ctx` and replaces the signature algorithm
 // and signature fields. It returns the length of the signature on success and
@@ -763,9 +801,9 @@ OPENSSL_EXPORT int X509_CRL_get0_by_cert(X509_CRL *crl, X509_REVOKED **out,
 // X509_CRL_get_REVOKED returns the list of revoked certificates in `crl`, or
 // NULL if `crl` omits it.
 //
-// TODO(davidben): This function was originally a macro, without clear const
-// semantics. It should take a const input and give const output, but the latter
-// would break existing callers. For now, we match upstream.
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in the library.
 OPENSSL_EXPORT STACK_OF(X509_REVOKED) *X509_CRL_get_REVOKED(X509_CRL *crl);
 
 // X509_CRL_get0_extensions returns `crl`'s extension list, or NULL if `crl`
@@ -794,8 +832,11 @@ OPENSSL_EXPORT int X509_CRL_get_ext_by_critical(const X509_CRL *x, int crit,
                                                 int lastpos);
 
 // X509_CRL_get_ext returns the extension in `x` at index `loc`, or NULL if
-// `loc` is out of bounds. This function returns a non-const pointer for OpenSSL
-// compatibility, but callers should not mutate the result.
+// `loc` is out of bounds.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in `x`.
 OPENSSL_EXPORT X509_EXTENSION *X509_CRL_get_ext(const X509_CRL *x, int loc);
 
 // X509_CRL_get_ext_d2i behaves like `X509V3_get_d2i` but looks for the
@@ -1023,8 +1064,11 @@ OPENSSL_EXPORT int X509_REVOKED_get_ext_by_critical(const X509_REVOKED *x,
                                                     int crit, int lastpos);
 
 // X509_REVOKED_get_ext returns the extension in `x` at index `loc`, or NULL if
-// `loc` is out of bounds. This function returns a non-const pointer for OpenSSL
-// compatibility, but callers should not mutate the result.
+// `loc` is out of bounds.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in `x`.
 OPENSSL_EXPORT X509_EXTENSION *X509_REVOKED_get_ext(const X509_REVOKED *x,
                                                     int loc);
 
@@ -1106,8 +1150,10 @@ OPENSSL_EXPORT int i2d_X509_REQ(const X509_REQ *req, uint8_t **outp);
 // function may return other values.
 OPENSSL_EXPORT long X509_REQ_get_version(const X509_REQ *req);
 
-// X509_REQ_get_subject_name returns `req`'s subject name. Note this function is
-// not const-correct for legacy reasons.
+// X509_REQ_get_subject_name returns `req`'s subject name.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object.
 OPENSSL_EXPORT X509_NAME *X509_REQ_get_subject_name(const X509_REQ *req);
 
 // X509_REQ_get0_pubkey returns `req`'s public key as an `EVP_PKEY`, or NULL if
@@ -1473,9 +1519,11 @@ OPENSSL_EXPORT void X509_NAME_ENTRY_free(X509_NAME_ENTRY *entry);
 OPENSSL_EXPORT X509_NAME_ENTRY *X509_NAME_ENTRY_dup(
     const X509_NAME_ENTRY *entry);
 
-// X509_NAME_ENTRY_get_object returns `entry`'s attribute type. This function
-// returns a non-const pointer for OpenSSL compatibility, but callers should not
-// mutate the result. Doing so will break internal invariants in the library.
+// X509_NAME_ENTRY_get_object returns `entry`'s attribute type.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in the library.
 OPENSSL_EXPORT ASN1_OBJECT *X509_NAME_ENTRY_get_object(
     const X509_NAME_ENTRY *entry);
 
@@ -1486,9 +1534,7 @@ OPENSSL_EXPORT int X509_NAME_ENTRY_set_object(X509_NAME_ENTRY *entry,
 
 // X509_NAME_ENTRY_get_data returns `entry`'s attribute value, represented as an
 // `ASN1_STRING`. This value may have any ASN.1 type, so callers must check the
-// type before interpreting the contents. This function returns a non-const
-// pointer for OpenSSL compatibility, but callers should not mutate the result.
-// Doing so will break internal invariants in the library.
+// type before interpreting the contents.
 //
 // See `ASN1_STRING` for how values are represented in this library. Where a
 // specific `ASN1_STRING` representation exists, that representation is used.
@@ -1496,6 +1542,10 @@ OPENSSL_EXPORT int X509_NAME_ENTRY_set_object(X509_NAME_ENTRY *entry,
 // IDENTIFIER, and BOOLEAN attribute values are represented as `V_ASN1_OTHER`,
 // because their usual representation in this library is not
 // `ASN1_STRING`-compatible.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in the library.
 OPENSSL_EXPORT ASN1_STRING *X509_NAME_ENTRY_get_data(
     const X509_NAME_ENTRY *entry);
 
@@ -1603,8 +1653,8 @@ OPENSSL_EXPORT int X509_PUBKEY_set0_param(X509_PUBKEY *pub, ASN1_OBJECT *obj,
 // If `out_alg` is not NULL, it sets `*out_alg` to the AlgorithmIdentifier.
 //
 // All pointers outputted by this function are internal to `pub` and must not be
-// freed by the caller. Additionally, although some outputs are non-const,
-// callers must not mutate the resulting objects.
+// freed by the caller. Additionally, although some outputs are non-const for
+// historical reasons, callers must not mutate the resulting objects.
 //
 // Note: X.509 SubjectPublicKeyInfo structures store the encoded public key as a
 // BIT STRING. `*out_key` and `*out_key_len` will silently pad the key with zero
@@ -1614,7 +1664,7 @@ OPENSSL_EXPORT int X509_PUBKEY_get0_param(ASN1_OBJECT **out_obj,
                                           const uint8_t **out_key,
                                           int *out_key_len,
                                           X509_ALGOR **out_alg,
-                                          X509_PUBKEY *pub);
+                                          const X509_PUBKEY *pub);
 
 // X509_PUBKEY_get0_public_key returns `pub`'s encoded public key.
 OPENSSL_EXPORT const ASN1_BIT_STRING *X509_PUBKEY_get0_public_key(
@@ -1672,14 +1722,18 @@ OPENSSL_EXPORT X509_EXTENSION *X509_EXTENSION_create_by_OBJ(
     X509_EXTENSION **ex, const ASN1_OBJECT *obj, int crit,
     const ASN1_OCTET_STRING *data);
 
-// X509_EXTENSION_get_object returns `ex`'s extension type. This function
-// returns a non-const pointer for OpenSSL compatibility, but callers should not
-// mutate the result.
+// X509_EXTENSION_get_object returns `ex`'s extension type.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in the library.
 OPENSSL_EXPORT ASN1_OBJECT *X509_EXTENSION_get_object(const X509_EXTENSION *ex);
 
-// X509_EXTENSION_get_data returns `ne`'s extension value. This function returns
-// a non-const pointer for OpenSSL compatibility, but callers should not mutate
-// the result.
+// X509_EXTENSION_get_data returns `ne`'s extension value.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object. Doing so will break internal
+// invariants in the library.
 OPENSSL_EXPORT ASN1_OCTET_STRING *X509_EXTENSION_get_data(
     const X509_EXTENSION *ne);
 
@@ -1751,8 +1805,10 @@ OPENSSL_EXPORT int X509v3_get_ext_by_critical(const STACK_OF(X509_EXTENSION) *x,
                                               int crit, int lastpos);
 
 // X509v3_get_ext returns the extension in `x` at index `loc`, or NULL if `loc`
-// is out of bounds. This function returns a non-const pointer for OpenSSL
-// compatibility, but callers should not mutate the result.
+// is out of bounds.
+//
+// TODO(crbug.com/442860745): This function should return a const pointer.
+// Callers should not modify the returned object.
 OPENSSL_EXPORT X509_EXTENSION *X509v3_get_ext(const STACK_OF(X509_EXTENSION) *x,
                                               int loc);
 
@@ -2754,6 +2810,9 @@ OPENSSL_EXPORT int X509_ATTRIBUTE_set1_data(X509_ATTRIBUTE *attr, int attrtype,
 // type does not match. `attrtype` is one of the type values in `ASN1_TYPE`. On
 // match, the return value uses the same representation as `ASN1_TYPE_set0`. See
 // `ASN1_TYPE` for details.
+//
+// TODO(crbug.com/442860745): This function should take and return a const
+// pointer. Callers should not modify the returned object.
 OPENSSL_EXPORT void *X509_ATTRIBUTE_get0_data(X509_ATTRIBUTE *attr, int idx,
                                               int attrtype, void *unused);
 
@@ -2761,10 +2820,16 @@ OPENSSL_EXPORT void *X509_ATTRIBUTE_get0_data(X509_ATTRIBUTE *attr, int idx,
 OPENSSL_EXPORT int X509_ATTRIBUTE_count(const X509_ATTRIBUTE *attr);
 
 // X509_ATTRIBUTE_get0_object returns the type of `attr`.
+//
+// TODO(crbug.com/442860745): This function should take and return a const
+// pointer. Callers should not modify the returned object.
 OPENSSL_EXPORT ASN1_OBJECT *X509_ATTRIBUTE_get0_object(X509_ATTRIBUTE *attr);
 
 // X509_ATTRIBUTE_get0_type returns the `idx`th value in `attr`, or NULL if out
 // of bounds. Note this function returns one of `attr`'s values, not the type.
+//
+// TODO(crbug.com/442860745): This function should take and return a const
+// pointer. Callers should not modify the returned object.
 OPENSSL_EXPORT ASN1_TYPE *X509_ATTRIBUTE_get0_type(X509_ATTRIBUTE *attr,
                                                    int idx);
 
@@ -2778,6 +2843,10 @@ OPENSSL_EXPORT ASN1_TYPE *X509_ATTRIBUTE_get0_type(X509_ATTRIBUTE *attr,
 // but an individual certificate verification may not necessarily treat every
 // trusted certificate as a trust anchor. See `X509_VERIFY_PARAM_set_trust` for
 // details.
+//
+// When this library uses a certificate as a trust anchor, the certificate's
+// fields are applied as constraints on the path, similar to RFC 5937. Expiry of
+// the trust anchor, via the notBefore and notAfter fields, is also applied.
 //
 // WARNING: Although a trusted certificate which fails the
 // `X509_VERIFY_PARAM_set_trust` check is functionally an untrusted
@@ -3253,9 +3322,6 @@ OPENSSL_EXPORT int X509_VERIFY_PARAM_set1(X509_VERIFY_PARAM *to,
 // this option. Critical extensions ensure the verifier does not bypass
 // unrecognized security restrictions in certificates.
 #define X509_V_FLAG_IGNORE_CRITICAL 0x10
-// X509_V_FLAG_X509_STRICT does nothing. Its functionality has been enabled by
-// default.
-#define X509_V_FLAG_X509_STRICT 0x00
 // X509_V_FLAG_ALLOW_PROXY_CERTS does nothing. Proxy certificate support has
 // been removed.
 #define X509_V_FLAG_ALLOW_PROXY_CERTS 0x40
@@ -3279,6 +3345,26 @@ OPENSSL_EXPORT int X509_VERIFY_PARAM_set1(X509_VERIFY_PARAM *to,
 // X509_V_FLAG_USE_DELTAS causes all verifications to fail. Delta CRL support
 // has been removed.
 #define X509_V_FLAG_USE_DELTAS 0x2000
+// X509_V_FLAG_PARTIAL_CHAIN treats all trusted certificates as trust anchors,
+// independent of the `X509_VERIFY_PARAM_set_trust` setting.
+#define X509_V_FLAG_PARTIAL_CHAIN 0x80000
+// X509_V_FLAG_NO_CHECK_TIME disables all time checks in certificate
+// verification.
+#define X509_V_FLAG_NO_CHECK_TIME 0x200000
+// X509_V_FLAG_ALLOW_TIMEZONE_OFFSET allows `notBefore` and `notAfter` fields
+// to contain a time zone offset.
+#define X509_V_FLAG_ALLOW_TIMEZONE_OFFSET 0x1000000
+// X509_V_FLAG_ALLOW_SHA1 allows certificates and CRLs signed with SHA-1 to be
+// accepted during verification.
+// This flag is tentatively set by default. Users should add this explicitly if
+// they want to allow SHA-1.
+#define X509_V_FLAG_ALLOW_SHA1 0x2000000
+
+// Deprecated flags.
+
+// X509_V_FLAG_X509_STRICT does nothing. Its functionality has been enabled by
+// default.
+#define X509_V_FLAG_X509_STRICT 0x00
 // X509_V_FLAG_CHECK_SS_SIGNATURE does nothing. Historically it would check the
 // redundant signature on self-signed trust anchors. This check provided no
 // security benefit and only wasted CPU.
@@ -3286,20 +3372,8 @@ OPENSSL_EXPORT int X509_VERIFY_PARAM_set1(X509_VERIFY_PARAM *to,
 // X509_V_FLAG_TRUSTED_FIRST does nothing. The behavior it controls is always
 // enabled.
 #define X509_V_FLAG_TRUSTED_FIRST 0x0
-// X509_V_FLAG_PARTIAL_CHAIN treats all trusted certificates as trust anchors,
-// independent of the `X509_VERIFY_PARAM_set_trust` setting.
-#define X509_V_FLAG_PARTIAL_CHAIN 0x80000
 // X509_V_FLAG_NO_ALT_CHAINS does nothing.
 #define X509_V_FLAG_NO_ALT_CHAINS 0x0
-// X509_V_FLAG_NO_CHECK_TIME disables all time checks in certificate
-// verification.
-#define X509_V_FLAG_NO_CHECK_TIME 0x200000
-// X509_V_FLAG_ALLOW_TIMEZONE_OFFSET allows `notBefore` and `notAfter` fields
-// to contain a time zone offset.
-#define X509_V_FLAG_ALLOW_TIMEZONE_OFFSET 0x1000000
-// X509_V_FLAG_USE_MTC_DRAFT_PLANTS_07 enables the verification of Merkle Tree
-// Certificates as specified in draft-ietf-plants-merkle-tree-certs-07.
-#define X509_V_FLAG_USE_MTC_DRAFT_PLANTS_07 0x400000
 
 // X509_VERIFY_PARAM_set_flags enables all values in `flags` in `param`'s
 // verification flags and returns one. `flags` should be a combination of
@@ -4473,15 +4547,6 @@ OPENSSL_EXPORT void *X509_STORE_CTX_get_ex_data(X509_STORE_CTX *ctx, int idx);
 
 
 // Hashing and signing ASN.1 structures.
-
-// ASN1_digest serializes `data` with `i2d` and then hashes the result with
-// `type`. On success, it returns one, writes the digest to `md`, and sets
-// `*len` to the digest length if non-NULL. On error, it returns zero.
-//
-// `EVP_MD_CTX_size` bytes are written, which is at most `EVP_MAX_MD_SIZE`. The
-// buffer must have sufficient space for this output.
-OPENSSL_EXPORT int ASN1_digest(i2d_of_void *i2d, const EVP_MD *type, char *data,
-                               unsigned char *md, unsigned int *len);
 
 // ASN1_item_digest serializes `data` with `it` and then hashes the result with
 // `type`. On success, it returns one, writes the digest to `md`, and sets

@@ -2,60 +2,39 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
-import 'package:cli_util/cli_util.dart';
 import 'package:coverage/src/coverage_options.dart';
-
 import 'package:coverage/src/hitmap.dart';
 import 'package:coverage/src/util.dart';
+import 'package:coverage/src/vm_coverage_runner.dart';
+import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as path;
 
-import 'collect_coverage.dart' as collect_coverage;
 import 'format_coverage.dart' as format_coverage;
 
 final _allProcesses = <Process>[];
-String get _dartExecutable =>
-    dartExecutable ?? (throw StateError('Could not locate a Dart executable.'));
 
 const _supportedPlatforms = ['vm', 'chrome'];
 
-Future<void> _dartRun(
-  List<String> args, {
-  void Function(String)? onStdout,
-  void Function(String)? onStderr,
-  String? workingDirectory,
-}) async {
+Future<void> _dartRun(List<String> args, {String? workingDirectory}) async {
   final process = await Process.start(
-    _dartExecutable,
+    dartExecutable,
     args,
     workingDirectory: workingDirectory,
   );
   _allProcesses.add(process);
 
-  void listen(
-    Stream<List<int>> stream,
-    IOSink sink,
-    void Function(String)? onLine,
-  ) {
-    final broadStream = stream.asBroadcastStream();
-    broadStream.listen(sink.add);
-    if (onLine != null) {
-      broadStream.lines().listen(onLine);
-    }
-  }
-
-  listen(process.stdout, stdout, onStdout);
-  listen(process.stderr, stderr, onStderr);
+  process.stdout.listen(stdout.add);
+  process.stderr.listen(stderr.add);
 
   final result = await process.exitCode;
   if (result != 0) {
-    throw ProcessException(_dartExecutable, args, '', result);
+    throw ProcessException(dartExecutable, args, '', result);
   }
 }
 
@@ -64,18 +43,6 @@ void _killSubprocessesAndExit(ProcessSignal signal) {
     process.kill(signal);
   }
   exit(1);
-}
-
-void _watchExitSignal(ProcessSignal signal) {
-  signal.watch().listen(_killSubprocessesAndExit);
-}
-
-void _registerSignalHandlers() {
-  _watchExitSignal(ProcessSignal.sighup);
-  _watchExitSignal(ProcessSignal.sigint);
-  if (!Platform.isWindows) {
-    _watchExitSignal(ProcessSignal.sigterm);
-  }
 }
 
 ArgParser _createArgParser(CoverageOptions defaultOptions) => ArgParser()
@@ -277,99 +244,38 @@ Future<void> _validatePackageConfig(String packageDir) async {
 }
 
 Future<int> _runVmTestsAndCollectCoverage(Flags flags, String outJson) async {
-  final serviceUriCompleter = Completer<Uri>();
-  final testArgs = [
-    if (flags.branchCoverage) '--branch-coverage',
-    'run',
-    '--pause-isolates-on-exit',
-    '--disable-service-auth-codes',
-    '--enable-vm-service=${flags.port}',
-    flags.testScript,
-    ...flags.rest,
-  ];
-  final testProcess = _dartRun(
-    testArgs,
-    workingDirectory: flags.packageDir,
-    onStdout: (line) {
-      if (!serviceUriCompleter.isCompleted) {
-        final uri = extractVMServiceUri(line);
-        if (uri != null) {
-          serviceUriCompleter.complete(uri);
-        }
-      }
-    },
-    onStderr: (line) {
-      if (!serviceUriCompleter.isCompleted &&
-          line.contains('Could not start the VM service')) {
-        _killSubprocessesAndExit(ProcessSignal.sigkill);
-      }
-    },
-  );
+  Logger.root.level = Level.WARNING;
+  final logSub = Logger.root.onRecord.listen((LogRecord rec) {
+    print('${rec.level.name}: ${rec.time}: ${rec.message}');
+  });
 
-  var testExitCode = 0;
-  final testProcessDone = testProcess
-      .then((_) => 0)
-      .catchError(
-        (Object error) => testExitCode = (error as ProcessException).errorCode,
-        test: (error) => error is ProcessException,
-      );
-
-  // If the test process exits before reporting a VM service URI there is
-  // nothing to collect from, and waiting for the URI would hang forever.
-  unawaited(
-    testProcessDone.then((code) {
-      if (!serviceUriCompleter.isCompleted) {
-        stderr.writeln(
-          'Test process exited before the VM service was ready '
-          '(exit code $code).',
-        );
-        exit(code == 0 ? 1 : code);
-      }
-    }),
-  );
-
-  final serviceUri = await serviceUriCompleter.future;
-
-  final scopes = flags.scopeOutput.isEmpty
-      ? getAllWorkspaceNames(flags.packageDir)
-      : flags.scopeOutput;
-  final collection = collect_coverage.main([
-    '--wait-paused',
-    '--resume-isolates',
-    '--uri=$serviceUri',
-    for (final scope in scopes) '--scope-output=$scope',
-    if (flags.branchCoverage) '--branch-coverage',
-    if (flags.functionCoverage) '--function-coverage',
-    '-o',
-    outJson,
-  ]);
-
-  // The test process is paused on exit, so collection is what lets it
-  // finish. If it exits with an error first, it never reached that pause
-  // (for example, the test script failed to load) and `--wait-paused` would
-  // wait forever. Some SDKs report a service URI even in that case, so the
-  // check above is not enough on its own.
-  final collected = await Future.any<Object?>([
-    collection.then((_) => null),
-    testProcessDone,
-  ]);
-  if (collected is int && collected != 0) {
-    stderr.writeln(
-      'Test process exited with code $collected before coverage collection '
-      'finished.',
+  try {
+    final result = await runDartAndCollectCoverage(
+      command: [flags.testScript, ...flags.rest],
+      scopeOutput: resolveScopeOutput(flags.scopeOutput, flags.packageDir),
+      workingDirectory: flags.packageDir,
+      forwardOutput: true,
+      port: flags.port,
+      branchCoverage: flags.branchCoverage,
+      functionCoverage: flags.functionCoverage,
+      onProcessStarted: _allProcesses.add,
     );
-    exit(collected);
-  }
-  await collection;
-  return testProcessDone.timeout(
-    const Duration(seconds: 3),
-    onTimeout: () {
-      for (final process in _allProcesses) {
-        process.kill();
+
+    final coverage = result.coverage;
+    if (coverage == null) {
+      final diagnostic = result.diagnostic;
+      if (diagnostic != null) {
+        stderr.writeln(diagnostic);
       }
-      return testExitCode;
-    },
-  );
+      await stderr.flush();
+      exit(result.exitCode);
+    }
+
+    File(outJson).writeAsStringSync(jsonEncode(coverage));
+    return result.exitCode;
+  } finally {
+    await logSub.cancel();
+  }
 }
 
 /// Writes intermediate `coverage.json` (`outJson`) for [_formatCoverage] to
@@ -394,11 +300,7 @@ Future<void> _writeWebCoverageJson(
     return;
   }
 
-  final scopes =
-      (flags.scopeOutput.isEmpty
-              ? getAllWorkspaceNames(flags.packageDir)
-              : flags.scopeOutput)
-          .toSet();
+  final scopes = resolveScopeOutput(flags.scopeOutput, flags.packageDir);
 
   final hitmap = await HitMap.parseFiles(
     coverageFiles,
@@ -483,7 +385,7 @@ Future<void> main(List<String> arguments) async {
     await Directory(flags.outDir).create(recursive: true);
   }
 
-  _registerSignalHandlers();
+  watchExitSignals(_killSubprocessesAndExit);
 
   final isVm = flags.platform == null || flags.platform == 'vm';
   final exitCode = isVm
