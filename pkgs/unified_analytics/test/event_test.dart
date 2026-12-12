@@ -29,6 +29,7 @@ void main() {
       produceErrorsDurationMs: 14,
       produceErrorsElementsDurationMs: 15,
       libraryDiagnosticsBundleFailures: 'id1:1,id2:2',
+      analysisReason: 'test',
     );
 
     final constructedEvent = generateEvent();
@@ -70,7 +71,8 @@ void main() {
       constructedEvent.eventData['libraryDiagnosticsBundleFailures'],
       'id1:1,id2:2',
     );
-    expect(constructedEvent.eventData.length, 17);
+    expect(constructedEvent.eventData['analysisReason'], 'test');
+    expect(constructedEvent.eventData.length, 18);
   });
 
   test('Event.analyticsCollectionEnabled constructed', () {
