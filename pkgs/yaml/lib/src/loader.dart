@@ -83,14 +83,117 @@ class Loader {
   }
 
   /// Composes a node.
-  YamlNode _loadNode(Event firstEvent) => switch (firstEvent.type) {
-        EventType.alias => _loadAlias(firstEvent as AliasEvent),
-        EventType.scalar => _loadScalar(firstEvent as ScalarEvent),
-        EventType.sequenceStart =>
-          _loadSequence(firstEvent as SequenceStartEvent),
-        EventType.mappingStart => _loadMapping(firstEvent as MappingStartEvent),
-        _ => throw StateError('Unreachable')
-      };
+  YamlNode _loadNode(Event firstEvent) {
+    assert(_activeAnchors.isEmpty);
+    final stack = <_ContainerFrame>[];
+    var event = firstEvent;
+
+    try {
+      while (true) {
+        YamlNode? node;
+        switch (event.type) {
+          case EventType.alias:
+            node = _loadAlias(event as AliasEvent);
+          case EventType.scalar:
+            node = _loadScalar(event as ScalarEvent);
+          case EventType.sequenceStart:
+            stack.add(_startSequence(event as SequenceStartEvent));
+          case EventType.mappingStart:
+            stack.add(_startMapping(event as MappingStartEvent));
+          case EventType.sequenceEnd || EventType.mappingEnd:
+            node = _finishContainer(stack, event);
+          default:
+            throw StateError('Unreachable');
+        }
+
+        if (node != null) {
+          if (stack.isEmpty) return node;
+          _attachChild(stack.last, node);
+        }
+
+        event = _parser.parse();
+      }
+    } finally {
+      _activeAnchors.clear();
+    }
+  }
+
+  /// Validates [startEvent]'s tag, registers its anchor as active, and returns
+  /// a new sequence frame to collect child nodes until the matching end event.
+  _SequenceFrame _startSequence(SequenceStartEvent startEvent) {
+    if (startEvent.tag != '!' &&
+        startEvent.tag != null &&
+        startEvent.tag != 'tag:yaml.org,2002:seq') {
+      throw YamlException('Invalid tag for sequence.', startEvent.span);
+    }
+    final children = <YamlNode>[];
+    final sequence =
+        YamlList.internal(children, startEvent.span, startEvent.style);
+    _registerAnchor(startEvent.anchor, sequence);
+    if (startEvent.anchor case final anchor?) {
+      _activeAnchors.add(anchor);
+    }
+    return _SequenceFrame(startEvent, children, sequence);
+  }
+
+  /// Validates [startEvent]'s tag, registers its anchor as active, and returns
+  /// a new mapping frame to collect key/value pairs until the matching end
+  /// event.
+  _MappingFrame _startMapping(MappingStartEvent startEvent) {
+    if (startEvent.tag != '!' &&
+        startEvent.tag != null &&
+        startEvent.tag != 'tag:yaml.org,2002:map') {
+      throw YamlException('Invalid tag for mapping.', startEvent.span);
+    }
+    final children = deepEqualsMap<dynamic, YamlNode>();
+    final mapping =
+        YamlMap.internal(children, startEvent.span, startEvent.style);
+    _registerAnchor(startEvent.anchor, mapping);
+    if (startEvent.anchor case final anchor?) {
+      _activeAnchors.add(anchor);
+    }
+    return _MappingFrame(startEvent, children, mapping);
+  }
+
+  /// Pops the completed container frame from [stack], clears its active
+  /// anchor, updates its span through [endEvent], and returns the finished
+  /// node.
+  YamlNode _finishContainer(List<_ContainerFrame> stack, Event endEvent) {
+    final frame = stack.removeLast();
+    switch (frame) {
+      case _SequenceFrame():
+        assert(endEvent.type == EventType.sequenceEnd);
+      case _MappingFrame():
+        assert(endEvent.type == EventType.mappingEnd);
+        assert(frame.pendingKey == null);
+    }
+    if (frame.anchor case final anchor?) {
+      _activeAnchors.remove(anchor);
+    }
+    setSpan(frame.node, frame.firstEvent.span.expand(endEvent.span));
+    return frame.node;
+  }
+
+  /// Appends [child] to a sequence [parent], or pairs it as the next key or
+  /// value in a mapping [parent] (throwing a [YamlException] on duplicate
+  /// keys).
+  void _attachChild(_ContainerFrame parent, YamlNode child) {
+    switch (parent) {
+      case _SequenceFrame(:final children):
+        children.add(child);
+      case final _MappingFrame frame:
+        final key = frame.pendingKey;
+        if (key == null) {
+          frame.pendingKey = child;
+          return;
+        }
+        frame.pendingKey = null;
+        if (frame.children.containsKey(key)) {
+          throw YamlException('Duplicate mapping key.', key.span);
+        }
+        frame.children[key] = child;
+    }
+  }
 
   /// Registers an anchor.
   void _registerAnchor(String? anchor, YamlNode node) {
@@ -129,68 +232,6 @@ class Loader {
     }
 
     _registerAnchor(scalar.anchor, node);
-    return node;
-  }
-
-  /// Composes a sequence node.
-  YamlNode _loadSequence(SequenceStartEvent firstEvent) {
-    if (firstEvent.tag != '!' &&
-        firstEvent.tag != null &&
-        firstEvent.tag != 'tag:yaml.org,2002:seq') {
-      throw YamlException('Invalid tag for sequence.', firstEvent.span);
-    }
-
-    var children = <YamlNode>[];
-    var node = YamlList.internal(children, firstEvent.span, firstEvent.style);
-    _registerAnchor(firstEvent.anchor, node);
-
-    Event event;
-    try {
-      if (firstEvent.anchor case final anchor?) _activeAnchors.add(anchor);
-      event = _parser.parse();
-      while (event.type != EventType.sequenceEnd) {
-        children.add(_loadNode(event));
-        event = _parser.parse();
-      }
-    } finally {
-      if (firstEvent.anchor case final anchor?) _activeAnchors.remove(anchor);
-    }
-
-    setSpan(node, firstEvent.span.expand(event.span));
-    return node;
-  }
-
-  /// Composes a mapping node.
-  YamlNode _loadMapping(MappingStartEvent firstEvent) {
-    if (firstEvent.tag != '!' &&
-        firstEvent.tag != null &&
-        firstEvent.tag != 'tag:yaml.org,2002:map') {
-      throw YamlException('Invalid tag for mapping.', firstEvent.span);
-    }
-
-    var children = deepEqualsMap<dynamic, YamlNode>();
-    var node = YamlMap.internal(children, firstEvent.span, firstEvent.style);
-    _registerAnchor(firstEvent.anchor, node);
-
-    Event event;
-    try {
-      if (firstEvent.anchor case final anchor?) _activeAnchors.add(anchor);
-      event = _parser.parse();
-      while (event.type != EventType.mappingEnd) {
-        var key = _loadNode(event);
-        var value = _loadNode(_parser.parse());
-        if (children.containsKey(key)) {
-          throw YamlException('Duplicate mapping key.', key.span);
-        }
-
-        children[key] = value;
-        event = _parser.parse();
-      }
-    } finally {
-      if (firstEvent.anchor case final anchor?) _activeAnchors.remove(anchor);
-    }
-
-    setSpan(node, firstEvent.span.expand(event.span));
     return node;
   }
 
@@ -364,4 +405,37 @@ class Loader {
 
     return null;
   }
+}
+
+sealed class _ContainerFrame {
+  Event get firstEvent;
+  String? get anchor;
+  YamlNode get node;
+}
+
+final class _SequenceFrame extends _ContainerFrame {
+  @override
+  final SequenceStartEvent firstEvent;
+  final List<YamlNode> children;
+  @override
+  final YamlList node;
+
+  @override
+  String? get anchor => firstEvent.anchor;
+
+  _SequenceFrame(this.firstEvent, this.children, this.node);
+}
+
+final class _MappingFrame extends _ContainerFrame {
+  @override
+  final MappingStartEvent firstEvent;
+  final Map<dynamic, YamlNode> children;
+  @override
+  final YamlMap node;
+  YamlNode? pendingKey;
+
+  @override
+  String? get anchor => firstEvent.anchor;
+
+  _MappingFrame(this.firstEvent, this.children, this.node);
 }
