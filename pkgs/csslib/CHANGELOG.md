@@ -2,8 +2,8 @@
 
 - Speed up tokenizing by indexing unit and directive keywords by length.
 - Reduce allocations when tokenizing identifiers.
-- Avoid recursive tokenizer calls when skipping CSS comments and whitespace,
-  preventing stack overflow on comment-heavy stylesheets.
+- Avoid recursive tokenizer calls when skipping CSS comments, whitespace, and
+  CDATA markers, preventing stack overflow on comment- or CDATA-heavy inputs.
 - End HTML comments at the first `-->` even when more dashes precede it, and
   don't end comments at a NUL character.
 - `Font.scale` keeps the line height (scaling pixel heights and keeping
