@@ -9,6 +9,20 @@ void main() {
   group('markdownToHtml', () {
     const text = '# Hello **Markdown<em>!</em>**\n***';
 
+    test('escapes link and image destinations only when encoding HTML', () {
+      const input = '[a](/?x=&amp;copy;) ![i][ref]\n\n[ref]: /?a=1&b=2';
+      expect(
+        markdownToHtml(input),
+        '<p><a href="/?x=&amp;copy;">a</a> '
+        '<img src="/?a=1&amp;b=2" alt="i" /></p>\n',
+      );
+      expect(
+        markdownToHtml(input, encodeHtml: false),
+        '<p><a href="/?x=&copy;">a</a> '
+        '<img src="/?a=1&b=2" alt="i" /></p>\n',
+      );
+    });
+
     test('with no syntaxes', () {
       final result = markdownToHtml(
         text,
