@@ -77,7 +77,8 @@ class LinkSyntax extends DelimiterSyntax {
       final inlineLink = _parseInlineLink(parser);
       if (inlineLink != null) {
         return [
-          createNode(
+          _createLinkNode(
+            parser.document,
             inlineLink.destination,
             inlineLink.title,
             getChildren: getChildren,
@@ -161,7 +162,8 @@ class LinkSyntax extends DelimiterSyntax {
     if (linkReference != null) {
       if (!document.expandReference(linkReference)) return null;
       return [
-        createNode(
+        _createLinkNode(
+          document,
           linkReference.destination,
           linkReference.title,
           getChildren: getChildren,
@@ -182,6 +184,26 @@ class LinkSyntax extends DelimiterSyntax {
           .replaceAll(r'\]', ']');
       return linkBuilder(sanitizedLabel, title, getChildren);
     }
+  }
+
+  Node _createLinkNode(
+    Document document,
+    String destination,
+    String? title, {
+    required List<Node> Function() getChildren,
+  }) {
+    final node = createNode(destination, title, getChildren: getChildren);
+    if (!document.encodeHtml) return node;
+
+    // URL normalization in createNode decodes character references. Escape
+    // the resulting URL once so the browser doesn't decode it again.
+    switch (node) {
+      case Element(tag: 'a', attributes: {'href': final href}):
+        node.attributes['href'] = escapeHtmlAttribute(href);
+      case Element(tag: 'img', attributes: {'src': final src}):
+        node.attributes['src'] = escapeHtmlAttribute(src);
+    }
+    return node;
   }
 
   /// Create the node represented by a Markdown link.
