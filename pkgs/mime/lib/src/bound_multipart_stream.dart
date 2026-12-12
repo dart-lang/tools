@@ -313,6 +313,9 @@ class BoundMultipartStream {
 
         case _headerValueFoldOrEndCode:
           if (byte == char_code.sp || byte == char_code.ht) {
+            // Replace the fold with a single space and skip the rest of the
+            // whitespace, as `dart:io` does (RFC 7230 section 3.2.4).
+            if (_headerValue.isNotEmpty) _headerValue.add(char_code.sp);
             _state = _headerValueStartCode;
           } else {
             final headerField = ascii.decode(_headerField);
