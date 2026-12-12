@@ -1,3 +1,8 @@
+## 0.15.9-wip
+
+- Fix `:lang()` selectors to ignore ASCII case and match whole language
+  subtags. For example, `:lang(en)` now matches `EN-us` and excludes `english`.
+
 ## 0.15.8
 
 - Reduce allocations when parsing and serializing: `HtmlInputStream` no longer copies the input when it needs no newline or surrogate normalization, and `htmlSerializeEscape` copies unescaped runs at once and returns the input unchanged when nothing needs escaping.
