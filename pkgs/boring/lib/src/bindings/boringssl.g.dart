@@ -16998,9 +16998,6 @@ external ffi.Pointer<GENERAL_NAME> GENERAL_NAME_new();
 
 /// GENERAL_NAME_print prints a human-readable representation of `gen` to `out`.
 /// It returns one on success and zero on error.
-///
-/// TODO(davidben): Actually, it just returns one and doesn't check for I/O or
-/// allocation errors. But it should return zero on error.
 @meta.RecordUse()
 @ffi.Native<ffi.Int Function(ffi.Pointer<BIO>, ffi.Pointer<GENERAL_NAME>)>(
   symbol: 'bssl_dart_GENERAL_NAME_print',
@@ -22503,8 +22500,7 @@ external ffi.Pointer<X509_EXTENSION> X509V3_EXT_i2d(
 /// information referenced by some formats. Either `conf` or `ctx` may be NULL,
 /// in which case features which use it will be disabled.
 ///
-/// If non-NULL, `ctx` must be initialized with `X509V3_set_ctx` or
-/// `X509V3_set_ctx_test`.
+/// If non-NULL, `ctx` must be initialized with `X509V3_set_ctx`.
 ///
 /// Both `conf` and `ctx` provide a `CONF` object. When `ctx` is non-NULL, most
 /// features use the `ctx` copy, configured with `X509V3_set_ctx`, but some use
@@ -22703,8 +22699,7 @@ external ffi.Pointer<ffi.Void> X509V3_get_d2i(
 
 /// X509V3_set_ctx initializes `ctx` with the specified objects. Some string
 /// formats will reference fields in these objects. Each object may be NULL to
-/// omit it, in which case those formats cannot be used. `flags` should be zero,
-/// unless called via `X509V3_set_ctx_test`.
+/// omit it, in which case those formats cannot be used. `flags` should be zero.
 ///
 /// `issuer`, `subject`, `req`, and `crl`, if non-NULL, must outlive `ctx`.
 @meta.RecordUse()
@@ -22728,10 +22723,9 @@ external void X509V3_set_ctx(
 );
 
 /// X509V3_set_nconf sets `ctx` to use `conf` as the config database. `ctx` must
-/// have previously been initialized by `X509V3_set_ctx` or
-/// `X509V3_set_ctx_test`. Some string formats will reference sections in `conf`.
-/// `conf` may be NULL, in which case these formats cannot be used. If non-NULL,
-/// `conf` must outlive `ctx`.
+/// have previously been initialized by `X509V3_set_ctx`. Some string formats
+/// will reference sections in `conf`. `conf` may be NULL, in which case these
+/// formats cannot be used. If non-NULL, `conf` must outlive `ctx`.
 @meta.RecordUse()
 @ffi.Native<ffi.Void Function(ffi.Pointer<X509V3_CTX>, ffi.Pointer<CONF>)>(
   symbol: 'bssl_dart_X509V3_set_nconf',
@@ -26633,9 +26627,6 @@ external void X509_VERIFY_PARAM_set_hostflags(
 /// Contact the BoringSSL maintainers if your application needs to do so. OpenSSL
 /// had an `X509_PURPOSE_add` API, but it was not thread-safe and relied on
 /// global mutable state, so we removed it.
-///
-/// TODO(davidben): This function additionally configures checking the legacy
-/// Netscape certificate type extension. Remove this.
 @meta.RecordUse()
 @ffi.Native<ffi.Int Function(ffi.Pointer<X509_VERIFY_PARAM>, ffi.Int)>(
   symbol: 'bssl_dart_X509_VERIFY_PARAM_set_purpose',
@@ -38698,8 +38689,7 @@ final class trust_token_st extends ffi.Opaque {}
 
 /// v3_ext_ctx, aka `X509V3_CTX`, contains additional context information for
 /// constructing extensions. Some string formats reference additional values in
-/// these objects. It must be initialized with `X509V3_set_ctx` or
-/// `X509V3_set_ctx_test` before use.
+/// these objects. It must be initialized with `X509V3_set_ctx` before use.
 final class v3_ext_ctx extends ffi.Struct {
   @ffi.Int()
   external int flags;
