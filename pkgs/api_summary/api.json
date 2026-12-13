@@ -3,6 +3,9 @@
   "environment": {
     "sdk": "^3.12.0"
   },
+  "dependencies": {
+    "analyzer": ">=13.0.0 <15.0.0"
+  },
   "executables": {
     "api_summary": null
   },
@@ -64,7 +67,18 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
+                },
+                {
+                  "name": "hasNonPublicSubtypes",
+                  "type": {
+                    "kind": "interface",
+                    "name": "bool",
+                    "libraryUri": "dart:core"
+                  },
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "immediateSubtypes",
@@ -80,8 +94,8 @@
                       }
                     ]
                   },
-                  "isRequired": true,
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "interfaces",
@@ -107,7 +121,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "locationUri",
@@ -187,7 +202,8 @@
                     "name": "ApiDeclarationStatus",
                     "libraryUri": "package:api_summary/src/api_declaration.dart"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "ApiDeclarationStatus.public"
                 },
                 {
                   "name": "superclassConstraints",
@@ -203,7 +219,8 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "supertype",
@@ -288,6 +305,16 @@
                     "libraryUri": "package:api_summary/src/api_declaration.dart"
                   }
                 ]
+              }
+            },
+            {
+              "name": "hasNonPublicSubtypes",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "bool",
+                "libraryUri": "dart:core"
               }
             },
             {
@@ -635,6 +662,16 @@
               },
               "parameters": [
                 {
+                  "name": "constantValue",
+                  "type": {
+                    "kind": "interface",
+                    "name": "String",
+                    "libraryUri": "dart:core",
+                    "isNullable": true
+                  },
+                  "isNamed": true
+                },
+                {
                   "name": "facets",
                   "type": {
                     "kind": "interface",
@@ -648,7 +685,8 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "isConst",
@@ -657,7 +695,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "isDeprecated",
@@ -666,7 +705,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "isEnumConstant",
@@ -675,7 +715,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "isStatic",
@@ -751,7 +792,8 @@
                     "name": "ApiDeclarationStatus",
                     "libraryUri": "package:api_summary/src/api_declaration.dart"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "ApiDeclarationStatus.public"
                 },
                 {
                   "name": "typeParameters",
@@ -811,6 +853,17 @@
             }
           ],
           "methods": [
+            {
+              "name": "constantValue",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "String",
+                "libraryUri": "dart:core",
+                "isNullable": true
+              }
+            },
             {
               "name": "isConst",
               "locationUri": "package:api_summary/src/api_declaration.dart",
@@ -969,7 +1022,8 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "isDeprecated",
@@ -978,7 +1032,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "locationUri",
@@ -1024,7 +1079,8 @@
                     "name": "ApiDeclarationStatus",
                     "libraryUri": "package:api_summary/src/api_declaration.dart"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "ApiDeclarationStatus.public"
                 },
                 {
                   "name": "typeParameters",
@@ -1209,7 +1265,8 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "interfaces",
@@ -1235,7 +1292,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "locationUri",
@@ -1291,7 +1349,8 @@
                     "name": "ApiDeclarationStatus",
                     "libraryUri": "package:api_summary/src/api_declaration.dart"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "ApiDeclarationStatus.public"
                 },
                 {
                   "name": "typeParameters",
@@ -2056,7 +2115,8 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "functions",
@@ -2365,6 +2425,16 @@
               },
               "parameters": [
                 {
+                  "name": "defaultValue",
+                  "type": {
+                    "kind": "interface",
+                    "name": "String",
+                    "libraryUri": "dart:core",
+                    "isNullable": true
+                  },
+                  "isNamed": true
+                },
+                {
                   "name": "isDeprecated",
                   "type": {
                     "kind": "interface",
@@ -2459,6 +2529,17 @@
             }
           ],
           "methods": [
+            {
+              "name": "defaultValue",
+              "locationUri": "package:api_summary/src/api_type.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "String",
+                "libraryUri": "dart:core",
+                "isNullable": true
+              }
+            },
             {
               "name": "isDeprecated",
               "locationUri": "package:api_summary/src/api_type.dart",
@@ -2857,6 +2938,28 @@
               },
               "parameters": [
                 {
+                  "name": "dependencies",
+                  "type": {
+                    "kind": "interface",
+                    "name": "Map",
+                    "libraryUri": "dart:core",
+                    "typeArguments": [
+                      {
+                        "kind": "interface",
+                        "name": "String",
+                        "libraryUri": "dart:core"
+                      },
+                      {
+                        "kind": "interface",
+                        "name": "String",
+                        "libraryUri": "dart:core"
+                      }
+                    ],
+                    "isNullable": true
+                  },
+                  "isNamed": true
+                },
+                {
                   "name": "environment",
                   "type": {
                     "kind": "interface",
@@ -2963,6 +3066,28 @@
             }
           ],
           "methods": [
+            {
+              "name": "dependencies",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "Map",
+                "libraryUri": "dart:core",
+                "typeArguments": [
+                  {
+                    "kind": "interface",
+                    "name": "String",
+                    "libraryUri": "dart:core"
+                  },
+                  {
+                    "kind": "interface",
+                    "name": "String",
+                    "libraryUri": "dart:core"
+                  }
+                ]
+              }
+            },
             {
               "name": "environment",
               "locationUri": "package:api_summary/src/api_declaration.dart",
@@ -3226,13 +3351,24 @@
               },
               "parameters": [
                 {
+                  "name": "allowNonPublicTypes",
+                  "type": {
+                    "kind": "interface",
+                    "name": "bool",
+                    "libraryUri": "dart:core"
+                  },
+                  "isNamed": true,
+                  "defaultValue": "false"
+                },
+                {
                   "name": "includeImplicitNonPublicMembers",
                   "type": {
                     "kind": "interface",
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "includeReferencedTypes",
@@ -3241,13 +3377,44 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
+                },
+                {
+                  "name": "omitConstantValues",
+                  "type": {
+                    "kind": "interface",
+                    "name": "bool",
+                    "libraryUri": "dart:core"
+                  },
+                  "isNamed": true,
+                  "defaultValue": "false"
+                },
+                {
+                  "name": "omitDependencyConstraints",
+                  "type": {
+                    "kind": "interface",
+                    "name": "bool",
+                    "libraryUri": "dart:core"
+                  },
+                  "isNamed": true,
+                  "defaultValue": "false"
                 }
               ],
               "isConst": true
             }
           ],
           "methods": [
+            {
+              "name": "allowNonPublicTypes",
+              "locationUri": "package:api_summary/src/api_summary_customizer.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "bool",
+                "libraryUri": "dart:core"
+              }
+            },
             {
               "name": "includeImplicitNonPublicMembers",
               "locationUri": "package:api_summary/src/api_summary_customizer.dart",
@@ -3260,6 +3427,26 @@
             },
             {
               "name": "includeReferencedTypes",
+              "locationUri": "package:api_summary/src/api_summary_customizer.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "bool",
+                "libraryUri": "dart:core"
+              }
+            },
+            {
+              "name": "omitConstantValues",
+              "locationUri": "package:api_summary/src/api_summary_customizer.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "bool",
+                "libraryUri": "dart:core"
+              }
+            },
+            {
+              "name": "omitDependencyConstraints",
               "locationUri": "package:api_summary/src/api_summary_customizer.dart",
               "kind": "getter",
               "returnType": {
@@ -3599,7 +3786,8 @@
                       }
                     ]
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "[]"
                 },
                 {
                   "name": "isDeprecated",
@@ -3608,7 +3796,8 @@
                     "name": "bool",
                     "libraryUri": "dart:core"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "false"
                 },
                 {
                   "name": "locationUri",
@@ -3637,7 +3826,8 @@
                     "name": "ApiDeclarationStatus",
                     "libraryUri": "package:api_summary/src/api_declaration.dart"
                   },
-                  "isNamed": true
+                  "isNamed": true,
+                  "defaultValue": "ApiDeclarationStatus.public"
                 },
                 {
                   "name": "typeParameters",
@@ -5273,7 +5463,8 @@
                 "name": "ApiSummaryFormat",
                 "libraryUri": "package:api_summary/src/verify.dart"
               },
-              "isNamed": true
+              "isNamed": true,
+              "defaultValue": "ApiSummaryFormat.text"
             },
             {
               "name": "goldenFilePath",

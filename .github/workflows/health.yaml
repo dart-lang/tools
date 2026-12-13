@@ -9,9 +9,11 @@ on:
 
 jobs:
   health:
-    uses: dart-lang/ecosystem/.github/workflows/health.yaml@27c2fc841818cce349e1f424af51cca9ea381f47
+    uses: dart-lang/ecosystem/.github/workflows/health.yaml@089511113298a25fed9c0b9d05bda0e8a0bb18bf # main
     with:
-      ignore_coverage: "**.mock.dart,**.g.dart"
+      fail_on: "changelog,do-not-submit,publish"
+      warn_on: "license,coverage,breaking,leaking,unused-dependencies"
+      ignore_coverage: "**.mock.dart,**.g.dart,**/bin/**,**/example/**,**/hook/**,**/tool/**,**/hook_helpers/**,pkgs/sigstore/lib/sigstore.dart,pkgs/sigstore/lib/provenance.dart"
       ignore_license: "**.mock.dart,**.g.dart,**.mocks.dart,pkgs/markdown/**"
       license_test_string: "// Copyright"
       license: |

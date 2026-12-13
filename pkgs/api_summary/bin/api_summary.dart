@@ -50,6 +50,12 @@ Future<void> _run(ArgResults results) async {
   final absolutePath = p.normalize(p.absolute(packagePath));
   final formatName = results.option('format')!;
   final format = ApiSummaryFormat.values.byName(formatName);
+  final allowNonPublicTypes = results.flag('allow-non-public-types');
+  final customizer = ApiSummaryCustomizer(
+    allowNonPublicTypes: allowNonPublicTypes,
+    omitConstantValues: results.flag('omit-constant-values'),
+    omitDependencyConstraints: results.flag('omit-dependency-constraints'),
+  );
 
   switch ((
     write: results.flag('write'),
@@ -62,19 +68,27 @@ Future<void> _run(ArgResults results) async {
       throw const FormatException('Cannot specify both --write and --output.');
     case (write: false, check: true, output: _?):
       throw const FormatException('Cannot specify both --check and --output.');
+    case (write: _, check: false, output: _) when allowNonPublicTypes:
+      throw const FormatException(
+        '--allow-non-public-types can only be used with --check.',
+      );
     case (write: false, check: true, output: null):
-      await expectApiSummaryClean(packagePath: absolutePath, format: format);
+      await expectApiSummaryClean(
+        packagePath: absolutePath,
+        format: format,
+        customizer: customizer,
+      );
     case (write: false, check: false, output: null):
-      final package = await apiSummary(absolutePath);
+      final package = await apiSummary(absolutePath, customizer: customizer);
       stdout.write(format.format(package));
     case (write: true, check: false, output: null):
-      final package = await apiSummary(absolutePath);
+      final package = await apiSummary(absolutePath, customizer: customizer);
       _writeOutputFile(
         p.join(absolutePath, format.defaultFileName),
         format.format(package),
       );
     case (write: false, check: false, output: final outputPath?):
-      final package = await apiSummary(absolutePath);
+      final package = await apiSummary(absolutePath, customizer: customizer);
       final targetPath = p.isAbsolute(outputPath)
           ? p.normalize(outputPath)
           : p.normalize(p.join(absolutePath, outputPath));
@@ -122,6 +136,28 @@ final _parser = ArgParser()
     help:
         'Verify that the golden file (api.txt, api.json, or api.yaml) matches '
         'the current public API.',
+    negatable: false,
+  )
+  ..addFlag(
+    'allow-non-public-types',
+    help:
+        'Allow non-public or unexported primary-barrel types when using '
+        '--check.',
+    negatable: false,
+  )
+  ..addFlag(
+    'omit-constant-values',
+    help:
+        'Omit the values of public constants, for packages whose constants '
+        '(such as a version string) change without an API change.',
+    negatable: false,
+  )
+  ..addFlag(
+    'omit-dependency-constraints',
+    help:
+        'Omit the pubspec.yaml constraints of dependencies referenced in the '
+        'public API, for packages whose constraints are bumped by release '
+        'tooling.',
     negatable: false,
   )
   ..addFlag(

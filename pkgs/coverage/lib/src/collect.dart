@@ -65,10 +65,39 @@ Future<Map<String, dynamic>> collect(
   bool branchCoverage = false,
   Map<String, Set<int>>? coverableLineCache,
   VmService? serviceOverrideForTesting,
+}) => collectWithCancel(
+  serviceUri,
+  resume,
+  waitPaused,
+  includeDart,
+  scopedOutput,
+  isolateIds: isolateIds,
+  timeout: timeout,
+  functionCoverage: functionCoverage,
+  branchCoverage: branchCoverage,
+  coverableLineCache: coverableLineCache,
+  serviceOverrideForTesting: serviceOverrideForTesting,
+);
+
+/// Internal variant of [collect] that stops retrying and disposes the active
+/// VM service connection if [cancel] completes before collection finishes.
+Future<Map<String, dynamic>> collectWithCancel(
+  Uri serviceUri,
+  bool resume,
+  bool waitPaused,
+  bool includeDart,
+  Set<String>? scopedOutput, {
+  Set<String>? isolateIds,
+  Duration? timeout,
+  bool functionCoverage = false,
+  bool branchCoverage = false,
+  Map<String, Set<int>>? coverableLineCache,
+  VmService? serviceOverrideForTesting,
+  Future<void>? cancel,
 }) async {
   scopedOutput ??= <String>{};
 
-  late VmService service;
+  final VmService service;
   if (serviceOverrideForTesting != null) {
     service = serviceOverrideForTesting;
   } else {
@@ -77,36 +106,28 @@ Future<Map<String, dynamic>> collect(
         serviceUri.pathSegments.where((c) => c.isNotEmpty).toList()..add('ws');
     final uri = serviceUri.replace(scheme: 'ws', pathSegments: pathSegments);
 
-    await retry(
-      () async {
-        try {
-          final options = const CompressionOptions(enabled: false);
-          final socket = await WebSocket.connect('$uri', compression: options);
-          final controller = StreamController<String>();
-          socket.listen(
-            (data) => controller.add(data as String),
-            onDone: () {
-              controller.close();
-              service.dispose();
-            },
-          );
-          service = VmService(
-            controller.stream,
-            socket.add,
-            log: StdoutLog(),
-            disposeHandler: socket.close,
-          );
-          await service.getVM().timeout(_retryInterval);
-        } on TimeoutException {
-          // The signature changed in vm_service version 6.0.0.
-          // ignore: await_only_futures
-          await service.dispose();
-          rethrow;
-        }
-      },
-      _retryInterval,
-      timeout: timeout,
-    );
+    service =
+        await retry(
+              () => _connect(uri),
+              _retryInterval,
+              timeout: timeout,
+              cancel: cancel,
+              onDiscard: (service) => (service as VmService).dispose(),
+            )
+            as VmService;
+  }
+
+  var finished = false;
+  var cancelled = false;
+  if (cancel != null) {
+    void onCancel() {
+      if (!finished) {
+        cancelled = true;
+        unawaited(service.dispose());
+      }
+    }
+
+    unawaited(cancel.then<void>((_) => onCancel(), onError: (_) => onCancel()));
   }
 
   try {
@@ -121,12 +142,36 @@ Future<Map<String, dynamic>> collect(
       waitPaused,
     );
   } finally {
-    if (resume && !waitPaused) {
+    finished = true;
+    if (resume && !waitPaused && !cancelled) {
       await _resumeIsolates(service);
     }
-    // The signature changed in vm_service version 6.0.0.
-    // ignore: await_only_futures
     await service.dispose();
+  }
+}
+
+Future<VmService> _connect(Uri uri) async {
+  final options = const CompressionOptions(enabled: false);
+  final socket = await WebSocket.connect('$uri', compression: options);
+  final controller = StreamController<String>();
+  socket.listen(
+    (data) => controller.add(data as String),
+    onError: (_, _) => controller.close(),
+    onDone: controller.close,
+    cancelOnError: true,
+  );
+  final service = VmService(
+    controller.stream,
+    socket.add,
+    log: StdoutLog(),
+    disposeHandler: socket.close,
+  );
+  try {
+    await service.getVersion().timeout(_retryInterval);
+    return service;
+  } catch (_) {
+    await service.dispose();
+    rethrow;
   }
 }
 

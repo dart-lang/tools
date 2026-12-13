@@ -14,11 +14,20 @@ import 'hashes.dart' show fileHashes, releaseRepository, releaseTag;
 import 'targets.dart'
     show libraryFileName, releaseAssetName, releaseAssetUrl, targetTripleFor;
 
-/// How long to wait for the connection and for each response.
-const _connectionTimeout = Duration(seconds: 30);
+/// Default timeout for opening a connection and receiving response headers.
+const defaultConnectionTimeout = Duration(seconds: 30);
 
-/// How long to wait for the whole library to download.
+/// Default number of attempts (initial try + retries) for transient failures.
+const defaultMaxAttempts = 4;
+
+/// Default overall wall-clock deadline across all attempts and backoff sleeps.
+const defaultTotalTimeout = Duration(minutes: 6);
+
+/// How long to wait for a single response body to finish streaming.
 const _downloadTimeout = Duration(minutes: 5);
+
+/// Maximum `Retry-After` delay honored before clamping.
+const _maxRetryAfter = Duration(seconds: 60);
 
 const _checkoutHint =
     'To build boring locally from source instead, set '
@@ -83,7 +92,7 @@ Future<Uri> fetchPrebuiltLibrary(
   );
   stdout.writeln('boring: fetching prebuilt binary from $binaryUrl...');
 
-  final bytes = await _download(binaryUrl);
+  final bytes = await downloadBytes(binaryUrl);
   final actualHash = sha256.convert(bytes).toString();
 
   if (actualHash != expectedHash) {
@@ -103,42 +112,293 @@ Future<Uri> fetchPrebuiltLibrary(
   return cachedFile.uri;
 }
 
-/// Downloads [url], or throws a [BuildError] if the download fails.
+/// Downloads [url] with retries on transient HTTP (`408`, `429`, rate-limit
+/// `403`, `5xx`), network, or timeout errors, or throws a [BuildError] if the
+/// download fails.
 ///
-/// Honors the `HTTPS_PROXY` family of environment variables, which the hooks
-/// runner passes through to hooks, and gives up on a connection that hangs.
-Future<List<int>> _download(Uri url) async {
-  final client = HttpClient()
-    ..connectionTimeout = _connectionTimeout
-    ..findProxy = HttpClient.findProxyFromEnvironment;
+/// Requires [url] and any redirects to use the `https` scheme. Honors
+/// `HTTPS_PROXY` environment variables, `Retry-After` headers (capped at 60s),
+/// and an overall [totalTimeout] across all attempts.
+Future<List<int>> downloadBytes(
+  Uri url, {
+  HttpClient? client,
+  int maxAttempts = defaultMaxAttempts,
+  Duration totalTimeout = defaultTotalTimeout,
+  Future<void> Function(Duration) delay = Future<void>.delayed,
+  DateTime Function() now = DateTime.now,
+}) async {
+  final ({int statusCode, List<int> bytes}) response;
   try {
-    final request = await client.getUrl(url).timeout(_connectionTimeout);
-    final response = await request.close().timeout(_connectionTimeout);
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>();
-      throw BuildError(
-        message:
-            'Failed to download prebuilt boring binary from $url '
-            '(HTTP ${response.statusCode}).\n'
-            '$_checkoutHint',
-      );
-    }
-    final builder = BytesBuilder(copy: false);
-    await response.forEach(builder.add).timeout(_downloadTimeout);
-    return builder.takeBytes();
-  } on IOException catch (e) {
-    throw BuildError(
-      message:
-          'Network error downloading prebuilt boring binary from $url: $e\n'
-          '$_checkoutHint',
+    response = await fetchHttpWithRetry(
+      url,
+      client: client,
+      maxAttempts: maxAttempts,
+      totalTimeout: totalTimeout,
+      delay: delay,
+      now: now,
     );
-  } on TimeoutException catch (e) {
+  } on HttpFetchException catch (e) {
+    throw BuildError(message: '${e.message}\n$_checkoutHint');
+  }
+  if (response.statusCode != HttpStatus.ok) {
     throw BuildError(
       message:
-          'Timed out downloading prebuilt boring binary from $url: $e\n'
-          '$_checkoutHint',
+          'Failed to download prebuilt boring binary from $url '
+          '(HTTP ${response.statusCode}).\n$_checkoutHint',
+    );
+  }
+  return response.bytes;
+}
+
+/// Sends a `GET` request to [url] with exponential-backoff retries on transient
+/// HTTP (`408`, `429`, `403` responses carrying `Retry-After` or
+/// `x-ratelimit-remaining: 0`, and `5xx`), network, or timeout errors.
+///
+/// Honors `Retry-After` headers (delay-seconds or HTTP-date, capped at 60s)
+/// before falling back to `1s`, `2s`, `4s`, and enforces an overall
+/// [totalTimeout] across all attempts. Returns the non-retryable HTTP status
+/// and body bytes (`200` or permanent status codes such as `404`), or throws an
+/// [HttpFetchException] for non-`https` URLs, disallowed or excessive
+/// redirects, or when retries or [totalTimeout] are exhausted.
+///
+/// Requires [url] to use the `https` scheme and follows redirects (such as
+/// GitHub's to its release asset storage) only to `https` URLs.
+Future<({int statusCode, List<int> bytes})> fetchHttpWithRetry(
+  Uri url, {
+  HttpClient? client,
+  int maxAttempts = defaultMaxAttempts,
+  Duration totalTimeout = defaultTotalTimeout,
+  Future<void> Function(Duration) delay = Future<void>.delayed,
+  DateTime Function() now = DateTime.now,
+  String logPrefix = 'boring: ',
+}) async {
+  assert(maxAttempts >= 1, 'maxAttempts must be at least 1.');
+  final ownsClient = client == null;
+  final effectiveClient =
+      client ??
+      (HttpClient()
+        ..connectionTimeout = defaultConnectionTimeout
+        ..findProxy = HttpClient.findProxyFromEnvironment);
+  final stopwatch = Stopwatch()..start();
+  try {
+    return await _runFetchLoop(
+      effectiveClient,
+      url,
+      maxAttempts: maxAttempts,
+      totalTimeout: totalTimeout,
+      stopwatch: stopwatch,
+      delay: delay,
+      now: now,
+      logPrefix: logPrefix,
     );
   } finally {
-    client.close(force: true);
+    if (ownsClient) {
+      effectiveClient.close(force: true);
+    }
   }
+}
+
+Future<({int statusCode, List<int> bytes})> _runFetchLoop(
+  HttpClient client,
+  Uri url, {
+  required int maxAttempts,
+  required Duration totalTimeout,
+  required Stopwatch stopwatch,
+  required Future<void> Function(Duration) delay,
+  required DateTime Function() now,
+  required String logPrefix,
+}) async {
+  for (var attempt = 1; ; attempt++) {
+    Duration remaining() => totalTimeout - stopwatch.elapsed;
+    if (remaining() <= Duration.zero) {
+      throw HttpFetchException(
+        'Timed out downloading from $url after ${totalTimeout.inSeconds}s.',
+      );
+    }
+    try {
+      return await _sendOnce(client, url, remaining: remaining, now: now);
+    } on _RetryableDownloadFailure catch (failure) {
+      final backoff =
+          failure.retryAfter ?? Duration(seconds: 1 << (attempt - 1));
+      if (attempt >= maxAttempts || remaining() <= backoff) {
+        throw HttpFetchException(failure.message);
+      }
+      stdout.writeln(
+        '$logPrefix${failure.summary}; retrying in ${backoff.inSeconds}s '
+        '(attempt ${attempt + 1} of $maxAttempts)...',
+      );
+      await delay(backoff);
+    }
+  }
+}
+
+/// Sends a single `GET` request to [url], capping each await by the time
+/// [remaining] in the overall deadline so that [fetchHttpWithRetry]'s
+/// `totalTimeout` is strict.
+Future<({int statusCode, List<int> bytes})> _sendOnce(
+  HttpClient client,
+  Uri url, {
+  required Duration Function() remaining,
+  required DateTime Function() now,
+}) async {
+  Duration capped(Duration limit) => _minDuration(limit, remaining());
+  try {
+    final response = await _fetchWithSecureRedirects(client, url, capped);
+    final statusCode = response.statusCode;
+    if (_isRetryableStatus(statusCode, response.headers)) {
+      final retryAfter = _parseRetryAfter(response.headers, now);
+      await response.drain<void>().timeout(capped(defaultConnectionTimeout));
+      throw _RetryableDownloadFailure(
+        message: 'Failed to download from $url (HTTP $statusCode).',
+        summary: 'HTTP $statusCode from $url',
+        retryAfter: retryAfter,
+      );
+    }
+    if (statusCode != HttpStatus.ok) {
+      await response.drain<void>().timeout(capped(defaultConnectionTimeout));
+      return (statusCode: statusCode, bytes: const <int>[]);
+    }
+    final builder = BytesBuilder(copy: false);
+    await response.forEach(builder.add).timeout(capped(_downloadTimeout));
+    return (statusCode: statusCode, bytes: builder.takeBytes());
+  } on IOException catch (e) {
+    throw _RetryableDownloadFailure(
+      message: 'Network error downloading from $url: $e',
+      summary: 'network error from $url ($e)',
+    );
+  } on TimeoutException catch (e) {
+    throw _RetryableDownloadFailure(
+      message: 'Timed out downloading from $url: $e',
+      summary: 'timeout from $url',
+    );
+  }
+}
+
+/// The most redirects [_fetchWithSecureRedirects] follows.
+const _maxRedirects = 5;
+
+/// Sends a `GET` request for [url] with [client] and follows redirects only to
+/// `https` URLs, so that the download never leaves TLS, unlike [HttpClient]'s
+/// own redirect handling, which also follows redirects to `http` URLs.
+///
+/// Caps each await with [capped]. Throws an [HttpFetchException], which isn't
+/// retried, if [url] is not an `https` URL, or for a redirect to another
+/// scheme, an invalid or duplicate `Location` header, or too many redirects.
+Future<HttpClientResponse> _fetchWithSecureRedirects(
+  HttpClient client,
+  Uri url,
+  Duration Function(Duration limit) capped,
+) async {
+  if (url.scheme != 'https') {
+    throw HttpFetchException(
+      'Refusing to download from $url, which is not an https URL.',
+    );
+  }
+  var currentUrl = url;
+  for (var redirects = 0; ; redirects++) {
+    final request = await client
+        .getUrl(currentUrl)
+        .timeout(capped(defaultConnectionTimeout));
+    request.followRedirects = false;
+    final response = await request.close().timeout(
+      capped(defaultConnectionTimeout),
+    );
+    // `headers[name]` instead of `headers.value(name)`, which throws an
+    // `HttpException` (an `IOException`) on duplicate header lines.
+    final locations = response.headers[HttpHeaders.locationHeader];
+    if (!response.isRedirect || locations == null || locations.isEmpty) {
+      return response;
+    }
+    await response.drain<void>().timeout(capped(defaultConnectionTimeout));
+    if (locations.length > 1) {
+      throw HttpFetchException(
+        'Received multiple Location headers from $currentUrl while '
+        'downloading from $url.',
+      );
+    }
+    final location = locations.single;
+    final Uri nextUrl;
+    try {
+      nextUrl = currentUrl.resolve(location);
+    } on FormatException catch (e) {
+      throw HttpFetchException(
+        'Received invalid redirect location "$location" from $currentUrl '
+        'while downloading from $url: $e',
+      );
+    }
+    if (nextUrl.scheme != 'https') {
+      throw HttpFetchException(
+        'Refusing to follow the redirect from $currentUrl to $nextUrl, which '
+        'is not an https URL, while downloading from $url.',
+      );
+    }
+    if (redirects == _maxRedirects) {
+      throw HttpFetchException('Too many redirects downloading from $url.');
+    }
+    currentUrl = nextUrl;
+  }
+}
+
+bool _isRetryableStatus(int statusCode, HttpHeaders headers) {
+  if (statusCode == HttpStatus.requestTimeout ||
+      statusCode == HttpStatus.tooManyRequests ||
+      (statusCode >= 500 && statusCode < 600)) {
+    return true;
+  }
+  if (statusCode == HttpStatus.forbidden) {
+    // `headers[name]` instead of `headers.value(name)`, which throws an
+    // `HttpException` (an `IOException`) on duplicate header lines.
+    return (headers[HttpHeaders.retryAfterHeader]?.isNotEmpty ?? false) ||
+        (headers['x-ratelimit-remaining']?.any((v) => v.trim() == '0') ??
+            false);
+  }
+  return false;
+}
+
+Duration? _parseRetryAfter(HttpHeaders headers, DateTime Function() now) {
+  final raw = headers[HttpHeaders.retryAfterHeader]?.firstOrNull?.trim();
+  if (raw == null || raw.isEmpty) return null;
+  final seconds = int.tryParse(raw);
+  if (seconds != null) {
+    return _clampRetryAfter(Duration(seconds: seconds));
+  }
+  try {
+    return _clampRetryAfter(HttpDate.parse(raw).difference(now()));
+  } on FormatException {
+    return null;
+  } on HttpException {
+    return null;
+  }
+}
+
+Duration _clampRetryAfter(Duration duration) {
+  if (duration <= Duration.zero) return Duration.zero;
+  return duration > _maxRetryAfter ? _maxRetryAfter : duration;
+}
+
+Duration _minDuration(Duration a, Duration b) => a <= b ? a : b;
+
+/// Exception thrown by [fetchHttpWithRetry] when a request fails permanently
+/// (for example, a non-`https` URL or redirect, an invalid or duplicate
+/// `Location` header, or too many redirects) or when all retry attempts or the
+/// overall deadline are exhausted.
+final class HttpFetchException implements Exception {
+  final String message;
+
+  const HttpFetchException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+final class _RetryableDownloadFailure implements Exception {
+  final String message;
+  final String summary;
+  final Duration? retryAfter;
+
+  const _RetryableDownloadFailure({
+    required this.message,
+    required this.summary,
+    this.retryAfter,
+  });
 }

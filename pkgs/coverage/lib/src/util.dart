@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cli_util/cli_util.dart' as cli_util;
 import 'package:path/path.dart' as path;
 import 'package:vm_service/vm_service.dart';
 import 'package:yaml/yaml.dart';
@@ -13,41 +14,71 @@ import 'package:yaml/yaml.dart';
 // TODO(cbracken) make generic
 /// Retries the specified function with the specified interval and returns
 /// the result on successful completion.
+///
+/// If [timeout] expires or [cancel] completes while an attempt is still in
+/// flight and that attempt later completes with a value, [onDiscard] is called
+/// with that value.
 Future<dynamic> retry(
   Future Function() f,
   Duration interval, {
   Duration? timeout,
-}) async {
-  var keepGoing = true;
+  Future<void>? cancel,
+  FutureOr<void> Function(dynamic)? onDiscard,
+}) {
+  final completer = Completer<dynamic>();
+  Timer? timeoutTimer;
+  Timer? retryTimer;
 
-  Future<dynamic> withTimeout(Future Function() f, {Duration? duration}) {
-    if (duration == null) {
-      return f();
-    }
+  void stopWithError(Object error) {
+    if (completer.isCompleted) return;
+    timeoutTimer?.cancel();
+    retryTimer?.cancel();
+    completer.completeError(error);
+  }
 
-    return f().timeout(
-      duration,
-      onTimeout: () {
-        keepGoing = false;
-        final msg = duration.inSeconds == 0
-            ? '${duration.inMilliseconds}ms'
-            : '${duration.inSeconds}s';
-        throw StateError('Failed to complete within $msg');
+  if (timeout != null) {
+    timeoutTimer = Timer(timeout, () {
+      final msg = timeout.inSeconds == 0
+          ? '${timeout.inMilliseconds}ms'
+          : '${timeout.inSeconds}s';
+      stopWithError(StateError('Failed to complete within $msg'));
+    });
+  }
+
+  cancel?.then<void>(
+    (_) => stopWithError(StateError('Cancelled')),
+    onError: (_) => stopWithError(StateError('Cancelled')),
+  );
+
+  void attempt() {
+    if (completer.isCompleted) return;
+    Future<dynamic>.sync(f).then(
+      (result) {
+        if (completer.isCompleted) {
+          if (onDiscard != null) {
+            Future<void>.sync(() => onDiscard(result)).ignore();
+          }
+          return;
+        }
+        timeoutTimer?.cancel();
+        retryTimer?.cancel();
+        completer.complete(result);
+      },
+      onError: (_) {
+        if (!completer.isCompleted) {
+          retryTimer = Timer(interval, attempt);
+        }
       },
     );
   }
 
-  return withTimeout(() async {
-    while (keepGoing) {
-      try {
-        return await f();
-      } catch (_) {
-        if (keepGoing) {
-          await Future<dynamic>.delayed(interval);
-        }
-      }
-    }
-  }, duration: timeout);
+  if (cancel != null) {
+    scheduleMicrotask(attempt);
+  } else {
+    attempt();
+  }
+
+  return completer.future;
 }
 
 /// Scrapes and returns the Dart VM service URI from a string, or null if not
@@ -170,8 +201,9 @@ extension IgnoredLinesContains on List<List<int>> {
 }
 
 extension StandardOutExtension on Stream<List<int>> {
-  Stream<String> lines() =>
-      transform(const SystemEncoding().decoder).transform(const LineSplitter());
+  Stream<String> lines() => transform(
+    const Utf8Decoder(allowMalformed: true),
+  ).transform(const LineSplitter());
 }
 
 Future<Uri> serviceUriFromProcess(Stream<String> procStdout) {
@@ -196,19 +228,44 @@ String getPubspecPath(String root) => path.join(root, 'pubspec.yaml');
 List<String> getAllWorkspaceNames(String packageRoot) =>
     _getAllWorkspaceNames(packageRoot, <String>[]);
 
+/// Returns the coverage output package scopes, defaulting to all package names
+/// in the workspace rooted at [packageDir] when [scopeOutput] is empty.
+Set<String> resolveScopeOutput(List<String> scopeOutput, String packageDir) =>
+    (scopeOutput.isEmpty ? getAllWorkspaceNames(packageDir) : scopeOutput)
+        .toSet();
+
 List<String> _getAllWorkspaceNames(String packageRoot, List<String> results) {
-  final pubspec = _loadPubspec(packageRoot);
-  results.add(pubspec['name'] as String);
-  for (final workspace in pubspec['workspace'] as YamlList? ?? []) {
-    _getAllWorkspaceNames(path.join(packageRoot, workspace as String), results);
+  final pubspecPath = getPubspecPath(packageRoot);
+  final pubspec = _loadPubspec(pubspecPath);
+  final name = pubspec['name'];
+  if (name is! String || name.isEmpty) {
+    throw FormatException('Missing or invalid "name" in $pubspecPath.');
+  }
+  results.add(name);
+  final workspace = pubspec['workspace'];
+  if (workspace != null) {
+    if (workspace is! YamlList) {
+      throw FormatException('Expected "workspace" list in $pubspecPath.');
+    }
+    for (final entry in workspace) {
+      if (entry is! String || entry.isEmpty) {
+        throw FormatException(
+          'Expected non-empty string entries in "workspace" in $pubspecPath.',
+        );
+      }
+      _getAllWorkspaceNames(path.join(packageRoot, entry), results);
+    }
   }
   return results;
 }
 
-YamlMap _loadPubspec(String packageRoot) {
-  final pubspecPath = getPubspecPath(packageRoot);
+YamlMap _loadPubspec(String pubspecPath) {
   final yaml = File(pubspecPath).readAsStringSync();
-  return loadYaml(yaml, sourceUrl: Uri.file(pubspecPath)) as YamlMap;
+  final doc = loadYaml(yaml, sourceUrl: Uri.file(pubspecPath));
+  if (doc is! YamlMap) {
+    throw FormatException('Expected a YAML map in $pubspecPath.');
+  }
+  return doc;
 }
 
 extension ScopedOutput on Set<String> {
@@ -226,5 +283,23 @@ extension ScopedOutput on Set<String> {
 
     final scope = scriptUri.pathSegments.first;
     return contains(scope);
+  }
+}
+
+/// Path to the Dart executable in the current SDK.
+String get dartExecutable =>
+    cli_util.dartExecutable ??
+    (throw StateError('Could not locate a Dart executable.'));
+
+/// Subscribes [onSignal] to process termination signals supported by the
+/// current platform.
+void watchExitSignals(void Function(ProcessSignal signal) onSignal) {
+  final signals = [
+    ProcessSignal.sighup,
+    ProcessSignal.sigint,
+    if (!Platform.isWindows) ProcessSignal.sigterm,
+  ];
+  for (final signal in signals) {
+    signal.watch().listen(onSignal);
   }
 }

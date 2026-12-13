@@ -57,8 +57,37 @@ final class _ApiTextRenderer {
   final _renderedTopLevelElements =
       <String>{}; // unique key: "locationUri#name"
   final _potentiallyDanglingReferences = <ApiInterfaceType>[];
+  final _reexportedExternalElements =
+      <
+        ({
+          Uri locationUri,
+          MemberSortKey sortKey,
+          _JsonUniqueName name,
+          String key,
+        })
+      >[];
+  final _renderedInlineDependencies = <String>{};
 
   _ApiTextRenderer(this._package);
+
+  String? _externalDependencyConstraint(Uri uri) {
+    if (uri.packageName case final pkg? when pkg != _package.name) {
+      if (_package.dependencies[pkg] case final constraint?) {
+        _renderedInlineDependencies.add(pkg);
+        return constraint;
+      }
+    }
+    return null;
+  }
+
+  Node<MemberSortKey> _createDanglingLibraryNode(Uri uri) {
+    final node = Node<MemberSortKey>()..text.add(uri);
+    if (_externalDependencyConstraint(uri) case final constraint?) {
+      node.text.add(' ($constraint)');
+    }
+    node.text.add(':');
+    return node;
+  }
 
   String render() {
     final nodes = <Uri, Node<MemberSortKey>>{};
@@ -94,10 +123,24 @@ final class _ApiTextRenderer {
         childNode.text.add(' (non-public)');
       }
 
-      (nodes[containingLibraryUri] ??= Node<MemberSortKey>()
-            ..text.add('$containingLibraryUri:'))
-          .childNodes
-          .add((_computeSortKeyForDangling(type), childNode));
+      (nodes[containingLibraryUri] ??= _createDanglingLibraryNode(
+        containingLibraryUri,
+      )).childNodes.add((_computeSortKeyForDangling(type), childNode));
+    }
+
+    final renderedExternalSeeAbove = <String>{};
+    for (final reexport in _reexportedExternalElements) {
+      if (!renderedExternalSeeAbove.add(
+        '${reexport.locationUri}#${reexport.key}',
+      )) {
+        continue;
+      }
+      final libraryNode = nodes[reexport.locationUri] ??=
+          _createDanglingLibraryNode(reexport.locationUri);
+      final childNode = Node<MemberSortKey>()
+        ..text.add(reexport.name)
+        ..text.add(' (see above)');
+      libraryNode.childNodes.add((reexport.sortKey, childNode));
     }
 
     final sortedNodes = [
@@ -120,6 +163,17 @@ final class _ApiTextRenderer {
       }
     }
 
+    final unrenderedDependencies = [
+      for (final entry in _package.dependencies.entries)
+        if (!_renderedInlineDependencies.contains(entry.key)) entry,
+    ];
+    if (unrenderedDependencies.isNotEmpty) {
+      stringBuffer.writeln('dependencies:');
+      for (final entry in unrenderedDependencies) {
+        stringBuffer.writeln('  ${entry.key}: ${entry.value}');
+      }
+    }
+
     if (_package.executables.isNotEmpty) {
       stringBuffer.writeln('executables:');
       for (final entry in _package.executables.entries) {
@@ -136,15 +190,16 @@ final class _ApiTextRenderer {
   }
 
   void _renderLibrary(ApiLibrary library, Node<MemberSortKey> node) {
-    node.text.add(Uri.parse(library.uri));
-    if (library.facets.isNotEmpty) {
-      final parentheticals = [
-        for (final facet in library.facets)
-          for (final segment in facet.parentheticalSegments) [segment],
-      ];
-      if (parentheticals.isNotEmpty) {
-        node.text.addAll(parentheticals.separatedBy(prefix: ' (', suffix: ')'));
-      }
+    final uri = Uri.parse(library.uri);
+    node.text.add(uri);
+    final depConstraint = _externalDependencyConstraint(uri);
+    final parentheticals = <List<Object?>>[
+      if (depConstraint != null) [depConstraint],
+      for (final facet in library.facets)
+        for (final segment in facet.parentheticalSegments) [segment],
+    ];
+    if (parentheticals.isNotEmpty) {
+      node.text.addAll(parentheticals.separatedBy(prefix: ' (', suffix: ')'));
     }
     node.text.add(':');
 
@@ -202,11 +257,25 @@ final class _ApiTextRenderer {
         key = '$key#${element.extendedType.toJson()}#$memberNames';
       }
 
-      final childNode = Node<MemberSortKey>()
-        ..text.add(_uniqueNamer.name(key, name));
+      final uniqueName = _uniqueNamer.name(key, name);
+      final childNode = Node<MemberSortKey>()..text.add(uniqueName);
+
+      if (locationUri != null && locationUri != library.uri) {
+        final parsedLocation = Uri.parse(locationUri);
+        if (!parsedLocation.isIn(_package.name)) {
+          _reexportedExternalElements.add((
+            locationUri: parsedLocation,
+            sortKey: item.sortKey,
+            name: uniqueName,
+            key: key,
+          ));
+        }
+      }
 
       if (!_renderedTopLevelElements.add(key)) {
         childNode.text.add(' (see above)');
+      } else if (_isMinimalNonPublicSkeleton(element)) {
+        childNode.text.add(' (non-public)');
       } else {
         switch (element) {
           case ApiClass():
@@ -289,21 +358,7 @@ final class _ApiTextRenderer {
     parentheticals.add(instanceDescription);
 
     if (element.modifiers.contains(ApiClassModifier.isSealed)) {
-      final parenthetical = <Object?>['sealed'];
-      parentheticals.add(parenthetical);
-      if (element.immediateSubtypes.isNotEmpty) {
-        parenthetical.add(' (immediate subtypes: ');
-        var commaNeeded = false;
-        for (final sub in element.immediateSubtypes) {
-          if (commaNeeded) {
-            parenthetical.add(', ');
-          } else {
-            commaNeeded = true;
-          }
-          parenthetical.add(sub);
-        }
-        parenthetical.add(')');
-      }
+      parentheticals.add(_renderSealedParenthetical(element, _uniqueNamer));
     } else if (kind != _Kind.enumDeclaration) {
       if (element.modifiers.contains(ApiClassModifier.isAbstract)) {
         parentheticals.add(['abstract']);
@@ -381,6 +436,12 @@ final class _ApiTextRenderer {
     }
     parentheticals.add(instanceDescription);
 
+    if (element.status == ApiDeclarationStatus.referenced) {
+      parentheticals.add(['referenced']);
+    } else if (element.status == ApiDeclarationStatus.nonPublic) {
+      parentheticals.add(['non-public']);
+    }
+
     _renderParentheticals(
       parentheticals: parentheticals,
       element: element,
@@ -416,6 +477,8 @@ final class _ApiTextRenderer {
           parentheticals.add([
             '$maybeStatic${element.isConst ? 'const getter: ' : 'getter: '}',
             ..._describeType(element.returnType),
+            if (element.constantValue case final constantValue?)
+              ' = $constantValue',
           ]);
         }
       case ApiExecutableKind.setter:
@@ -503,17 +566,21 @@ final class _ApiTextRenderer {
     final namedParams = <List<Object?>>[];
 
     for (final param in parameters) {
+      final defaultSuffix = param.defaultValue;
       final described = <Object?>[
         if (param.isDeprecated) 'deprecated ',
         if (param.isNamed && param.isRequired) 'required ',
         ..._describeType(param.type),
+        if (param.isNamed) ' ${param.name}',
+        if (defaultSuffix != null) ' = $defaultSuffix',
       ];
-      if (param.isNamed) {
-        namedParams.add([...described, ' ${param.name}']);
-      } else if (param.isOptionalPositional) {
-        optionalParams.add(described);
-      } else {
-        params.add(described);
+      switch (param) {
+        case ApiParameter(isNamed: true):
+          namedParams.add(described);
+        case ApiParameter(isOptionalPositional: true):
+          optionalParams.add(described);
+        case ApiParameter():
+          params.add(described);
       }
     }
 
@@ -629,3 +696,53 @@ MemberSortKey _computeSortKeyForDangling(ApiInterfaceType type) =>
       name: type.name,
       isSetter: false,
     );
+
+List<Object?> _renderSealedParenthetical(
+  ApiClass element,
+  _JsonUniqueNamer uniqueNamer,
+) {
+  final parenthetical = <Object?>['sealed'];
+  if (element.immediateSubtypes.isNotEmpty || element.hasNonPublicSubtypes) {
+    final subtypes = <List<Object?>>[
+      for (final sub in element.immediateSubtypes)
+        [
+          element.locationUri != null
+              ? uniqueNamer.name('${element.locationUri}#$sub', sub)
+              : sub,
+        ],
+      if (element.hasNonPublicSubtypes) ['<non-public>'],
+    ];
+    parenthetical.addAll(
+      subtypes.separatedBy(prefix: ' (immediate subtypes: ', suffix: ')'),
+    );
+  }
+  return parenthetical;
+}
+
+bool _isMinimalNonPublicSkeleton(ApiDeclaration element) {
+  if (element.status != .nonPublic ||
+      element.isDeprecated ||
+      element.facets.isNotEmpty) {
+    return false;
+  }
+  return switch (element) {
+    ApiClass() =>
+      element.supertype == null &&
+          element.typeParameters.isEmpty &&
+          element.interfaces.isEmpty &&
+          element.mixins.isEmpty &&
+          element.superclassConstraints.isEmpty &&
+          element.modifiers.isEmpty &&
+          element.immediateSubtypes.isEmpty &&
+          !element.hasNonPublicSubtypes &&
+          element.constructors.isEmpty &&
+          element.methods.isEmpty,
+    ApiExtensionType() =>
+      element.representationType is ApiDynamicType &&
+          element.typeParameters.isEmpty &&
+          element.interfaces.isEmpty &&
+          element.constructors.isEmpty &&
+          element.methods.isEmpty,
+    _ => false,
+  };
+}

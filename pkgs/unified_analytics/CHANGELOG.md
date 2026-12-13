@@ -8,6 +8,16 @@
   while reading it, to avoid crashing or exhausting memory on an abnormally
   large or corrupted log file. Such a file is also deleted and replaced with an
   empty one, so that it doesn't keep stats from being collected.
+- Added a required `analysisReason` parameter to the `analysisStatistics`
+  constructor to report the reason for re-creating the analysis context
+  collection and hence re-analyzing the IDE workspace.
+- Added a `diagnosticReportedCount` constructor to create a new kind of event
+  used to report how often a diagnostic with a given code has been reported.
+- Added `Event.migrateRun` and `Event.migrateRound` to track `dart migrate`
+  requests and their SDK version steps, with an explicit parameter for each
+  field.
+- Removed `Event.migrateEvent` and `DashEvent.migrateEvent`. Use
+  `Event.migrateRun` and `Event.migrateRound` instead.
 
 ## 8.4.0
 
@@ -100,7 +110,7 @@
   system. The analytics consent mechanism is bypassed for non external builds.
 
 ## 8.0.17
-- Added optional `agentPlugin` parameter to the `Event.dartMCPEvent` constructor to identify 
+- Added optional `agentPlugin` parameter to the `Event.dartMCPEvent` constructor to identify
 agent plugin usage.
 
 ## 8.0.16
