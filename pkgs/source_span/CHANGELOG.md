@@ -1,5 +1,6 @@
 ## 1.10.3-wip
 
+* Show how to report a configuration error using `SourceSpan.message()` in the README.
 * Fix `RangeError` and assertion failures when highlighting or slicing spans
   containing bare `\r` or `\r\n` line endings.
 * Fix `FileSpan.context` returning an empty string for point spans at the start
