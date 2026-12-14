@@ -94,4 +94,8 @@ void main() {
       expect(location, isNot(equals(other)));
     });
   });
+
+  test('toString() names the location', () {
+    expect(location.toString(), equals('<SourceLocation: 15 foo.dart:3:7>'));
+  });
 }

@@ -58,7 +58,8 @@ final _firefoxEvalTrace = RegExp(r'@\S+ line \d+ >.* (Function|eval):\d+:\d+');
 final _firefoxSafariTrace = RegExp(
     r'^'
     r'(' // Member description. Not present in some Safari frames.
-    r'([.0-9A-Za-z_$/<]|\(.*\))*' // Member name and arguments.
+    // Member name and arguments.
+    r'[.0-9A-Za-z_$/<]*(?:\(.*\)[.0-9A-Za-z_$/<]*)?'
     r'@'
     r')?'
     r'[^\s]*' // Frame URL.

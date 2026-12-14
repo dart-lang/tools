@@ -462,6 +462,36 @@ enum MyEnum {
     expect(enumValues.constantValue, isNull);
   }
 
+  Future<void> test_constantValuesExcluded() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': r'''
+const String version = '1.2.3';
+class Holder {
+  static const int answer = 42;
+  const Holder({int x = 7});
+}
+''',
+    }, customizer: const ApiSummaryCustomizer(omitConstantValues: true));
+
+    final rehydrated = ApiSummary.fromJson(
+      jsonDecode(summary) as Map<String, dynamic>,
+    );
+    final lib = rehydrated.libraries.single;
+    final version = lib.functions.singleWhere((e) => e.name == 'version');
+    expect(version.isConst, isTrue);
+    expect(version.constantValue, isNull);
+    final holder = lib.classes.single;
+    final answer = holder.methods.singleWhere((e) => e.name == 'answer');
+    expect(answer.isConst, isTrue);
+    expect(answer.constantValue, isNull);
+
+    final rendered = rehydrated.toString();
+    expect(rendered, contains('version (static const getter: String)\n'));
+    expect(rendered, contains('answer (static const getter: int)\n'));
+    // Parameter defaults are part of the call contract and are kept.
+    expect(rendered, contains('{int x = 7}'));
+  }
+
   Future<void> test_parameterDefaultValues() async {
     final summary = await _build({
       '$testPackageLibPath/file.dart': r'''

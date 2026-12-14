@@ -9,8 +9,19 @@
 #
 # Warns if the package version in pubspec.yaml is a -wip version, and fails
 # otherwise, so a release of package:boring can't ship stale prebuilt libraries.
+#
+# With `--exit-code`, prints a plain status line without GitHub Actions
+# annotations and exits 1 if the pinned libraries are stale (even for `-wip`).
 
 set -euo pipefail
+
+exit_code_mode=false
+if [ "${1:-}" = "--exit-code" ]; then
+  exit_code_mode=true
+elif [ "$#" -gt 0 ]; then
+  echo "Usage: $0 [--exit-code]" >&2
+  exit 64
+fi
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
@@ -29,6 +40,10 @@ else
 fi
 
 if [ "$stale" = true ]; then
+  if [ "$exit_code_mode" = true ]; then
+    echo "$message"
+    exit 1
+  fi
   message="$message The 'package:boring binaries' workflow builds and pins new ones when such a change lands on main; merge its pull request before releasing."
   if grep -Eq '^version: .*-wip$' pubspec.yaml; then
     echo "::warning::$message"
