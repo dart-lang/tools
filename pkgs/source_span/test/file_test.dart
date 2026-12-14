@@ -561,4 +561,13 @@ zip zap zop
       });
     });
   });
+
+  test('toString() names file locations and spans', () {
+    expect(
+        file.location(4).toString(), equals('<FileLocation: 4 foo.dart:1:5>'));
+    expect(
+        file.span(4, 7).toString(),
+        equals('<FileSpan: from <FileLocation: 4 foo.dart:1:5> '
+            'to <FileLocation: 7 foo.dart:1:8> "bar">'));
+  });
 }

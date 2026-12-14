@@ -145,7 +145,6 @@ const recordUseMapping = {
   'ASN1_UTF8STRING_new': 'bssl_dart_ASN1_UTF8STRING_new',
   'ASN1_VISIBLESTRING_free': 'bssl_dart_ASN1_VISIBLESTRING_free',
   'ASN1_VISIBLESTRING_new': 'bssl_dart_ASN1_VISIBLESTRING_new',
-  'ASN1_digest': 'bssl_dart_ASN1_digest',
   'ASN1_get_object': 'bssl_dart_ASN1_get_object',
   'ASN1_item_d2i': 'bssl_dart_ASN1_item_d2i',
   'ASN1_item_d2i_bio': 'bssl_dart_ASN1_item_d2i_bio',

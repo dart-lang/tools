@@ -139,6 +139,7 @@ Future<void> expectApiSummaryClean({
   final remediationCommand = _buildRemediationCommand(
     format: format,
     displayGoldenPath: displayGoldenPath,
+    customizer: customizer,
   );
 
   if (!goldenFile.existsSync()) {
@@ -178,11 +179,18 @@ Future<void> expectApiSummaryClean({
 ///
 /// Uses `--write` when [displayGoldenPath] matches [format]'s
 /// [ApiSummaryFormat.defaultFileName], and `--output=<path>` otherwise.
+///
+/// Includes the flags matching [customizer]'s output options so the command
+/// regenerates a golden file that passes verification.
 String _buildRemediationCommand({
   required ApiSummaryFormat format,
   required String displayGoldenPath,
+  ApiSummaryCustomizer? customizer,
 }) => [
   'dart run api_summary',
+  if (customizer?.omitConstantValues ?? false) '--omit-constant-values',
+  if (customizer?.omitDependencyConstraints ?? false)
+    '--omit-dependency-constraints',
   if (displayGoldenPath == format.defaultFileName) ...[
     '--write',
     if (format != .text) '--format=${format.name}',
