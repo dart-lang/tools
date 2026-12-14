@@ -466,6 +466,9 @@ final class _ApiTextRenderer {
             element.kind != ApiExecutableKind.function)
         ? 'static '
         : '';
+    final maybeAbstract = element.isAbstract ? 'abstract ' : '';
+    final maybeConst = element.isConst ? 'const ' : '';
+    final maybeFactory = element.isFactory ? 'factory ' : '';
     switch (element.kind) {
       case ApiExecutableKind.getter:
         if (element.isEnumConstant) {
@@ -473,9 +476,12 @@ final class _ApiTextRenderer {
             'enum constant: ',
             ..._describeType(element.returnType),
           ]);
+          if (element.enumIndex case final enumIndex?) {
+            parentheticals.add(['index: $enumIndex']);
+          }
         } else {
           parentheticals.add([
-            '$maybeStatic${element.isConst ? 'const getter: ' : 'getter: '}',
+            '$maybeStatic$maybeAbstract${maybeConst}getter: ',
             ..._describeType(element.returnType),
             if (element.constantValue case final constantValue?)
               ' = $constantValue',
@@ -483,17 +489,17 @@ final class _ApiTextRenderer {
         }
       case ApiExecutableKind.setter:
         parentheticals.add([
-          '$maybeStatic${'setter: '}',
+          '$maybeStatic${maybeAbstract}setter: ',
           ..._describeType(element.parameters.single.type),
         ]);
       case ApiExecutableKind.method || ApiExecutableKind.function:
         parentheticals.add([
-          '$maybeStatic${element.kind.name}: ',
+          '$maybeStatic$maybeAbstract${element.kind.name}: ',
           ..._describeFunctionLike(element),
         ]);
       case ApiExecutableKind.constructor:
         parentheticals.add([
-          element.isConst ? 'const constructor: ' : 'constructor: ',
+          '$maybeConst${maybeFactory}constructor: ',
           ..._describeFunctionLike(element),
         ]);
     }

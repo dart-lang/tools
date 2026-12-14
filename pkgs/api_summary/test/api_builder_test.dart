@@ -456,10 +456,45 @@ enum MyEnum {
     expect(enumCustomConst.isEnumConstant, isFalse);
     expect(enumCustomConst.constantValue, '3');
 
+    expect(enumVal1.enumIndex, 0);
+    expect(myEnum.methods.firstWhere((e) => e.name == 'v2').enumIndex, 1);
+
     final enumValues = myEnum.methods.firstWhere((e) => e.name == 'values');
     expect(enumValues.isConst, isTrue);
     expect(enumValues.isEnumConstant, isFalse);
     expect(enumValues.constantValue, isNull);
+  }
+
+  Future<void> test_abstractAndFactoryMembers() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': '''
+abstract class C {
+  C();
+  factory C.f() => throw '';
+  void abstractMethod();
+  void concreteMethod() {}
+  abstract int abstractField;
+}
+''',
+    });
+
+    final json = jsonDecode(summary) as Map<String, dynamic>;
+    final rehydrated = ApiSummary.fromJson(json);
+    expect(rehydrated.toJson(), json);
+
+    final c = rehydrated.libraries.single.classes.single;
+    ApiExecutable member(String name) =>
+        c.methods.firstWhere((e) => e.name == name);
+    ApiExecutable constructor(String name) =>
+        c.constructors.firstWhere((e) => e.name == name);
+
+    expect(member('abstractMethod').isAbstract, isTrue);
+    expect(member('concreteMethod').isAbstract, isFalse);
+    expect(member('abstractField').isAbstract, isTrue);
+    expect(member('abstractField=').isAbstract, isTrue);
+    expect(constructor('new').isFactory, isFalse);
+    expect(constructor('f').isFactory, isTrue);
+    expect(constructor('new').isAbstract, isFalse);
   }
 
   Future<void> test_constantValuesExcluded() async {

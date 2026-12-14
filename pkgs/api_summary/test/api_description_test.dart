@@ -358,11 +358,92 @@ sealed class C3 {
     expect(summary, '''
 package:test/file.dart:
   C1 (class extends Object, abstract, final):
-    f (constructor: C1 Function())
+    f (factory constructor: C1 Function())
   C2 (class extends Object, abstract, interface):
-    f (constructor: C2 Function())
+    f (factory constructor: C2 Function())
   C3 (class extends Object, sealed):
-    f (constructor: C3 Function())
+    f (factory constructor: C3 Function())
+dart:core:
+  Object (referenced)
+''');
+  }
+
+  Future<void> test_enum_constantIndex() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': '''
+enum E { b, c, a }
+''',
+    });
+    expect(summary, '''
+package:test/file.dart:
+  E (enum):
+    a (enum constant: E, index: 2)
+    b (enum constant: E, index: 0)
+    c (enum constant: E, index: 1)
+    values (static const getter: List<E>)
+dart:core:
+  List (referenced)
+''');
+  }
+
+  Future<void> test_abstractMembers() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': '''
+abstract class C {
+  void abstractMethod();
+  void concreteMethod() {}
+  int get abstractGetter;
+  set abstractSetter(int value);
+  abstract int abstractField;
+  int concreteField = 0;
+  static void staticMethod() {}
+}
+mixin M {
+  void abstractMethod();
+  void concreteMethod() {}
+}
+''',
+    });
+    expect(summary, '''
+package:test/file.dart:
+  C (class extends Object, abstract):
+    staticMethod (static method: void Function())
+    new (constructor: C Function())
+    abstractField (abstract getter: int)
+    abstractField= (abstract setter: int)
+    abstractGetter (abstract getter: int)
+    abstractSetter= (abstract setter: int)
+    concreteField (getter: int)
+    concreteField= (setter: int)
+    abstractMethod (abstract method: void Function())
+    concreteMethod (method: void Function())
+  M (mixin on Object):
+    abstractMethod (abstract method: void Function())
+    concreteMethod (method: void Function())
+dart:core:
+  Object (referenced)
+  int (referenced)
+''');
+  }
+
+  Future<void> test_factoryConstructors() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': '''
+class C {
+  C();
+  const C.constant();
+  factory C.f() => C();
+  const factory C.redirecting() = C.constant;
+}
+''',
+    });
+    expect(summary, '''
+package:test/file.dart:
+  C (class extends Object):
+    new (constructor: C Function())
+    constant (const constructor: C Function())
+    f (factory constructor: C Function())
+    redirecting (const factory constructor: C Function())
 dart:core:
   Object (referenced)
 ''');
@@ -380,9 +461,9 @@ enum E {
     expect(summary, '''
 package:test/file.dart:
   E (enum):
-    v (enum constant: E)
+    v (enum constant: E, index: 0)
     values (static const getter: List<E>)
-    f (constructor: E Function())
+    f (factory constructor: E Function())
 dart:core:
   List (referenced)
 ''');
@@ -428,7 +509,7 @@ package:test/file.dart:
   C2 (class extends Object implements S):
     new (constructor: C2 Function())
   E1 (enum implements S):
-    v (enum constant: E1)
+    v (enum constant: E1, index: 0)
     values (static const getter: List<E1>)
   M1 (mixin on S)
   M2 (mixin on Object implements S)
@@ -861,7 +942,7 @@ package:test/file.dart:
   C (class<T> extends B implements I):
     new (constructor: C<T> Function())
   E (enum implements I):
-    e1 (enum constant: E)
+    e1 (enum constant: E, index: 0)
     values (static const getter: List<E>)
   I (class extends Object):
     new (constructor: I Function())

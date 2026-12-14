@@ -190,6 +190,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: constructors
             locationUri: package:api_summary/src/api_declaration.dart
@@ -405,6 +406,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: toJson
             locationUri: package:api_summary/src/api_type.dart
@@ -442,6 +444,13 @@ libraries:
                   libraryUri: dart:core
                   isNullable: true
                 isNamed: true
+              - name: enumIndex
+                type:
+                  kind: interface
+                  name: int
+                  libraryUri: dart:core
+                  isNullable: true
+                isNamed: true
               - name: facets
                 type:
                   kind: interface
@@ -453,6 +462,13 @@ libraries:
                       libraryUri: package:api_summary/src/api_facet.dart
                 isNamed: true
                 defaultValue: "[]"
+              - name: isAbstract
+                type:
+                  kind: interface
+                  name: bool
+                  libraryUri: dart:core
+                isNamed: true
+                defaultValue: "false"
               - name: isConst
                 type:
                   kind: interface
@@ -468,6 +484,13 @@ libraries:
                 isNamed: true
                 defaultValue: "false"
               - name: isEnumConstant
+                type:
+                  kind: interface
+                  name: bool
+                  libraryUri: dart:core
+                isNamed: true
+                defaultValue: "false"
+              - name: isFactory
                 type:
                   kind: interface
                   name: bool
@@ -561,6 +584,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: constantValue
             locationUri: package:api_summary/src/api_declaration.dart
@@ -570,6 +594,21 @@ libraries:
               name: String
               libraryUri: dart:core
               isNullable: true
+          - name: enumIndex
+            locationUri: package:api_summary/src/api_declaration.dart
+            kind: getter
+            returnType:
+              kind: interface
+              name: int
+              libraryUri: dart:core
+              isNullable: true
+          - name: isAbstract
+            locationUri: package:api_summary/src/api_declaration.dart
+            kind: getter
+            returnType:
+              kind: interface
+              name: bool
+              libraryUri: dart:core
           - name: isConst
             locationUri: package:api_summary/src/api_declaration.dart
             kind: getter
@@ -578,6 +617,13 @@ libraries:
               name: bool
               libraryUri: dart:core
           - name: isEnumConstant
+            locationUri: package:api_summary/src/api_declaration.dart
+            kind: getter
+            returnType:
+              kind: interface
+              name: bool
+              libraryUri: dart:core
+          - name: isFactory
             locationUri: package:api_summary/src/api_declaration.dart
             kind: getter
             returnType:
@@ -751,6 +797,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: extendedType
             locationUri: package:api_summary/src/api_declaration.dart
@@ -927,6 +974,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: constructors
             locationUri: package:api_summary/src/api_declaration.dart
@@ -1040,6 +1088,7 @@ libraries:
               kind: interface
               name: String
               libraryUri: dart:core
+            isAbstract: true
           - name: parentheticalSegments
             locationUri: package:api_summary/src/api_facet.dart
             kind: getter
@@ -1051,6 +1100,7 @@ libraries:
                 - kind: interface
                   name: String
                   libraryUri: dart:core
+            isAbstract: true
           - name: toJson
             locationUri: package:api_summary/src/api_facet.dart
             kind: method
@@ -1063,6 +1113,7 @@ libraries:
                   name: String
                   libraryUri: dart:core
                 - kind: dynamic
+            isAbstract: true
       - name: ApiFunctionType
         locationUri: package:api_summary/src/api_type.dart
         supertype:
@@ -1143,6 +1194,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: isNullable
             locationUri: package:api_summary/src/api_type.dart
@@ -1268,6 +1320,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: isNullable
             locationUri: package:api_summary/src/api_type.dart
@@ -1452,6 +1505,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: classes
             locationUri: package:api_summary/src/api_declaration.dart
@@ -1652,6 +1706,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: defaultValue
             locationUri: package:api_summary/src/api_type.dart
@@ -1765,6 +1820,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: name
             locationUri: package:api_summary/src/api_type.dart
@@ -1861,6 +1917,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: isNullable
             locationUri: package:api_summary/src/api_type.dart
@@ -2000,6 +2057,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: dependencies
             locationUri: package:api_summary/src/api_declaration.dart
@@ -2433,6 +2491,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: toJson
             locationUri: package:api_summary/src/api_type.dart
@@ -2446,6 +2505,7 @@ libraries:
                   name: String
                   libraryUri: dart:core
                 - kind: dynamic
+            isAbstract: true
       - name: ApiTypeAlias
         locationUri: package:api_summary/src/api_declaration.dart
         supertype:
@@ -2543,6 +2603,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: aliasedType
             locationUri: package:api_summary/src/api_declaration.dart
@@ -2632,6 +2693,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: isNullable
             locationUri: package:api_summary/src/api_type.dart
@@ -2699,6 +2761,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: toJson
             locationUri: package:api_summary/src/api_type.dart
@@ -2760,6 +2823,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: fromElement
             locationUri: package:api_summary/src/js_facet.dart
@@ -2898,6 +2962,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: fromElement
             locationUri: package:api_summary/src/js_facet.dart
@@ -3038,6 +3103,7 @@ libraries:
                       libraryUri: dart:core
                     - kind: dynamic
                 isRequired: true
+            isFactory: true
         methods:
           - name: fromElement
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3144,6 +3210,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 1
             isStatic: true
           - name: isBase
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3154,6 +3221,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 2
             isStatic: true
           - name: isFinal
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3164,6 +3232,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 5
             isStatic: true
           - name: isInterface
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3174,6 +3243,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 4
             isStatic: true
           - name: isMixin
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3184,6 +3254,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 3
             isStatic: true
           - name: isSealed
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3194,6 +3265,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 0
             isStatic: true
           - name: values
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3242,6 +3314,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 2
             isStatic: true
           - name: public
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3252,6 +3325,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 0
             isStatic: true
           - name: referenced
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3262,6 +3336,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 1
             isStatic: true
           - name: values
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3288,6 +3363,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 3
             isStatic: true
           - name: function
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3298,6 +3374,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 4
             isStatic: true
           - name: getter
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3308,6 +3385,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 0
             isStatic: true
           - name: method
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3318,6 +3396,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 2
             isStatic: true
           - name: setter
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3328,6 +3407,7 @@ libraries:
               libraryUri: package:api_summary/src/api_declaration.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 1
             isStatic: true
           - name: values
             locationUri: package:api_summary/src/api_declaration.dart
@@ -3354,6 +3434,7 @@ libraries:
               libraryUri: package:api_summary/src/verify.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 1
             isStatic: true
           - name: text
             locationUri: package:api_summary/src/verify.dart
@@ -3364,6 +3445,7 @@ libraries:
               libraryUri: package:api_summary/src/verify.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 0
             isStatic: true
           - name: values
             locationUri: package:api_summary/src/verify.dart
@@ -3387,6 +3469,7 @@ libraries:
               libraryUri: package:api_summary/src/verify.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 2
             isStatic: true
           - name: defaultFileName
             locationUri: package:api_summary/src/verify.dart
@@ -3429,6 +3512,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 0
             isStatic: true
           - name: immutable
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3439,6 +3523,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 1
             isStatic: true
           - name: internal
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3449,6 +3534,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 2
             isStatic: true
           - name: mustBeOverridden
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3459,6 +3545,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 3
             isStatic: true
           - name: mustCallSuper
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3469,6 +3556,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 4
             isStatic: true
           - name: nonVirtual
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3479,6 +3567,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 5
             isStatic: true
           - name: protected
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3489,6 +3578,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 6
             isStatic: true
           - name: useResult
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3499,6 +3589,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 7
             isStatic: true
           - name: values
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3522,6 +3613,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 8
             isStatic: true
           - name: visibleForTesting
             locationUri: package:api_summary/src/meta_facet.dart
@@ -3532,6 +3624,7 @@ libraries:
               libraryUri: package:api_summary/src/meta_facet.dart
             isConst: true
             isEnumConstant: true
+            enumIndex: 9
             isStatic: true
           - name: textLabel
             locationUri: package:api_summary/src/meta_facet.dart
