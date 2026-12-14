@@ -6,7 +6,6 @@
   provenance) instead of one `Event.lintUsageCount` event per lint, and
   `Event.lintUsageEvents` to split a map of lint counts into as few `lintUsage`
   events as possible.
-
 - Added a `fallbackRootTool` parameter to `getEnvironment()` so callers can
   pass a root tool to fall back on (for example the IDE that spawned the
   process) instead of setting `DASH__TOOL` themselves.
