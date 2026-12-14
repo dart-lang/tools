@@ -1,7 +1,7 @@
 ## 0.15.9-wip
 
-- Support numeric `:nth-of-type()` selectors in `querySelector` and
-  `querySelectorAll`, counting siblings with the same local name and namespace.
+- Support numeric `:nth-of-type()` and `:nth-last-child()` selectors in
+  `querySelector` and `querySelectorAll`.
 
 ## 0.15.8
 
