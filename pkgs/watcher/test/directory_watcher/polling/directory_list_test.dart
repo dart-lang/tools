@@ -11,6 +11,17 @@ import 'package:watcher/src/directory_watcher/polling/directory_list.dart';
 
 import '../../utils.dart';
 
+/// To check the expectations in this file against `find -L`, on Linux run:
+///
+/// ```
+/// WATCHER_CHECK_WITH_FIND=1 dart test test/directory_watcher/polling/directory_list_test.dart
+/// ```
+///
+/// It's off by default because running `find` forks the VM, and a fork while a
+/// watcher test in another file is writing files can delay inotify's
+/// `IN_CLOSE_WRITE`, causing an extra `modify` event in that test:
+/// https://github.com/dart-lang/tools/issues/2952. Running this file alone is
+/// safe.
 void main() {
   group('directory list', () {
     test('fails on missing directory', () async {
@@ -170,8 +181,9 @@ void main() {
 ///
 /// Checks that there are no duplicates in the results.
 ///
-/// On Linux only, checks that the results match `find -L`, ensuring that the
-/// test expectations above are correct.
+/// If `WATCHER_CHECK_WITH_FIND=1` is set, on Linux only, checks that the
+/// results match `find -L`, ensuring that the test expectations above are
+/// correct.
 Future<Set<String>> list(String directory) async {
   directory = p.join(d.sandbox, directory);
   String normalizePath(String path) {
@@ -199,8 +211,8 @@ Future<Set<String>> list(String directory) async {
   final resultSet = result.toSet();
   expect(result.length, resultSet.length);
 
-  // If on Linux, run `find -L` and compare.
-  if (Platform.isLinux) {
+  if (Platform.isLinux &&
+      Platform.environment['WATCHER_CHECK_WITH_FIND'] == '1') {
     Iterable<String> listForType(String type) {
       final result = Process.runSync('bash', [
         '-c',
