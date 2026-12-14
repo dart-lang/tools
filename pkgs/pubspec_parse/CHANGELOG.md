@@ -1,3 +1,9 @@
+## 1.7.1-wip
+
+- Fix `HostedDetails` `==` and `hashCode` throwing a null check error when the
+  object has no declared name and was not created by `Pubspec.parse`, for
+  example `HostedDetails(null, uri)` or `HostedDetails.fromJson('<url>')`.
+
 ## 1.7.0
 
 - Added `tagPattern` and `version` fields to `GitDependency`, to support the
