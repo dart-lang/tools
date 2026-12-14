@@ -240,6 +240,60 @@ line 5, column 14: Unsupported value for "hosted". Invalid empty scheme at offse
     expect(dep.hosted, isNull);
     expect(dep.toString(), 'HostedDependency: any');
   });
+
+  group('equality of values not built by the parser', () {
+    final url = Uri.parse('https://pub.example.org');
+
+    test('HostedDetails without a name', () {
+      expect(HostedDetails(null, url), HostedDetails(null, url));
+      expect(
+        HostedDetails(null, url).hashCode,
+        HostedDetails(null, url).hashCode,
+      );
+      expect(HostedDetails(null, url), isNot(HostedDetails(null, null)));
+      expect(HostedDetails(null, url), isNot(HostedDetails('foo', url)));
+      expect(HostedDetails(null, null), HostedDetails(null, null));
+    });
+
+    test('HostedDetails.fromJson with a bare URL', () {
+      final details = HostedDetails.fromJson('https://pub.example.org');
+      expect(details, HostedDetails.fromJson('https://pub.example.org'));
+      expect(
+        details.hashCode,
+        HostedDetails.fromJson('https://pub.example.org').hashCode,
+      );
+      expect(details, HostedDetails(null, url));
+      expect(details, isNot(HostedDetails.fromJson('https://other.org')));
+    });
+
+    test('HostedDependency without a name', () {
+      final dep = HostedDependency(hosted: HostedDetails(null, url));
+      final same = HostedDependency(hosted: HostedDetails(null, url));
+      expect(dep, same);
+      expect(dep.hashCode, same.hashCode);
+      expect({dep, same}, hasLength(1));
+      expect({dep: 1}[same], 1);
+    });
+
+    test('HostedDetails with a name', () {
+      expect(HostedDetails('foo', url), HostedDetails('foo', url));
+      expect(
+        HostedDetails('foo', url).hashCode,
+        HostedDetails('foo', url).hashCode,
+      );
+      expect(HostedDetails('foo', url), isNot(HostedDetails('bar', url)));
+    });
+
+    test('parsed values keep comparing by the inferred name', () async {
+      final dep = await _dependency<HostedDependency>({
+        'hosted': 'https://pub.example.org',
+      }, sdkConstraint: '^3.0.0');
+      expect(dep.hosted!.name, 'dep');
+      expect(dep.hosted, HostedDetails('dep', url));
+      expect(dep.hosted, isNot(HostedDetails('other', url)));
+      expect(dep.hosted, isNot(HostedDetails(null, url)));
+    });
+  });
 }
 
 void _sdkDependency() {

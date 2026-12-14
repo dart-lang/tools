@@ -598,10 +598,26 @@ void _fileTests({required bool isNative}) {
     writeFile('some_name/some_name.txt');
     deleteFile('some_name.txt');
 
-    await inAnyOrder([
-      isAddEvent('some_name/some_name.txt'),
-      isRemoveEvent('some_name.txt'),
-    ]);
+    // On Windows, creating a new directory and writing a file inside it can
+    // flush in separate batches: polling the new directory emits `add`, and
+    // the file's own OS event then emits an extra `modify`.
+    final events = await takeEvents(
+      duration: const Duration(milliseconds: 500),
+    );
+    expect(
+      events,
+      anyOf([
+        unorderedEquals([
+          isAddEvent('some_name/some_name.txt'),
+          isRemoveEvent('some_name.txt'),
+        ]),
+        unorderedEquals([
+          isAddEvent('some_name/some_name.txt'),
+          isModifyEvent('some_name/some_name.txt'),
+          isRemoveEvent('some_name.txt'),
+        ]),
+      ]),
+    );
   });
 
   bool filesystemIsCaseSensitive() {
