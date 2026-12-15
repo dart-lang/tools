@@ -4,16 +4,21 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-/// Lexical token stream access for YAML documents.
+/// Internal lexical token stream access for YAML documents.
+///
+/// This library is not part of `package:yaml`'s public API. It is imported by
+/// `package:yaml_edit` in this repository; keep changes compatible with
+/// published `package:yaml_edit` versions that allow this `package:yaml`
+/// version.
 library;
 
 import 'package:source_span/source_span.dart';
 
-import 'src/error_listener.dart';
-import 'src/loader.dart';
-import 'src/token.dart';
-import 'src/yaml_document.dart';
-import 'src/yaml_exception.dart';
+import 'error_listener.dart';
+import 'loader.dart';
+import 'token.dart';
+import 'yaml_document.dart';
+import 'yaml_exception.dart';
 
 /// Loads a single YAML document together with all non-empty lexical tokens
 /// scanned from [yaml].
