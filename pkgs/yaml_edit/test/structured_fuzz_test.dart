@@ -19,7 +19,8 @@ library;
 import 'dart:math' show Random;
 
 import 'package:test/test.dart';
-import 'package:yaml/tokens.dart';
+// ignore: implementation_imports
+import 'package:yaml/src/tokens.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/src/cst.dart';
 import 'package:yaml_edit/src/cst_mutations.dart' show findNode;
