@@ -5,7 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 import 'package:test/test.dart';
-import 'package:yaml/tokens.dart';
+import 'package:yaml/src/tokens.dart';
 import 'package:yaml/yaml.dart';
 
 void main() {
