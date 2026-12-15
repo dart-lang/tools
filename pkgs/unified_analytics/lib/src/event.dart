@@ -3,6 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:meta/meta.dart';
 
@@ -916,6 +917,54 @@ final class Event {
          },
        );
 
+  /// Event that is emitted to report which lints are enabled, with many lint
+  /// names packed into each event rather than one [Event.lintUsageCount] event
+  /// per lint.
+  ///
+  /// Use [Event.lintUsageEvents] to split the full set of enabled lints into
+  /// as few events as possible.
+  ///
+  /// * [chunks] - comma-separated strings of lint entries, each at most 100
+  ///   characters long, stored in parameters `lints_0`, `lints_1`, and so on.
+  ///   Each entry is the name of a lint, followed by `:` and the number of
+  ///   options files in which it is enabled when that number is greater than 1
+  ///   (for example `avoid_print` or `avoid_print:3`). Must contain at most
+  ///   [maxLintUsageChunks] chunks.
+  ///
+  /// * [part] - the 1-based index of this event among the events that together
+  ///   report the enabled lints.
+  ///
+  /// * [parts] - the number of events that together report the enabled lints.
+  ///   Comparing event counts across `part` values for a given `parts` (e.g.
+  ///   `part = 1` vs `part = 2` when `parts = 2`) detects dropped events in
+  ///   aggregate.
+  ///
+  /// * [total] - the total number of enabled lints, across all [parts].
+  ///
+  /// * [source] - optional provenance identifying the included lint set these
+  ///   lints came from (for example `core`, `recommended`, or `flutter`). When
+  ///   `null`, the lints were enabled explicitly rather than via an included
+  ///   lint set.
+  factory Event.lintUsage({
+    required List<String> chunks,
+    required int part,
+    required int parts,
+    required int total,
+    String? source,
+  }) {
+    assert(chunks.length <= maxLintUsageChunks);
+    return Event._(
+      eventName: DashEvent.lintUsage,
+      eventData: {
+        'part': part,
+        'parts': parts,
+        'total': total,
+        'source': ?source,
+        for (var i = 0; i < chunks.length; i++) 'lints_$i': chunks[i],
+      },
+    );
+  }
+
   /// Event that is emitted periodically to report the number of times each lint
   /// has been enabled.
   ///
@@ -927,6 +976,62 @@ final class Event {
         eventName: DashEvent.lintUsageCount,
         eventData: {'count': count, 'name': name},
       );
+
+  /// The maximum number of `lints_N` parameters in an [Event.lintUsage] event.
+  ///
+  /// GA4 allows at most 25 parameters per event. [Event.lintUsage] has up to
+  /// four other parameters (`part`, `parts`, `total`, and optional `source`),
+  /// and `enabled_features` may be added when the event is sent, which leaves
+  /// room for 20.
+  static const int maxLintUsageChunks = 20;
+
+  /// Returns the [Event.lintUsage] events that report the enabled lints in
+  /// [lintCounts], using as few events as possible.
+  ///
+  /// [lintCounts] maps the name of each enabled lint to the number of options
+  /// files in which it is enabled. A count greater than 1 is reported after
+  /// the name (`name:count`), so that the common case of 1 takes no space.
+  ///
+  /// Entries are shuffled before chunking so that if later events are ever
+  /// dropped, no lints are systematically biased against. Pass [random] for
+  /// deterministic ordering in tests.
+  ///
+  /// If [source] is provided, it is recorded on each returned event to
+  /// identify the included lint set (e.g. `core`, `recommended`, or
+  /// `flutter`). Omit [source] (`null`) for lints enabled explicitly.
+  ///
+  /// Returns an empty list if [lintCounts] has no reportable entries.
+  static List<Event> lintUsageEvents(
+    Map<String, int> lintCounts, {
+    String? source,
+    Random? random,
+  }) {
+    final entries = [
+      for (final MapEntry(key: name, value: count) in lintCounts.entries)
+        if (name.isNotEmpty)
+          if (count > 1) '$name:$count' else name,
+    ]..removeWhere((entry) => entry.length > 100);
+    if (entries.isEmpty) return const [];
+
+    entries.shuffle(random);
+    final chunks = packValues(entries);
+    final parts = (chunks.length / maxLintUsageChunks).ceil();
+    final total = entries.length;
+    final events = <Event>[];
+    for (var part = 0; part < parts; part++) {
+      final start = part * maxLintUsageChunks;
+      final end = min(start + maxLintUsageChunks, chunks.length);
+      final event = Event.lintUsage(
+        chunks: chunks.sublist(start, end),
+        part: part + 1,
+        parts: parts,
+        total: total,
+        source: source,
+      );
+      events.add(event);
+    }
+    return events;
+  }
 
   /// Event that is emitted periodically to report the amount of memory being
   /// used.
@@ -1502,4 +1607,28 @@ int _fnv1a(String s, [int seed = 2166136261]) {
     hash = (((hash & 0xff) << 24) + (hash * 403)) & 0xffffffff;
   }
   return hash;
+}
+
+/// Joins [values], in the order given, with commas into strings of at most
+/// [maxLength] characters each, as GA4 limits parameter values to 100
+/// characters.
+///
+/// Values that are empty or longer than [maxLength] are skipped.
+@visibleForTesting
+List<String> packValues(Iterable<String> values, {int maxLength = 100}) {
+  final chunks = <String>[];
+  final current = StringBuffer();
+  for (final value in values) {
+    if (value.isEmpty || value.length > maxLength) {
+      continue;
+    }
+    if (current.isNotEmpty && current.length + 1 + value.length > maxLength) {
+      chunks.add(current.toString());
+      current.clear();
+    }
+    if (current.isNotEmpty) current.write(',');
+    current.write(value);
+  }
+  if (current.isNotEmpty) chunks.add(current.toString());
+  return chunks;
 }

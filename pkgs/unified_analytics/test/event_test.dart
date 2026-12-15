@@ -4,6 +4,7 @@
 
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:test/test.dart';
 import 'package:unified_analytics/src/enums.dart';
@@ -457,6 +458,142 @@ void main() {
     expect(constructedEvent.eventName, DashEvent.hotReloadTime);
     expect(constructedEvent.eventData['timeMs'], 500);
     expect(constructedEvent.eventData.length, 1);
+  });
+
+  test('Event.lintUsage constructed', () {
+    Event generateEvent() => Event.lintUsage(
+      chunks: ['avoid_print,prefer_const_constructors'],
+      part: 1,
+      parts: 2,
+      total: 30,
+      source: 'flutter',
+    );
+
+    final constructedEvent = generateEvent();
+
+    expect(generateEvent, returnsNormally);
+    expect(constructedEvent.eventName, DashEvent.lintUsage);
+    expect(constructedEvent.eventData, {
+      'part': 1,
+      'parts': 2,
+      'total': 30,
+      'source': 'flutter',
+      'lints_0': 'avoid_print,prefer_const_constructors',
+    });
+  });
+
+  test('Event.lintUsage asserts when chunks exceed the chunk limit', () {
+    final chunks = [
+      for (var i = 0; i < Event.maxLintUsageChunks + 1; i++) 'chunk_$i',
+    ];
+    expect(
+      () => Event.lintUsage(
+        chunks: chunks,
+        part: 1,
+        parts: 1,
+        total: chunks.length,
+      ),
+      throwsA(isA<AssertionError>()),
+    );
+  });
+
+  group('Event.lintUsageEvents', () {
+    test('returns no events for no lints', () {
+      expect(Event.lintUsageEvents({}), isEmpty);
+    });
+
+    test('reports a typical set of lints in one event', () {
+      final events = Event.lintUsageEvents(
+        {
+          'unawaited_futures': 1,
+          'avoid_print': 3,
+          'always_use_package_imports': 1,
+        },
+        source: 'core',
+        random: Random(0),
+      );
+      expect(events, hasLength(1));
+      expect(events.single.eventData['part'], 1);
+      expect(events.single.eventData['parts'], 1);
+      expect(events.single.eventData['total'], 3);
+      expect(events.single.eventData['source'], 'core');
+      expect(
+        (events.single.eventData['lints_0'] as String).split(','),
+        unorderedEquals([
+          'always_use_package_imports',
+          'avoid_print:3',
+          'unawaited_futures',
+        ]),
+      );
+    });
+
+    test('omits source when not provided', () {
+      final events = Event.lintUsageEvents({'avoid_print': 1});
+      expect(events.single.eventData.containsKey('source'), isFalse);
+    });
+
+    test('skips entries longer than 100 characters', () {
+      final events = Event.lintUsageEvents({
+        'x' * 101: 1,
+        'y' * 99: 10, // 'y'*99 + ':10' is 102 chars
+        'avoid_print': 1,
+      });
+      expect(events.single.eventData['total'], 1);
+      expect(events.single.eventData['lints_0'], 'avoid_print');
+    });
+
+    test('splits a large set of lints across events in shuffled order', () {
+      final lints = [
+        for (var i = 0; i < 300; i++)
+          'lint_rule_${i.toString().padLeft(3, '0')}',
+      ];
+      final events = Event.lintUsageEvents(
+        {for (final (index, lint) in lints.indexed) lint: index % 3 + 1},
+        source: 'flutter',
+        random: Random(42),
+      );
+      expect(events.length, greaterThan(1));
+
+      final reported = <String>[];
+      for (final (index, event) in events.indexed) {
+        expect(event.eventName, DashEvent.lintUsage);
+        expect(event.eventData['part'], index + 1);
+        expect(event.eventData['parts'], events.length);
+        expect(event.eventData['total'], 300);
+        expect(event.eventData['source'], 'flutter');
+        // GA4 allows at most 25 parameters, including `enabled_features`.
+        expect(event.eventData.length, lessThanOrEqualTo(24));
+        for (final MapEntry(:key, :value) in event.eventData.entries) {
+          if (key.startsWith('lints_')) {
+            expect((value as String).length, lessThanOrEqualTo(100));
+            reported.addAll(value.split(','));
+          }
+        }
+      }
+      // Every lint is reported exactly once, in shuffled order, with its count
+      // when it is greater than 1.
+      final reportedNames = reported
+          .map((entry) => entry.split(':').first)
+          .toList();
+      expect(reportedNames, unorderedEquals(lints));
+      expect(reportedNames, isNot(equals(lints)));
+      expect(reported, contains('lint_rule_000'));
+      expect(reported, contains('lint_rule_001:2'));
+      expect(reported, contains('lint_rule_002:3'));
+    });
+  });
+
+  group('packValues', () {
+    test('packs values into strings of at most 100 characters', () {
+      final values = [for (var i = 0; i < 30; i++) 'value_$i'];
+      final chunks = packValues(values);
+      expect(chunks.every((chunk) => chunk.length <= 100), isTrue);
+      expect(chunks.expand((chunk) => chunk.split(',')), values);
+    });
+
+    test('skips values that are empty or too long', () {
+      expect(packValues(['a', '', 'x' * 101, 'd']), ['a,d']);
+    });
   });
 
   test('Event.lintUsageCount constructed', () {
@@ -1334,7 +1471,7 @@ void main() {
 
     // Change this integer below if your PR either adds or removes
     // an Event constructor
-    final eventsAccountedForInTests = 38;
+    final eventsAccountedForInTests = 39;
     expect(
       eventsAccountedForInTests,
       constructorNames.length,
