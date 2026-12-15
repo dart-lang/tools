@@ -22,7 +22,8 @@ library;
 
 import 'dart:math' show max, min;
 
-import 'package:yaml/tokens.dart';
+// ignore: implementation_imports
+import 'package:yaml/src/tokens.dart';
 import 'package:yaml/yaml.dart';
 
 import 'cst.dart';
