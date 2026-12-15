@@ -5,7 +5,7 @@
 part of 'cst.dart';
 
 /// Builds a CST by advancing through the source under the guidance of the value
-/// tree and the token stream emitted by `package:yaml/tokens.dart`.
+/// tree and the token stream emitted by `package:yaml/src/tokens.dart`.
 final class _CstBuilder {
   final String source;
   final Map<int, YamlToken> _tokensByOffset;
