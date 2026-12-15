@@ -6,7 +6,7 @@
 library;
 
 import 'package:test/test.dart';
-import 'package:yaml/tokens.dart';
+import 'package:yaml/src/tokens.dart';
 import 'package:yaml/yaml.dart';
 
 import 'yaml_test_suite.dart';
