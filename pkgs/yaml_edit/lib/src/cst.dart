@@ -5,7 +5,7 @@
 /// A concrete syntax tree (CST) for a single YAML document.
 ///
 /// Built from the `YamlNode` value tree and [YamlToken] stream produced by
-/// `package:yaml/tokens.dart` (`loadYamlDocumentWithTokens`). Every node,
+/// `package:yaml/src/tokens.dart` (`loadYamlDocumentWithTokens`). Every node,
 /// indicator, comment, and whitespace span is recorded with exact character
 /// offsets (`[start, end)`).
 ///
@@ -28,7 +28,8 @@
 library;
 
 import 'package:meta/meta.dart';
-import 'package:yaml/tokens.dart';
+// ignore: implementation_imports
+import 'package:yaml/src/tokens.dart';
 import 'package:yaml/yaml.dart';
 
 part 'cst_builder.dart';
