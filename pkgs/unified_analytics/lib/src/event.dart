@@ -928,8 +928,8 @@ final class Event {
   ///   characters long, stored in parameters `lints_0`, `lints_1`, and so on.
   ///   Each entry is the name of a lint, followed by `:` and the number of
   ///   options files in which it is enabled when that number is greater than 1
-  ///   (for example `avoid_print` or `avoid_print:3`). At most
-  ///   [maxLintUsageChunks] chunks are used; additional chunks are dropped.
+  ///   (for example `avoid_print` or `avoid_print:3`). Must contain at most
+  ///   [maxLintUsageChunks] chunks.
   ///
   /// * [part] - the 1-based index of this event among the events that together
   ///   report the enabled lints.
@@ -945,23 +945,25 @@ final class Event {
   ///   lints came from (for example `core`, `recommended`, or `flutter`). When
   ///   `null`, the lints were enabled explicitly rather than via an included
   ///   lint set.
-  Event.lintUsage({
+  factory Event.lintUsage({
     required List<String> chunks,
     required int part,
     required int parts,
     required int total,
     String? source,
-  }) : this._(
-         eventName: DashEvent.lintUsage,
-         eventData: {
-           'part': part,
-           'parts': parts,
-           'total': total,
-           'source': ?source,
-           for (final (index, chunk) in chunks.take(maxLintUsageChunks).indexed)
-             'lints_$index': chunk,
-         },
-       );
+  }) {
+    assert(chunks.length <= maxLintUsageChunks);
+    return Event._(
+      eventName: DashEvent.lintUsage,
+      eventData: {
+        'part': part,
+        'parts': parts,
+        'total': total,
+        'source': ?source,
+        for (var i = 0; i < chunks.length; i++) 'lints_$i': chunks[i],
+      },
+    );
+  }
 
   /// Event that is emitted periodically to report the number of times each lint
   /// has been enabled.

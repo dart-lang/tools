@@ -480,22 +480,18 @@ void main() {
     });
   });
 
-  test('Event.lintUsage drops chunks beyond the chunk limit', () {
+  test('Event.lintUsage asserts when chunks exceed the chunk limit', () {
     final chunks = [
       for (var i = 0; i < Event.maxLintUsageChunks + 1; i++) 'chunk_$i',
     ];
-    final event = Event.lintUsage(
-      chunks: chunks,
-      part: 1,
-      parts: 1,
-      total: chunks.length,
-    );
-    expect(event.eventData, hasLength(3 + Event.maxLintUsageChunks));
-    expect(event.eventData.containsKey('source'), isFalse);
-    expect(event.eventData['lints_0'], chunks.first);
     expect(
-      event.eventData.containsKey('lints_${Event.maxLintUsageChunks}'),
-      isFalse,
+      () => Event.lintUsage(
+        chunks: chunks,
+        part: 1,
+        parts: 1,
+        total: chunks.length,
+      ),
+      throwsA(isA<AssertionError>()),
     );
   });
 
