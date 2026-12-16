@@ -83,6 +83,7 @@ Future<void> main(List<String> arguments) async {
     // ignore: deprecated_member_use_from_same_package
     packagesPath: env.packagesPath,
     packagePath: env.packagePath,
+    scopeOutput: env.scopeOutput,
   );
 
   // All workers are done. Process the data.
@@ -102,21 +103,21 @@ Future<void> main(List<String> arguments) async {
         );
   // Relative patterns are relative to the package, not the current directory.
   final globContext = p.Context(current: resolver.realPath(env.packagePath));
-  // Bazel paths can't be compared with the files found on disk.
   final uncoveredGlobs = [
-    if (!env.bazel)
-      for (final pattern in env.includeUncovered)
-        if (pattern.isNotEmpty) Glob(pattern, context: globContext),
+    for (final pattern in env.includeUncovered)
+      if (pattern.isNotEmpty) Glob(pattern, context: globContext),
   ];
-  final includeUncovered = uncoveredGlobs.isEmpty
-      ? null
-      : (String path) {
-          final canonicalizedPath = p.canonicalize(path);
-          return uncoveredGlobs.any((g) => g.matches(canonicalizedPath)) &&
-              (env.scopeOutput.isEmpty ||
-                  isInPackages(canonicalizedPath, env.scopeOutput)) &&
-              !(ignoreGlobs?.any((g) => g.matches(canonicalizedPath)) ?? false);
-        };
+  final uncovered = uncoveredGlobs.isEmpty
+      ? const <String, HitMap>{}
+      : findUncoveredFiles(
+          hitmap,
+          resolver,
+          include: (path) => uncoveredGlobs.any((g) => g.matches(path)),
+          reportOn: env.reportOn,
+          ignoreGlobs: ignoreGlobs,
+          scopeOutput: env.scopeOutput,
+          checkIgnoredLines: env.checkIgnore,
+        );
 
   final loader = Loader();
   if (env.prettyPrint) {
@@ -127,8 +128,7 @@ Future<void> main(List<String> arguments) async {
       ignoreGlobs: ignoreGlobs,
       reportFuncs: env.prettyPrintFunc,
       reportBranches: env.prettyPrintBranch,
-      includeUncovered: includeUncovered,
-      checkIgnoredLines: env.checkIgnore,
+      uncovered: uncovered,
     );
   } else {
     assert(env.lcov);
@@ -137,8 +137,7 @@ Future<void> main(List<String> arguments) async {
       reportOn: env.reportOn,
       ignoreGlobs: ignoreGlobs,
       basePath: env.baseDirectory,
-      includeUncovered: includeUncovered,
-      checkIgnoredLines: env.checkIgnore,
+      uncovered: uncovered,
     );
   }
 
@@ -172,17 +171,7 @@ Future<void> main(List<String> arguments) async {
   final failUnder = env.failUnder;
   if (failUnder != null) {
     // Calculate the overall coverage percentage using the utility function.
-    final result = calculateCoveragePercentage({
-      ...hitmap,
-      if (includeUncovered != null)
-        ...findUncoveredFiles(
-          hitmap,
-          resolver,
-          include: includeUncovered,
-          reportOn: env.reportOn,
-          checkIgnoredLines: env.checkIgnore,
-        ),
-    });
+    final result = calculateCoveragePercentage({...hitmap, ...uncovered});
 
     if (env.verbose) {
       print(
@@ -303,8 +292,8 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
       'scope-output',
       defaultsTo: defaultOptions.scopeOutput,
       help:
-          'Only report never loaded files (see --include-uncovered) from '
-          'these packages.',
+          'Restrict the report to scripts and never loaded files (see '
+          '--include-uncovered) from the provided packages.',
     )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'show this help');
 
@@ -386,6 +375,11 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
   final bazelWorkspace = args['bazel-workspace'] as String;
   if (bazelWorkspace.isNotEmpty && !bazel) {
     stderr.writeln('warning: ignoring --bazel-workspace: --bazel not set');
+  }
+  if (bazel && args.wasParsed('include-uncovered')) {
+    stderr.writeln(
+      'warning: ignoring --include-uncovered: not supported with --bazel',
+    );
   }
 
   String? baseDirectory;

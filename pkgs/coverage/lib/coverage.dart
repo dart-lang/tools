@@ -6,5 +6,6 @@ export 'src/chrome.dart';
 export 'src/collect.dart' hide collectWithCancel;
 export 'src/formatter.dart';
 export 'src/hitmap.dart' hide hitmapToJson;
-export 'src/resolver.dart' hide ResolverRealPath;
+export 'src/resolver.dart' hide ResolverRealPaths;
 export 'src/run_and_collect.dart';
+export 'src/uncovered.dart' show findUncoveredFiles;

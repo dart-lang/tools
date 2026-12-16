@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
 import 'hitmap.dart';
@@ -18,42 +19,63 @@ const defaultIncludeUncovered = '**/lib/src/**';
 ///
 /// The files are searched for in [reportOn], or else in the resolver's package
 /// directory. Hidden directories are skipped, as are nested packages that are
-/// not part of a workspace, such as example apps.
+/// not in the package config, such as example apps. Files that match one of
+/// [ignoreGlobs] are left out, and if [scopeOutput] is not empty, so are files
+/// from packages it doesn't name.
 ///
 /// The VM never saw these files, so it's not known which of their lines can be
 /// executed. Every line is reported as uncovered, so that the whole file counts
 /// against the coverage percentage. A `coverage:ignore-file` comment leaves a
 /// file out when [checkIgnoredLines] is true.
+///
+/// The result is always empty for a [BazelResolver].
 Map<String, HitMap> findUncoveredFiles(
   Map<String, HitMap> hitmap,
   Resolver resolver, {
   required bool Function(String path) include,
   List<String>? reportOn,
+  Set<Glob>? ignoreGlobs,
+  Set<String> scopeOutput = const {},
   bool checkIgnoredLines = false,
 }) {
+  if (!resolver.supportsUncoveredFiles) return {};
+
   final loaded = {
     for (final key in hitmap.keys)
       if (resolver.resolve(key) case final source?) p.canonicalize(source),
   };
+  final packageNames = resolver.packageNamesByRoot();
+  final loader = Loader();
 
   final result = <String, HitMap>{};
-  final roots = reportOn ?? [resolver.packagePath ?? '.'];
-  for (final root in roots) {
+  for (final root in reportOn ?? [resolver.packagePath ?? '.']) {
     // Loaded files have their symlinks resolved, so the search root needs the
     // same treatment for the two to be comparable.
-    for (final path in _dartFiles(resolver.realPath(root))) {
-      if (loaded.contains(p.canonicalize(path)) || !include(path)) continue;
+    final realRoot = resolver.realPath(root);
+    final files = _dartFiles(
+      realRoot,
+      _enclosingPackage(realRoot, packageNames),
+      packageNames,
+      scopeOutput,
+    );
+    for (final path in files) {
+      if (loaded.contains(p.canonicalize(path)) ||
+          !include(path) ||
+          (ignoreGlobs?.any((g) => g.matches(path)) ?? false)) {
+        continue;
+      }
 
-      final lines = File(path).readAsLinesSync();
+      final lines = loader.loadSync(path);
+      if (lines == null) continue;
       final ignored = checkIgnoredLines
           ? getIgnoredLines(path, lines)
-          : <List<int>>[];
+          : const <List<int>>[];
       // Null means that the whole file is ignored.
       if (ignored == null) continue;
 
       final lineHits = {
         for (var line = 1; line <= lines.length; line++)
-          if (!ignored.any((r) => line >= r.first && line <= r.last)) line: 0,
+          if (!ignored.ignoredContains(line)) line: 0,
       };
       if (lineHits.isNotEmpty) result[path] = HitMap(lineHits);
     }
@@ -61,49 +83,48 @@ Map<String, HitMap> findUncoveredFiles(
   return result;
 }
 
-Iterable<String> _dartFiles(String root) sync* {
-  if (FileSystemEntity.isFileSync(root)) {
-    if (root.endsWith('.dart')) yield root;
+/// The Dart files at or under [path], which belongs to [package].
+Iterable<String> _dartFiles(
+  String path,
+  String? package,
+  Map<String, String> packageNames,
+  Set<String> scopeOutput,
+) sync* {
+  final inScope = scopeOutput.isEmpty || scopeOutput.contains(package);
+  if (FileSystemEntity.isFileSync(path)) {
+    if (inScope && path.endsWith('.dart')) yield path;
     return;
   }
-  final directory = Directory(root);
+  final directory = Directory(path);
   if (!directory.existsSync()) return;
 
   final children = directory.listSync(followLinks: false)
     ..sort((a, b) => a.path.compareTo(b.path));
   for (final child in children) {
     if (p.basename(child.path).startsWith('.')) continue;
-    if (child is Directory && _isSeparatePackage(child.path)) continue;
-    if (child is Directory || (child is File && child.path.endsWith('.dart'))) {
-      yield* _dartFiles(child.path);
+    if (child is File) {
+      if (inScope && child.path.endsWith('.dart')) yield child.path;
+    } else if (child is Directory) {
+      var childPackage = package;
+      if (_isPackageRoot(child.path)) {
+        childPackage = packageNames[child.path];
+        if (childPackage == null) continue;
+      }
+      yield* _dartFiles(child.path, childPackage, packageNames, scopeOutput);
     }
   }
 }
 
-final _workspaceMember = RegExp(r'^resolution:\s*workspace\b', multiLine: true);
-
-bool _isSeparatePackage(String directory) {
-  final pubspec = File(getPubspecPath(directory));
-  return pubspec.existsSync() &&
-      !_workspaceMember.hasMatch(pubspec.readAsStringSync());
-}
-
-/// Whether [path] belongs to one of [packages], going by the name in the
-/// closest `pubspec.yaml` above it.
-bool isInPackages(String path, Set<String> packages) {
-  var directory = p.dirname(p.absolute(path));
-  while (true) {
-    final name = _packageNames.putIfAbsent(directory, () {
-      final pubspec = File(getPubspecPath(directory));
-      if (!pubspec.existsSync()) return null;
-      return _packageName.firstMatch(pubspec.readAsStringSync())?[1] ?? '';
-    });
-    if (name != null) return packages.contains(name);
+/// The name of the package that [path] is in, or null if it's not known.
+String? _enclosingPackage(String path, Map<String, String> packageNames) {
+  var directory = path;
+  while (!_isPackageRoot(directory)) {
     final parent = p.dirname(directory);
-    if (parent == directory) return false;
+    if (parent == directory) return null;
     directory = parent;
   }
+  return packageNames[directory];
 }
 
-final _packageNames = <String, String?>{};
-final _packageName = RegExp(r'^name:\s*(\w+)', multiLine: true);
+bool _isPackageRoot(String directory) =>
+    File(getPubspecPath(directory)).existsSync();

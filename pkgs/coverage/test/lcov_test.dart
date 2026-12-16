@@ -225,6 +225,34 @@ void main() {
       );
       expect(res, contains(p.join('src', 'util.dart')));
     });
+
+    test('formatLcov() includes files under a symlinked reportOn', () async {
+      final link = _createLink(target: p.absolute('test', 'test_files'));
+      final resolver = await Resolver.create(packagePath: '.');
+
+      final res = _sampleAppHitMap.formatLcov(resolver, reportOn: [link]);
+
+      expect(res, startsWith('SF:${p.absolute(_sampleAppPath)}\n'));
+    });
+
+    test('formatLcov() reports uncovered files after the others', () async {
+      final resolver = await Resolver.create(packagePath: '.');
+
+      final res = _sampleAppHitMap.formatLcov(
+        resolver,
+        basePath: p.current,
+        uncovered: {
+          p.absolute('lib', 'never_loaded.dart'): HitMap({1: 0, 2: 0}),
+        },
+      );
+
+      expect(
+        res,
+        'SF:$_sampleAppPath\nFNF:0\nFNH:0\nDA:1,1\nLF:1\nLH:1\nend_of_record\n'
+        'SF:${p.join('lib', 'never_loaded.dart')}\n'
+        'DA:1,0\nDA:2,0\nLF:2\nLH:0\nend_of_record\n',
+      );
+    });
   });
 
   group('PrettyPrintFormatter', () {
@@ -397,7 +425,47 @@ void main() {
       expect(res, contains('      0|  while (i < lines.length) {'));
       expect(res, contains('       |  bar.baz();'));
     });
+
+    test('prettyPrint() lists uncovered files at the end', () async {
+      final resolver = await Resolver.create(packagePath: '.');
+      final neverLoaded = p.absolute('lib', 'never_loaded.dart');
+
+      for (final (funcs, branches) in [
+        (false, false),
+        (true, false),
+        (false, true),
+      ]) {
+        Future<String> prettyPrint(Map<String, HitMap> uncovered) =>
+            _sampleAppHitMap.prettyPrint(
+              resolver,
+              Loader(),
+              reportFuncs: funcs,
+              reportBranches: branches,
+              uncovered: uncovered,
+            );
+
+        expect(
+          await prettyPrint({
+            neverLoaded: HitMap({1: 0}),
+          }),
+          '${await prettyPrint({})}$neverLoaded (not loaded)\n',
+        );
+      }
+    });
   });
+}
+
+/// A hit map with only the sample app in it, without having to run it.
+final _sampleAppHitMap = {
+  _sampleAppFileUri: HitMap({1: 1}, {}, {}, {}),
+};
+
+/// Creates a symbolic link to [target] that is deleted after the test.
+String _createLink({required String target}) {
+  final tempDir = Directory.systemTemp.createTempSync('coverage_lcov_');
+  addTearDown(() => tempDir.deleteSync(recursive: true));
+  final link = Link(p.join(tempDir.path, 'link'))..createSync(target);
+  return link.path;
 }
 
 Future<Map<String, HitMap>>? _hitMapFuture;
