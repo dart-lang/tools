@@ -153,14 +153,24 @@ this off:
 dart run coverage:test_with_coverage --include-uncovered='**/lib/**'
 ```
 
-The option takes glob patterns, relative to the package directory. Nested
-packages that are not part of a workspace, such as example apps, are not
-searched, and neither is anything with `--bazel`.
+The option takes glob patterns, relative to the package directory. Repeat it to
+pass more than one. Nested packages that are not in the workspace or a
+dependency, such as example apps, are not searched. It is not supported with
+`--bazel`.
 
 The VM never saw these files, so every line in them is reported as uncovered.
-To leave a file out, add a `// coverage:ignore-file` comment to it (with
-`format_coverage`, this needs `--check-ignore`).
-`--scope-output` limits the search to the given packages.
+The pretty-print formats list them as `(not loaded)` instead of printing them.
+
+Files with no executable code, such as those with only constants, abstract
+interfaces or exports, are never in the VM's coverage data, even if a test
+imports them. They are reported as fully uncovered too. To leave such a file
+out, add a `// coverage:ignore-file` comment to it (with `format_coverage`, this
+needs `--check-ignore`).
+
+`--scope-output` limits the whole report to the given packages. It also drops
+coverage of files outside `lib`, so with it, as always with
+`test_with_coverage`, `--include-uncovered` reports such files as uncovered even
+if they were loaded.
 
 #### Function and branch coverage
 
