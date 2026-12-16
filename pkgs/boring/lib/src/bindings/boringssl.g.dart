@@ -1013,10 +1013,10 @@ external int ASN1_STRING_copy(
 ///
 /// Prefer `ASN1_STRING_get0_data`. See crbug.com/574019297.
 @meta.RecordUse()
-@ffi.Native<ffi.Pointer<ffi.UnsignedChar> Function(ffi.Pointer<ASN1_STRING>)>(
+@ffi.Native<ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ASN1_STRING>)>(
   symbol: 'bssl_dart_ASN1_STRING_data',
 )
-external ffi.Pointer<ffi.UnsignedChar> ASN1_STRING_data(
+external ffi.Pointer<ffi.Uint8> ASN1_STRING_data(
   ffi.Pointer<ASN1_STRING> str,
 );
 
@@ -1702,30 +1702,6 @@ external void ASN1_VISIBLESTRING_free(
   symbol: 'bssl_dart_ASN1_VISIBLESTRING_new',
 )
 external ffi.Pointer<ASN1_VISIBLESTRING> ASN1_VISIBLESTRING_new();
-
-/// ASN1_digest serializes `data` with `i2d` and then hashes the result with
-/// `type`. On success, it returns one, writes the digest to `md`, and sets
-/// `*len` to the digest length if non-NULL. On error, it returns zero.
-///
-/// `EVP_MD_CTX_size` bytes are written, which is at most `EVP_MAX_MD_SIZE`. The
-/// buffer must have sufficient space for this output.
-@meta.RecordUse()
-@ffi.Native<
-  ffi.Int Function(
-    ffi.Pointer<i2d_of_void>,
-    ffi.Pointer<EVP_MD>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.UnsignedChar>,
-    ffi.Pointer<ffi.UnsignedInt>,
-  )
->(symbol: 'bssl_dart_ASN1_digest')
-external int ASN1_digest(
-  ffi.Pointer<i2d_of_void> i2d,
-  ffi.Pointer<EVP_MD> type,
-  ffi.Pointer<ffi.Char> data,
-  ffi.Pointer<ffi.UnsignedChar> md,
-  ffi.Pointer<ffi.UnsignedInt> len,
-);
 
 /// ASN1_get_object parses a BER element from up to `max_len` bytes at `*inp`. It
 /// returns `V_ASN1_CONSTRUCTED` if it successfully parsed a constructed element,

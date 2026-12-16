@@ -5,6 +5,9 @@
   bound for openers by whether the closer can also open. For example,
   `***a* b****c` now gives `<strong><em>a</em> b</strong>**c` and `**a*b*c*.`
   gives `*<em>a<em>b</em>c</em>.`, as in commonmark.js and cmark.
+
+## 7.4.0
+
 * Split a fenced code block info string at the first space or tab, so a
   tab no longer ends up inside the `language-` class (matching cmark and
   commonmark.js).
@@ -101,9 +104,6 @@
   link reference definitions is limited to the larger of the input size and
   100,000 characters per document, matching cmark; further reference links are
   rendered as text.
-
-## 7.4.0
-
 * Adds `linkBuilder`/`imageLinkBuilder` alternatives to `linkResolver`/  
   `imageLinkResolver` for handling unmatched reference links.
   Allows access to the parsed markdown content of `[_content_][reference]`,

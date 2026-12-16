@@ -116,6 +116,10 @@
   - changed-files:
     - any-glob-to-any-file: 'pkgs/pubspec_parse/**'
 
+'package:sigstore':
+  - changed-files:
+    - any-glob-to-any-file: 'pkgs/sigstore/**'
+
 'package:snippets':
   - changed-files:
     - any-glob-to-any-file: 'pkgs/snippets/**'

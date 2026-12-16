@@ -258,6 +258,9 @@ class FileLocation extends SourceLocationMixin implements SourceLocation {
 
   @override
   FileSpan pointSpan() => _FileSpan(file, offset, offset);
+
+  @override
+  String toString() => '<FileLocation: $offset $toolString>';
 }
 
 /// A [SourceSpan] within a [SourceFile].
@@ -400,6 +403,9 @@ class _FileSpan extends SourceSpanMixin implements FileSpan {
 
   @override
   int get hashCode => Object.hash(start, end);
+
+  @override
+  String toString() => '<FileSpan: from $start to $end "$text">';
 
   /// Returns a new span that covers both `this` and [other].
   ///

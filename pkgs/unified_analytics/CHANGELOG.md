@@ -1,5 +1,11 @@
 ## 8.5.0-wip
 
+- Added `Event.lintUsage`, which reports many enabled lints in one event (as
+  comma-separated `lints_N` parameters, with `name:count` when a lint is
+  enabled in more than one options file, and an optional `source` for lint-set
+  provenance) instead of one `Event.lintUsageCount` event per lint, and
+  `Event.lintUsageEvents` to split a map of lint counts into as few `lintUsage`
+  events as possible.
 - Added a `fallbackRootTool` parameter to `getEnvironment()` so callers can
   pass a root tool to fall back on (for example the IDE that spawned the
   process) instead of setting `DASH__TOOL` themselves.
@@ -8,9 +14,9 @@
   while reading it, to avoid crashing or exhausting memory on an abnormally
   large or corrupted log file. Such a file is also deleted and replaced with an
   empty one, so that it doesn't keep stats from being collected.
-- Added an `analysisReason` parameter to the `analysisStatistics` constructor to
-  report the reason for re-creating the analysis context collection and hence
-  re-analyzing the IDE workspace.
+- Added a required `analysisReason` parameter to the `analysisStatistics`
+  constructor to report the reason for re-creating the analysis context
+  collection and hence re-analyzing the IDE workspace.
 - Added a `diagnosticReportedCount` constructor to create a new kind of event
   used to report how often a diagnostic with a given code has been reported.
 - Added `Event.migrateRun` and `Event.migrateRound` to track `dart migrate`
@@ -18,6 +24,10 @@
   field.
 - Removed `Event.migrateEvent` and `DashEvent.migrateEvent`. Use
   `Event.migrateRun` and `Event.migrateRound` instead.
+- Added optional `targetPackage`, `targetPackageVersion`, and
+  `targetPackageConstraint` parameters to the `Event.dartCliCommandExecuted`
+  constructor to report the public package resolved by standalone commands
+  such as `dart install <package>` and `dart run <package>@<version>`.
 
 ## 8.4.0
 

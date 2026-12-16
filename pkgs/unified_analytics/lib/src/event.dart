@@ -3,6 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:meta/meta.dart';
 
@@ -181,7 +182,7 @@ final class Event {
     required int produceErrorsDurationMs,
     required int produceErrorsElementsDurationMs,
     required String libraryDiagnosticsBundleFailures,
-    String? analysisReason,
+    required String analysisReason,
   }) : this._(
          eventName: DashEvent.analysisStatistics,
          eventData: {
@@ -205,7 +206,7 @@ final class Event {
            'produceErrorsDurationMs': produceErrorsDurationMs,
            'produceErrorsElementsDurationMs': produceErrorsElementsDurationMs,
            'libraryDiagnosticsBundleFailures': libraryDiagnosticsBundleFailures,
-           'analysisReason': ?analysisReason,
+           'analysisReason': analysisReason,
          },
        );
 
@@ -496,31 +497,79 @@ final class Event {
   /// * [pubspecEnvironmentSdk] - the Dart SDK version constraint declared in
   ///   the project's pubspec (e.g. `^3.5.0` from `environment.sdk:`).
   ///
+  /// * [targetPackage] - the name of the package a standalone command such as
+  ///   `dart install <package>` or `dart run <package>@<version>` resolved
+  ///   (e.g. `dhttpd`).
+  ///
+  /// * [targetPackageVersion] - the version of [targetPackage] that was
+  ///   resolved (e.g. `4.1.0`).
+  ///
+  /// * [targetPackageConstraint] - the version constraint the user requested
+  ///   for [targetPackage], if any (e.g. `^4.0.0`). Callers MUST pass the
+  ///   canonical string form of a successfully parsed version constraint, and
+  ///   never the raw text the user typed after `@`, which can be an arbitrary
+  ///   descriptor.
+  ///
+  /// Callers MUST only pass [targetPackage], [targetPackageVersion], and
+  /// [targetPackageConstraint] after the package resolved successfully from
+  /// the public `https://pub.dev` hosted registry. Omit all three for git,
+  /// path, and privately hosted packages, and for failed resolutions, to
+  /// prevent leaking proprietary or internal package names.
+  ///
+  /// Any of the three that is longer than 100 characters, the GA4 limit for a
+  /// parameter value, is omitted from the event. [targetPackageVersion] and
+  /// [targetPackageConstraint] are only sent when [targetPackage] is.
+  ///
   /// NOTE FOR MAINTAINERS: Google Analytics 4 limits each event to at most 25
-  /// custom parameters. With standard metadata fields taking up 4–5 slots and
-  /// dependency chunking consuming up to 20 parameters (`pubspec_dep_0` through
-  /// `pubspec_dep_19`), adding any new parameters to this constructor requires
-  /// decreasing `maxChunks` in [chunkDependencies] to prevent dropping event
-  /// parameters.
-  Event.dartCliCommandExecuted({
+  /// custom parameters. Dependency chunks (`pubspec_dep_0` through
+  /// `pubspec_dep_19`) fill whatever slots the other parameters of this event
+  /// leave free, so a new parameter added to the map below takes a slot away
+  /// from them automatically. This assumes `Analytics.enabledFeatures` is not
+  /// set, which holds for the `dart` CLI tool; when it is set, an
+  /// `enabled_features` parameter is added to every event on top of these.
+  factory Event.dartCliCommandExecuted({
     required String name,
     required String enabledExperiments,
     int? exitCode,
     bool? pubspecHasFlutterSdk,
     Set<String>? pubspecDependencies,
     String? pubspecEnvironmentSdk,
-  }) : this._(
-         eventName: DashEvent.dartCliCommandExecuted,
-         eventData: {
-           'name': name,
-           'enabledExperiments': enabledExperiments,
-           'exitCode': ?exitCode,
-           'pubspec_has_flutter_sdk': ?pubspecHasFlutterSdk,
-           'pubspec_environment_sdk': ?pubspecEnvironmentSdk,
-           if (pubspecDependencies != null)
-             ...chunkDependencies(pubspecDependencies),
-         },
-       );
+    String? targetPackage,
+    String? targetPackageVersion,
+    String? targetPackageConstraint,
+  }) {
+    String? omitIfTooLong(String? value) =>
+        value == null || value.length > _maxParameterValueLength ? null : value;
+
+    final package = omitIfTooLong(targetPackage);
+    final eventData = <String, Object?>{
+      'name': name,
+      'enabledExperiments': enabledExperiments,
+      'exitCode': ?exitCode,
+      'pubspec_has_flutter_sdk': ?pubspecHasFlutterSdk,
+      'pubspec_environment_sdk': ?pubspecEnvironmentSdk,
+      if (package != null) ...{
+        'target_package': package,
+        'target_package_version': ?omitIfTooLong(targetPackageVersion),
+        'target_package_constraint': ?omitIfTooLong(targetPackageConstraint),
+      },
+    };
+    if (pubspecDependencies != null) {
+      eventData.addAll(
+        chunkDependencies(
+          pubspecDependencies,
+          maxChunks: min(
+            _maxDependencyChunks,
+            _maxEventParameters - eventData.length,
+          ),
+        ),
+      );
+    }
+    return Event._(
+      eventName: DashEvent.dartCliCommandExecuted,
+      eventData: eventData,
+    );
+  }
 
   /// Event that is sent from DevTools for various different actions as
   /// indicated by the [eventCategory].
@@ -916,6 +965,54 @@ final class Event {
          },
        );
 
+  /// Event that is emitted to report which lints are enabled, with many lint
+  /// names packed into each event rather than one [Event.lintUsageCount] event
+  /// per lint.
+  ///
+  /// Use [Event.lintUsageEvents] to split the full set of enabled lints into
+  /// as few events as possible.
+  ///
+  /// * [chunks] - comma-separated strings of lint entries, each at most 100
+  ///   characters long, stored in parameters `lints_0`, `lints_1`, and so on.
+  ///   Each entry is the name of a lint, followed by `:` and the number of
+  ///   options files in which it is enabled when that number is greater than 1
+  ///   (for example `avoid_print` or `avoid_print:3`). Must contain at most
+  ///   [maxLintUsageChunks] chunks.
+  ///
+  /// * [part] - the 1-based index of this event among the events that together
+  ///   report the enabled lints.
+  ///
+  /// * [parts] - the number of events that together report the enabled lints.
+  ///   Comparing event counts across `part` values for a given `parts` (e.g.
+  ///   `part = 1` vs `part = 2` when `parts = 2`) detects dropped events in
+  ///   aggregate.
+  ///
+  /// * [total] - the total number of enabled lints, across all [parts].
+  ///
+  /// * [source] - optional provenance identifying the included lint set these
+  ///   lints came from (for example `core`, `recommended`, or `flutter`). When
+  ///   `null`, the lints were enabled explicitly rather than via an included
+  ///   lint set.
+  factory Event.lintUsage({
+    required List<String> chunks,
+    required int part,
+    required int parts,
+    required int total,
+    String? source,
+  }) {
+    assert(chunks.length <= maxLintUsageChunks);
+    return Event._(
+      eventName: DashEvent.lintUsage,
+      eventData: {
+        'part': part,
+        'parts': parts,
+        'total': total,
+        'source': ?source,
+        for (var i = 0; i < chunks.length; i++) 'lints_$i': chunks[i],
+      },
+    );
+  }
+
   /// Event that is emitted periodically to report the number of times each lint
   /// has been enabled.
   ///
@@ -927,6 +1024,62 @@ final class Event {
         eventName: DashEvent.lintUsageCount,
         eventData: {'count': count, 'name': name},
       );
+
+  /// The maximum number of `lints_N` parameters in an [Event.lintUsage] event.
+  ///
+  /// GA4 allows at most 25 parameters per event. [Event.lintUsage] has up to
+  /// four other parameters (`part`, `parts`, `total`, and optional `source`),
+  /// and `enabled_features` may be added when the event is sent, which leaves
+  /// room for 20.
+  static const int maxLintUsageChunks = 20;
+
+  /// Returns the [Event.lintUsage] events that report the enabled lints in
+  /// [lintCounts], using as few events as possible.
+  ///
+  /// [lintCounts] maps the name of each enabled lint to the number of options
+  /// files in which it is enabled. A count greater than 1 is reported after
+  /// the name (`name:count`), so that the common case of 1 takes no space.
+  ///
+  /// Entries are shuffled before chunking so that if later events are ever
+  /// dropped, no lints are systematically biased against. Pass [random] for
+  /// deterministic ordering in tests.
+  ///
+  /// If [source] is provided, it is recorded on each returned event to
+  /// identify the included lint set (e.g. `core`, `recommended`, or
+  /// `flutter`). Omit [source] (`null`) for lints enabled explicitly.
+  ///
+  /// Returns an empty list if [lintCounts] has no reportable entries.
+  static List<Event> lintUsageEvents(
+    Map<String, int> lintCounts, {
+    String? source,
+    Random? random,
+  }) {
+    final entries = [
+      for (final MapEntry(key: name, value: count) in lintCounts.entries)
+        if (name.isNotEmpty)
+          if (count > 1) '$name:$count' else name,
+    ]..removeWhere((entry) => entry.length > 100);
+    if (entries.isEmpty) return const [];
+
+    entries.shuffle(random);
+    final chunks = packValues(entries);
+    final parts = (chunks.length / maxLintUsageChunks).ceil();
+    final total = entries.length;
+    final events = <Event>[];
+    for (var part = 0; part < parts; part++) {
+      final start = part * maxLintUsageChunks;
+      final end = min(start + maxLintUsageChunks, chunks.length);
+      final event = Event.lintUsage(
+        chunks: chunks.sublist(start, end),
+        part: part + 1,
+        parts: parts,
+        total: total,
+        source: source,
+      );
+      events.add(event);
+    }
+    return events;
+  }
 
   /// Event that is emitted periodically to report the amount of memory being
   /// used.
@@ -1420,9 +1573,16 @@ abstract base class CustomMetrics {
 ///    ecosystem under truncation.
 /// 3. **Zero PII**: Salt is derived strictly from public package names without
 ///    relying on local paths, usernames, or private project identifiers.
+///
+/// At most [maxChunks] parameters are returned. Callers that send other
+/// optional parameters alongside the dependency chunks lower it to stay within
+/// the 25-parameter limit.
 @visibleForTesting
-Map<String, String> chunkDependencies(Set<String> deps) {
-  if (deps.isEmpty) return const {};
+Map<String, String> chunkDependencies(
+  Set<String> deps, {
+  int maxChunks = _maxDependencyChunks,
+}) {
+  if (deps.isEmpty || maxChunks <= 0) return const {};
 
   // Compute a deterministic project-level salt from the canonical
   // (alphabetically sorted) dependency set.
@@ -1450,19 +1610,13 @@ Map<String, String> chunkDependencies(Set<String> deps) {
   var currentLength = 0;
   var chunkIndex = 0;
 
-  // We have a maximum of 25 parameters per event in GA4. Standard event
-  // parameters (name, enabledExperiments, exitCode, pubspec_has_flutter_sdk)
-  // take up to 4 slots, leaving 21 slots. Capping at 20 chunks guarantees
-  // safety.
-  const maxChunks = 20;
-
   for (final dep in sortedDeps) {
-    // Guard: Skip package names that are somehow longer than 100 characters
-    // to prevent violating GA4's value length limit.
-    if (dep.length > 100) continue;
+    // Guard: Skip package names that are somehow longer than GA4's value
+    // length limit.
+    if (dep.length > _maxParameterValueLength) continue;
 
     final lengthToAdd = dep.length + (currentChunk.isEmpty ? 0 : 1);
-    if (currentLength + lengthToAdd > 100) {
+    if (currentLength + lengthToAdd > _maxParameterValueLength) {
       chunks['pubspec_dep_$chunkIndex'] = currentChunk.join(',');
       chunkIndex++;
 
@@ -1487,6 +1641,19 @@ Map<String, String> chunkDependencies(Set<String> deps) {
   return chunks;
 }
 
+/// The maximum length GA4 allows for an event parameter value.
+const _maxParameterValueLength = 100;
+
+/// The maximum number of parameters GA4 allows on an event.
+const _maxEventParameters = 25;
+
+/// The most dependency chunks sent on an event (`pubspec_dep_0` through
+/// `pubspec_dep_19`).
+///
+/// An event sends fewer when its other parameters leave fewer than this many
+/// of the [_maxEventParameters] slots free.
+const _maxDependencyChunks = 20;
+
 /// Computes a deterministic 32-bit FNV-1a hash of a string with an optional
 /// seed.
 ///
@@ -1502,4 +1669,28 @@ int _fnv1a(String s, [int seed = 2166136261]) {
     hash = (((hash & 0xff) << 24) + (hash * 403)) & 0xffffffff;
   }
   return hash;
+}
+
+/// Joins [values], in the order given, with commas into strings of at most
+/// [maxLength] characters each, as GA4 limits parameter values to 100
+/// characters.
+///
+/// Values that are empty or longer than [maxLength] are skipped.
+@visibleForTesting
+List<String> packValues(Iterable<String> values, {int maxLength = 100}) {
+  final chunks = <String>[];
+  final current = StringBuffer();
+  for (final value in values) {
+    if (value.isEmpty || value.length > maxLength) {
+      continue;
+    }
+    if (current.isNotEmpty && current.length + 1 + value.length > maxLength) {
+      chunks.add(current.toString());
+      current.clear();
+    }
+    if (current.isNotEmpty) current.write(',');
+    current.write(value);
+  }
+  if (current.isNotEmpty) chunks.add(current.toString());
+  return chunks;
 }
