@@ -455,6 +455,7 @@ final class _ApiTextRenderer {
     ApiExecutable element,
     Node<MemberSortKey> node, {
     bool isTopLevel = false,
+    int? memberPosition,
   }) {
     final parentheticals = <List<Object?>>[];
     for (final bound in element.typeParameters.values) {
@@ -476,7 +477,8 @@ final class _ApiTextRenderer {
             'enum constant: ',
             ..._describeType(element.returnType),
           ]);
-          if (element.enumIndex case final enumIndex?) {
+          if (element.enumIndex case final enumIndex?
+              when enumIndex != memberPosition) {
             parentheticals.add(['index: $enumIndex']);
           }
         } else {
@@ -547,11 +549,11 @@ final class _ApiTextRenderer {
       node.text.add(':');
     }
 
-    for (final item in members) {
+    for (final (position, item) in members.indexed) {
       final member = item.element;
       final childNode = Node<MemberSortKey>();
       childNode.text.add(member.name);
-      _renderExecutable('', member, childNode);
+      _renderExecutable('', member, childNode, memberPosition: position);
       node.childNodes.add((item.sortKey, childNode));
     }
   }

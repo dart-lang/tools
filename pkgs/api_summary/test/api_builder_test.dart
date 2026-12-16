@@ -34,6 +34,32 @@ class Foo {}
     super.setUp();
   }
 
+  Future<void> test_fromJson_legacyEnumConstants() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': 'enum E { z, a }',
+    });
+    final json = jsonDecode(summary) as Map<String, dynamic>;
+    final library = (json['libraries'] as List).single as Map<String, dynamic>;
+    final enumJson = (library['enums'] as List).single as Map<String, dynamic>;
+    final methods = (enumJson['methods'] as List).cast<Map<String, dynamic>>();
+    expect(methods.map((e) => e['name']), ['z', 'a', 'values']);
+    for (final method in methods) {
+      method.remove('enumIndex');
+    }
+
+    final legacy = ApiSummary.fromJson(json);
+    final members = legacy.libraries.single.enums.single.methods;
+    expect(members.map((e) => e.name), ['a', 'z', 'values']);
+    for (final member in members.take(2)) {
+      expect(member.isEnumConstant, isTrue);
+      expect(member.isAbstract, isFalse);
+      expect(member.isFactory, isFalse);
+      expect(member.enumIndex, isNull);
+    }
+    expect(legacy.toString(), contains('a (enum constant: E)'));
+    expect(legacy.toString(), isNot(contains('index:')));
+  }
+
   Future<void> test_fromJson_roundTrip() async {
     final summary = await _build({
       '$testPackageLibPath/file.dart': '''
@@ -454,6 +480,7 @@ enum MyEnum {
     );
     expect(enumCustomConst.isConst, isTrue);
     expect(enumCustomConst.isEnumConstant, isFalse);
+    expect(enumCustomConst.enumIndex, isNull);
     expect(enumCustomConst.constantValue, '3');
 
     expect(enumVal1.enumIndex, 0);
@@ -462,6 +489,7 @@ enum MyEnum {
     final enumValues = myEnum.methods.firstWhere((e) => e.name == 'values');
     expect(enumValues.isConst, isTrue);
     expect(enumValues.isEnumConstant, isFalse);
+    expect(enumValues.enumIndex, isNull);
     expect(enumValues.constantValue, isNull);
   }
 

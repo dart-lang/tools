@@ -4885,6 +4885,20 @@
           "locationUri": "package:api_summary/src/api_declaration.dart",
           "methods": [
             {
+              "name": "isSealed",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "ApiClassModifier",
+                "libraryUri": "package:api_summary/src/api_declaration.dart"
+              },
+              "isConst": true,
+              "isEnumConstant": true,
+              "enumIndex": 0,
+              "isStatic": true
+            },
+            {
               "name": "isAbstract",
               "locationUri": "package:api_summary/src/api_declaration.dart",
               "kind": "getter",
@@ -4913,7 +4927,7 @@
               "isStatic": true
             },
             {
-              "name": "isFinal",
+              "name": "isMixin",
               "locationUri": "package:api_summary/src/api_declaration.dart",
               "kind": "getter",
               "returnType": {
@@ -4923,7 +4937,7 @@
               },
               "isConst": true,
               "isEnumConstant": true,
-              "enumIndex": 5,
+              "enumIndex": 3,
               "isStatic": true
             },
             {
@@ -4941,7 +4955,7 @@
               "isStatic": true
             },
             {
-              "name": "isMixin",
+              "name": "isFinal",
               "locationUri": "package:api_summary/src/api_declaration.dart",
               "kind": "getter",
               "returnType": {
@@ -4951,21 +4965,7 @@
               },
               "isConst": true,
               "isEnumConstant": true,
-              "enumIndex": 3,
-              "isStatic": true
-            },
-            {
-              "name": "isSealed",
-              "locationUri": "package:api_summary/src/api_declaration.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "ApiClassModifier",
-                "libraryUri": "package:api_summary/src/api_declaration.dart"
-              },
-              "isConst": true,
-              "isEnumConstant": true,
-              "enumIndex": 0,
+              "enumIndex": 5,
               "isStatic": true
             },
             {
@@ -5026,20 +5026,6 @@
           "locationUri": "package:api_summary/src/api_declaration.dart",
           "methods": [
             {
-              "name": "nonPublic",
-              "locationUri": "package:api_summary/src/api_declaration.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "ApiDeclarationStatus",
-                "libraryUri": "package:api_summary/src/api_declaration.dart"
-              },
-              "isConst": true,
-              "isEnumConstant": true,
-              "enumIndex": 2,
-              "isStatic": true
-            },
-            {
               "name": "public",
               "locationUri": "package:api_summary/src/api_declaration.dart",
               "kind": "getter",
@@ -5068,6 +5054,20 @@
               "isStatic": true
             },
             {
+              "name": "nonPublic",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "ApiDeclarationStatus",
+                "libraryUri": "package:api_summary/src/api_declaration.dart"
+              },
+              "isConst": true,
+              "isEnumConstant": true,
+              "enumIndex": 2,
+              "isStatic": true
+            },
+            {
               "name": "values",
               "locationUri": "package:api_summary/src/api_declaration.dart",
               "kind": "getter",
@@ -5092,6 +5092,48 @@
           "name": "ApiExecutableKind",
           "locationUri": "package:api_summary/src/api_declaration.dart",
           "methods": [
+            {
+              "name": "getter",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "ApiExecutableKind",
+                "libraryUri": "package:api_summary/src/api_declaration.dart"
+              },
+              "isConst": true,
+              "isEnumConstant": true,
+              "enumIndex": 0,
+              "isStatic": true
+            },
+            {
+              "name": "setter",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "ApiExecutableKind",
+                "libraryUri": "package:api_summary/src/api_declaration.dart"
+              },
+              "isConst": true,
+              "isEnumConstant": true,
+              "enumIndex": 1,
+              "isStatic": true
+            },
+            {
+              "name": "method",
+              "locationUri": "package:api_summary/src/api_declaration.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "ApiExecutableKind",
+                "libraryUri": "package:api_summary/src/api_declaration.dart"
+              },
+              "isConst": true,
+              "isEnumConstant": true,
+              "enumIndex": 2,
+              "isStatic": true
+            },
             {
               "name": "constructor",
               "locationUri": "package:api_summary/src/api_declaration.dart",
@@ -5121,48 +5163,6 @@
               "isStatic": true
             },
             {
-              "name": "getter",
-              "locationUri": "package:api_summary/src/api_declaration.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "ApiExecutableKind",
-                "libraryUri": "package:api_summary/src/api_declaration.dart"
-              },
-              "isConst": true,
-              "isEnumConstant": true,
-              "enumIndex": 0,
-              "isStatic": true
-            },
-            {
-              "name": "method",
-              "locationUri": "package:api_summary/src/api_declaration.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "ApiExecutableKind",
-                "libraryUri": "package:api_summary/src/api_declaration.dart"
-              },
-              "isConst": true,
-              "isEnumConstant": true,
-              "enumIndex": 2,
-              "isStatic": true
-            },
-            {
-              "name": "setter",
-              "locationUri": "package:api_summary/src/api_declaration.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "ApiExecutableKind",
-                "libraryUri": "package:api_summary/src/api_declaration.dart"
-              },
-              "isConst": true,
-              "isEnumConstant": true,
-              "enumIndex": 1,
-              "isStatic": true
-            },
-            {
               "name": "values",
               "locationUri": "package:api_summary/src/api_declaration.dart",
               "kind": "getter",
@@ -5188,6 +5188,20 @@
           "locationUri": "package:api_summary/src/verify.dart",
           "methods": [
             {
+              "name": "text",
+              "locationUri": "package:api_summary/src/verify.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "ApiSummaryFormat",
+                "libraryUri": "package:api_summary/src/verify.dart"
+              },
+              "isConst": true,
+              "isEnumConstant": true,
+              "enumIndex": 0,
+              "isStatic": true
+            },
+            {
               "name": "json",
               "locationUri": "package:api_summary/src/verify.dart",
               "kind": "getter",
@@ -5202,7 +5216,7 @@
               "isStatic": true
             },
             {
-              "name": "text",
+              "name": "yaml",
               "locationUri": "package:api_summary/src/verify.dart",
               "kind": "getter",
               "returnType": {
@@ -5212,7 +5226,7 @@
               },
               "isConst": true,
               "isEnumConstant": true,
-              "enumIndex": 0,
+              "enumIndex": 2,
               "isStatic": true
             },
             {
@@ -5232,20 +5246,6 @@
                 ]
               },
               "isConst": true,
-              "isStatic": true
-            },
-            {
-              "name": "yaml",
-              "locationUri": "package:api_summary/src/verify.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "ApiSummaryFormat",
-                "libraryUri": "package:api_summary/src/verify.dart"
-              },
-              "isConst": true,
-              "isEnumConstant": true,
-              "enumIndex": 2,
               "isStatic": true
             },
             {
@@ -5412,25 +5412,6 @@
               "isStatic": true
             },
             {
-              "name": "values",
-              "locationUri": "package:api_summary/src/meta_facet.dart",
-              "kind": "getter",
-              "returnType": {
-                "kind": "interface",
-                "name": "List",
-                "libraryUri": "dart:core",
-                "typeArguments": [
-                  {
-                    "kind": "interface",
-                    "name": "MetaContract",
-                    "libraryUri": "package:api_summary/src/meta_facet.dart"
-                  }
-                ]
-              },
-              "isConst": true,
-              "isStatic": true
-            },
-            {
               "name": "visibleForOverriding",
               "locationUri": "package:api_summary/src/meta_facet.dart",
               "kind": "getter",
@@ -5456,6 +5437,25 @@
               "isConst": true,
               "isEnumConstant": true,
               "enumIndex": 9,
+              "isStatic": true
+            },
+            {
+              "name": "values",
+              "locationUri": "package:api_summary/src/meta_facet.dart",
+              "kind": "getter",
+              "returnType": {
+                "kind": "interface",
+                "name": "List",
+                "libraryUri": "dart:core",
+                "typeArguments": [
+                  {
+                    "kind": "interface",
+                    "name": "MetaContract",
+                    "libraryUri": "package:api_summary/src/meta_facet.dart"
+                  }
+                ]
+              },
+              "isConst": true,
               "isStatic": true
             },
             {

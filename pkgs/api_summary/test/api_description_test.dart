@@ -377,9 +377,27 @@ enum E { b, c, a }
     expect(summary, '''
 package:test/file.dart:
   E (enum):
-    a (enum constant: E, index: 2)
-    b (enum constant: E, index: 0)
-    c (enum constant: E, index: 1)
+    b (enum constant: E)
+    c (enum constant: E)
+    a (enum constant: E)
+    values (static const getter: List<E>)
+dart:core:
+  List (referenced)
+''');
+  }
+
+  Future<void> test_enum_constantIndex_private() async {
+    final summary = await _build({
+      '$testPackageLibPath/file.dart': '''
+enum E { _hidden, b, c, a }
+''',
+    });
+    expect(summary, '''
+package:test/file.dart:
+  E (enum):
+    b (enum constant: E, index: 1)
+    c (enum constant: E, index: 2)
+    a (enum constant: E, index: 3)
     values (static const getter: List<E>)
 dart:core:
   List (referenced)
@@ -461,7 +479,7 @@ enum E {
     expect(summary, '''
 package:test/file.dart:
   E (enum):
-    v (enum constant: E, index: 0)
+    v (enum constant: E)
     values (static const getter: List<E>)
     f (factory constructor: E Function())
 dart:core:
@@ -509,7 +527,7 @@ package:test/file.dart:
   C2 (class extends Object implements S):
     new (constructor: C2 Function())
   E1 (enum implements S):
-    v (enum constant: E1, index: 0)
+    v (enum constant: E1)
     values (static const getter: List<E1>)
   M1 (mixin on S)
   M2 (mixin on Object implements S)
@@ -942,7 +960,7 @@ package:test/file.dart:
   C (class<T> extends B implements I):
     new (constructor: C<T> Function())
   E (enum implements I):
-    e1 (enum constant: E, index: 0)
+    e1 (enum constant: E)
     values (static const getter: List<E>)
   I (class extends Object):
     new (constructor: I Function())

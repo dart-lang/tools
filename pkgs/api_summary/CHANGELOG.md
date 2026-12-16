@@ -10,8 +10,9 @@
 - Track `isAbstract` on abstract instance methods, getters, and setters
   (including the accessors of `abstract` fields), `isFactory` on factory
   constructors, and the declaration `enumIndex` of enum constants on
-  `ApiExecutable`, and render them in text, JSON, and YAML summaries
-  (`abstract method:`, `factory constructor:`, `index: <n>`). These make
+  `ApiExecutable`. All formats list enum constants first in declaration
+  order. Text summaries show `index: <n>`
+  only where private constants affect the visible indices. These changes make
   adding abstract members to `base` classes and mixins, changing generative
   constructors to factories, and reordering enum values visible in API diffs.
 
