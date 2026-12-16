@@ -15,6 +15,7 @@
 * Fix parsing of empty implicit flow keys followed directly by `}` or `]`
   (`{:}`, `[:]`).
 * Allow tab characters on blank or comment-only lines (YAML 1.2 §6.1).
+* Add internal token-retention support for use by `package:yaml_edit`.
 
 ## 3.1.4
 
