@@ -15,10 +15,6 @@ class ImageSyntax extends LinkSyntax {
   ImageSyntax({super.linkResolver, super.linkBuilder})
     : super(pattern: r'!\[', startCharacter: $exclamation);
 
-  /// Whether the document being parsed encodes HTML, so the alt text has to
-  /// be escaped for an attribute.
-  bool _encodeHtml = true;
-
   @override
   Iterable<Node>? close(
     InlineParser parser,
@@ -27,14 +23,23 @@ class ImageSyntax extends LinkSyntax {
     String? tag,
     required List<Node> Function() getChildren,
   }) {
-    _encodeHtml = parser.encodeHtml;
-    return super.close(
+    final nodes = super.close(
       parser,
       opener,
       closer,
       tag: tag,
       getChildren: getChildren,
     );
+    // The alt text is escaped for an attribute only when the document encodes
+    // HTML, so `encodeHtml: false` keeps it as plain text.
+    if (nodes != null && parser.encodeHtml) {
+      for (final node in nodes) {
+        if (node case Element(tag: 'img', attributes: {'alt': final alt})) {
+          node.attributes['alt'] = escapeAttributeCharactersValue(alt);
+        }
+      }
+    }
+    return nodes;
   }
 
   @override
@@ -55,9 +60,6 @@ class ImageSyntax extends LinkSyntax {
         .map(
           (node) => switch (node) {
             Element(tag: 'img', attributes: {'alt': final alt}) => alt,
-            _ when _encodeHtml => escapeAttributeCharactersValue(
-              node.textContent,
-            ),
             _ => node.textContent,
           },
         )
