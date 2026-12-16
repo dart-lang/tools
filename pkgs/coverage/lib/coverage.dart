@@ -6,5 +6,5 @@ export 'src/chrome.dart';
 export 'src/collect.dart' hide collectWithCancel;
 export 'src/formatter.dart';
 export 'src/hitmap.dart' hide hitmapToJson;
-export 'src/resolver.dart';
+export 'src/resolver.dart' hide ResolverRealPath;
 export 'src/run_and_collect.dart';

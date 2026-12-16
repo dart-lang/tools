@@ -132,16 +132,7 @@ class Resolver {
       ...?_packages?.values.map(p.fromUri),
       Directory.current.path,
     ];
-    final knownRoots = <String>[];
-    for (final root in roots) {
-      final fallback = p.normalize(p.absolute(root));
-      try {
-        knownRoots.add(resolveSymbolicLinks(root) ?? fallback);
-      } on FileSystemException {
-        knownRoots.add(fallback);
-      }
-    }
-    return knownRoots;
+    return [for (final root in roots) realPath(root)];
   }
 
   bool _isWithinKnownRoots(String path) {
@@ -190,6 +181,19 @@ extension ResolverPackageUri on Resolver {
       }
     }
     return scriptUri;
+  }
+}
+
+extension ResolverRealPath on Resolver {
+  /// Returns [path] with its symbolic links resolved, or as a normalized
+  /// absolute path if they can't be resolved.
+  String realPath(String path) {
+    final absolute = p.normalize(p.absolute(path));
+    try {
+      return resolveSymbolicLinks(absolute) ?? absolute;
+    } on FileSystemException {
+      return absolute;
+    }
   }
 }
 

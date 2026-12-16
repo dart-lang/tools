@@ -39,7 +39,9 @@ Map<String, HitMap> findUncoveredFiles(
   final result = <String, HitMap>{};
   final roots = reportOn ?? [resolver.packagePath ?? '.'];
   for (final root in roots) {
-    for (final path in _dartFiles(_realPath(resolver, root))) {
+    // Loaded files have their symlinks resolved, so the search root needs the
+    // same treatment for the two to be comparable.
+    for (final path in _dartFiles(resolver.realPath(root))) {
       if (loaded.contains(p.canonicalize(path)) || !include(path)) continue;
 
       final lines = File(path).readAsLinesSync();
@@ -57,13 +59,6 @@ Map<String, HitMap> findUncoveredFiles(
     }
   }
   return result;
-}
-
-/// Loaded files have their symlinks resolved, so the search root needs the same
-/// treatment for the two to be comparable.
-String _realPath(Resolver resolver, String path) {
-  final absolute = p.normalize(p.absolute(path));
-  return resolver.resolveSymbolicLinks(absolute) ?? absolute;
 }
 
 Iterable<String> _dartFiles(String root) sync* {

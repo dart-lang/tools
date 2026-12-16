@@ -8,6 +8,7 @@ import 'package:args/args.dart';
 import 'package:coverage/coverage.dart';
 import 'package:coverage/src/coverage_options.dart';
 import 'package:coverage/src/coverage_percentage.dart';
+import 'package:coverage/src/resolver.dart';
 import 'package:coverage/src/uncovered.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
@@ -100,10 +101,7 @@ Future<void> main(List<String> arguments) async {
           sdkRoot: env.sdkRoot,
         );
   // Relative patterns are relative to the package, not the current directory.
-  final packageDir = p.absolute(env.packagePath);
-  final globContext = p.Context(
-    current: resolver.resolveSymbolicLinks(packageDir) ?? packageDir,
-  );
+  final globContext = p.Context(current: resolver.realPath(env.packagePath));
   // Bazel paths can't be compared with the files found on disk.
   final uncoveredGlobs = [
     if (!env.bazel)
