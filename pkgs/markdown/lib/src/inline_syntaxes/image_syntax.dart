@@ -4,7 +4,9 @@
 
 import '../ast.dart';
 import '../charcode.dart';
+import '../inline_parser.dart';
 import '../util.dart';
+import 'delimiter_syntax.dart';
 import 'link_syntax.dart';
 
 /// Matches images like `![alternate text](url "optional title")` and
@@ -12,6 +14,28 @@ import 'link_syntax.dart';
 class ImageSyntax extends LinkSyntax {
   ImageSyntax({super.linkResolver, super.linkBuilder})
     : super(pattern: r'!\[', startCharacter: $exclamation);
+
+  /// Whether the document being parsed encodes HTML, so the alt text has to
+  /// be escaped for an attribute.
+  bool _encodeHtml = true;
+
+  @override
+  Iterable<Node>? close(
+    InlineParser parser,
+    covariant SimpleDelimiter opener,
+    Delimiter? closer, {
+    String? tag,
+    required List<Node> Function() getChildren,
+  }) {
+    _encodeHtml = parser.encodeHtml;
+    return super.close(
+      parser,
+      opener,
+      closer,
+      tag: tag,
+      getChildren: getChildren,
+    );
+  }
 
   @override
   Element createNode(
@@ -31,7 +55,10 @@ class ImageSyntax extends LinkSyntax {
         .map(
           (node) => switch (node) {
             Element(tag: 'img', attributes: {'alt': final alt}) => alt,
-            _ => escapeAttributeCharactersValue(node.textContent),
+            _ when _encodeHtml => escapeAttributeCharactersValue(
+              node.textContent,
+            ),
+            _ => node.textContent,
           },
         )
         .join();
