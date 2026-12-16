@@ -9,6 +9,10 @@
   characters and reject ASCII DEL (`0x7F`) in header field names.
 * Fix a stream hang and buffer assertion failure when trailing epilogue bytes
   follow the final `--boundary--\r\n` delimiter.
+* Replace the fold of a folded multipart header value with a single space, as
+  `dart:io` does, so `form-data;\r\n name="field"` is parsed as
+  `form-data; name="field"` instead of `form-data;name="field"`
+  (RFC 7230 section 3.2.4).
 
 ## 2.1.0
 
