@@ -48,16 +48,19 @@ void main() {
     });
 
     test('include uncovered takes a list of globs', () async {
-      final args = ['--include-uncovered=a/**', '--include-uncovered=b/*.dart'];
+      final args = [
+        '--include-uncovered=a/{src,bin}/**',
+        '--include-uncovered=b/*.dart',
+      ];
       expect(
         format_coverage.parseArgs([
           ...formatCoverageArgs,
           ...args,
         ], defaults).includeUncovered,
-        ['a/**', 'b/*.dart'],
+        ['a/{src,bin}/**', 'b/*.dart'],
       );
       final testCoverage = await test_with_coverage.parseArgs(args, defaults);
-      expect(testCoverage.includeUncovered, ['a/**', 'b/*.dart']);
+      expect(testCoverage.includeUncovered, ['a/{src,bin}/**', 'b/*.dart']);
     });
 
     test('test with coverage', () async {

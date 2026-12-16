@@ -292,6 +292,8 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
     ..addMultiOption(
       'include-uncovered',
       defaultsTo: [defaultIncludeUncovered],
+      // Globs can contain commas, as in `{a,b}`.
+      splitCommas: false,
       help:
           'Report Dart files that were never loaded, and so are missing from '
           'the coverage data, if they match these glob patterns. Searches '

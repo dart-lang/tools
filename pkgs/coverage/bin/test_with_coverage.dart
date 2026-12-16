@@ -99,6 +99,8 @@ ArgParser _createArgParser(CoverageOptions defaultOptions) => ArgParser()
   ..addMultiOption(
     'include-uncovered',
     defaultsTo: [defaultIncludeUncovered],
+    // Globs can contain commas, as in `{a,b}`.
+    splitCommas: false,
     help:
         'Report Dart files in the package that the tests never loaded, if '
         'they match these glob patterns. Pass an empty value '
@@ -126,10 +128,10 @@ class Flags {
     this.functionCoverage,
     this.branchCoverage,
     this.scopeOutput,
+    this.includeUncovered,
     this.failUnder,
     this.platform, {
     required this.rest,
-    this.includeUncovered = const [],
   });
 
   final String packageDir;
@@ -139,10 +141,10 @@ class Flags {
   final bool functionCoverage;
   final bool branchCoverage;
   final List<String> scopeOutput;
+  final List<String> includeUncovered;
   final String? failUnder;
   final String? platform;
   final List<String> rest;
-  final List<String> includeUncovered;
 }
 
 @visibleForTesting
@@ -229,10 +231,10 @@ ${parser.usage}
     args.flag('function-coverage'),
     args.flag('branch-coverage'),
     args.multiOption('scope-output'),
+    args.multiOption('include-uncovered'),
     args.option('fail-under'),
     platform,
     rest: args.rest,
-    includeUncovered: args.multiOption('include-uncovered'),
   );
 }
 
