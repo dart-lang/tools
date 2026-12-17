@@ -38,6 +38,7 @@ void _runParseTest(
     final stream = controller.stream.transform(
         MimeMultipartTransformer(boundary, headerSizeLimit: headerSizeLimit));
     var i = 0;
+    var hadError = false;
     final completer = Completer<void>();
     final futures = <Future<void>>[];
     stream.listen((multipart) {
@@ -90,11 +91,15 @@ void _runParseTest(
     }, onError: (Object error) {
       // ignore: only_throw_errors
       if (error is! MimeMultipartException || !expectError) throw error;
+      hadError = true;
     }, onDone: () {
+      if (expectError && !hadError) {
+        fail('Expected MimeMultipartException, but none was thrown');
+      }
       if (expectedParts != null) {
         expect(i, equals(expectedParts.length));
       }
-      Future.wait(futures).then(completer.complete);
+      futures.wait.then(completer.complete);
     });
 
     _writeInChunks(data, chunkSize, controller);
@@ -194,7 +199,7 @@ void _runParseTest(
     });
 
     test('test-n-parts-only', () {
-      var numPartsExpected = expectedParts.length;
+      var numPartsExpected = expectedParts.length - 1;
       if (numPartsExpected == 0) numPartsExpected = 1;
 
       expect(
@@ -654,18 +659,22 @@ Body2\r
   });
 
   group('overlong headers', () {
+    const defaultLimit = 64 * 1024;
+
     String message(String headers,
         {int earlierParts = 0,
+        String earlierHeaders = '',
         bool valid = false,
-        int limit = MimeMultipartTransformer.defaultHeaderSizeLimit}) {
+        int limit = defaultLimit}) {
       final size = utf8.encode(headers).length;
       if ((size <= limit) != valid) {
         throw TestFailure(
             'Inconsistent header, size: $size, limit: $limit, valid: $valid');
       }
       final buffer = StringBuffer();
-      while (earlierParts > 0) {
+      while (earlierParts-- > 0) {
         buffer.write('--bnd\r\n');
+        buffer.write(earlierHeaders);
         buffer.write('\r\n');
         buffer.write('earlier\r\n');
       }
@@ -678,21 +687,28 @@ Body2\r
     }
 
     final xs = 'x' * 52;
+
+    final headerLines = <String>[];
+    // Creates a header of `lines` entries, each 64 characters long.
+    String makeHeader(int lines) {
+      assert(lines < 100000);
+      for (var i = headerLines.length; i < lines; i++) {
+        headerLines.add('key${"$i".padLeft(5, '0')}: $xs\r\n');
+      }
+      return headerLines.getRange(0, lines).join();
+    }
+
     group('total size', () {
       // Header with total size > 64 * 1024.
       //
       // Each line is 64 bytes. ('key' + 5 digits + ': ' + 52 xs + '\r\n').
       // long header.
       group('valid', () {
-        final validHeader = [
-          for (var i = 0; i < 1024; i++) 'key${"$i".padLeft(5, '0')}: $xs\r\n'
-        ].join();
+        final validHeader = makeHeader(1024);
         _testParse(message(validHeader, valid: true), 'bnd');
       });
       group('invalid', () {
-        final longHeader = [
-          for (var i = 0; i < 1025; i++) 'key${"$i".padLeft(5, '0')}: $xs\r\n'
-        ].join();
+        final longHeader = makeHeader(1025);
         _testParse(message(longHeader), 'bnd', null, null, true);
       });
     });
@@ -721,7 +737,7 @@ Body2\r
         _testParse(message('x:${' ' * 65537}0\r\n'), 'bnd', null, null, true);
       });
     });
-    group('with whitespace after value', () {
+    group('with newline and whitespace colon value', () {
       group('valid', () {
         _testParse(
             message('x:${'  \r\n' * 16382} 012\r\n', valid: true), 'bnd');
@@ -731,29 +747,96 @@ Body2\r
             message('x:${'  \r\n' * 16384} 0\r\n'), 'bnd', null, null, true);
       });
     });
+    group('header whitespace after value', () {
+      group('valid', () {
+        _testParse(message('x:0${' ' * 65531}\r\n', valid: true), 'bnd');
+      });
+      group('invalid', () {
+        _testParse(message('x:0${' ' * 65537}\r\n'), 'bnd', null, null, true);
+      });
+    });
     group('with low limit', () {
       const lowLimit = 64 * 64;
       group('valid', () {
-        final validHeader = [
-          for (var i = 0; i < 64; i++) 'key${"$i".padLeft(5, '0')}: $xs\r\n'
-        ].join();
+        final validHeader = makeHeader(64);
         _testParse(message(validHeader, valid: true, limit: lowLimit), 'bnd',
             null, null, false, 64 * 64);
       });
       group('invalid', () {
-        final longHeader = [
-          for (var i = 0; i < 65; i++) 'key${"$i".padLeft(5, '0')}: $xs\r\n'
-        ].join();
+        final longHeader = makeHeader(65);
         _testParse(message(longHeader, limit: lowLimit), 'bnd', null, null,
             true, 64 * 64);
       });
+    });
+    group('multiple parts', () {
+      const lowLimit = 64 * 64;
+      final maxHeader = [
+        for (var i = 0; i < 64; i++) 'key${"$i".padLeft(5, '0')}: $xs\r\n'
+      ].join();
+      group('valid', () {
+        // Combined headers across parts exceed the per-part limit.
+        _testParse(
+          message(maxHeader,
+              earlierParts: 2,
+              earlierHeaders: maxHeader,
+              valid: true,
+              limit: lowLimit),
+          'bnd',
+          null,
+          null,
+          false,
+          lowLimit,
+        );
+      });
+      group('invalid', () {
+        // First part is within the limit, second part exceeds it.
+        final longHeader = makeHeader(65);
+        _testParse(
+          message(longHeader,
+              earlierParts: 1, earlierHeaders: maxHeader, limit: lowLimit),
+          'bnd',
+          null,
+          null,
+          true,
+          lowLimit,
+        );
+      });
+    });
+    group('with high limit', () {
+      // Checks that raising the limit _above_ the default also works.
+      // (Other tests reduce the limit for ease of testing.)
+      const highLimit = defaultLimit + 1024;
+      group('valid', () {
+        final validHeader = makeHeader(1040);
+        _testParse(message(validHeader, valid: true, limit: highLimit), 'bnd',
+            null, null, false, highLimit);
+      });
+      group('invalid', () {
+        final longHeader = makeHeader(1041);
+        _testParse(message(longHeader, limit: highLimit), 'bnd', null, null,
+            true, highLimit);
+      });
+    });
+    group('with zero limit', () {
+      group('valid', () {
+        _testParse(
+            message('', valid: true, limit: 0), 'bnd', null, null, false, 0);
+      });
+      group('invalid', () {
+        _testParse(message('a: 1\r\n', limit: 0), 'bnd', null, null, true, 0);
+      });
+    });
+    test('negative limit throws RangeError', () {
+      expect(
+        () => MimeMultipartTransformer('bnd', headerSizeLimit: -1),
+        throwsRangeError,
+      );
     });
   });
 }
 
 Future<void> expectStreamMultipartError(List<int> bytes,
-    {int headerSizeLimit =
-        MimeMultipartTransformer.defaultHeaderSizeLimit}) async {
+    {int? headerSizeLimit}) async {
   for (final chunks in [
     [bytes],
     [

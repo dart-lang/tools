@@ -105,7 +105,7 @@ class BoundMultipartStream {
   static const int _controllerStatePaused = 2;
   static const int _controllerStateCanceled = 3;
 
-  final int _headerSizeLimit;
+  final int _headerByteLimit;
 
   int _controllerState = _controllerStateIdle;
 
@@ -120,7 +120,7 @@ class BoundMultipartStream {
 
   int _state = _startCode;
   int _boundaryIndex = 2;
-  int _headersByteLimit = 0;
+  int _headerBytesRemaining = 0;
 
   /// Current index into [_buffer].
   ///
@@ -131,7 +131,7 @@ class BoundMultipartStream {
 
   BoundMultipartStream(this._boundary, Stream<List<int>> stream,
       {required int headerSizeLimit})
-      : _headerSizeLimit = headerSizeLimit {
+      : _headerByteLimit = headerSizeLimit {
     _controller
       ..onPause = _pauseStream
       ..onResume = _resumeStream
@@ -194,7 +194,7 @@ class BoundMultipartStream {
   }
 
   void _tryPropagateControllerState() {
-    if (_multipartController == null) {
+    if (_multipartController == null && _state != _failCode) {
       switch (_controllerState) {
         case _controllerStateActive:
           if (_subscription.isPaused) _subscription.resume();
@@ -208,11 +208,11 @@ class BoundMultipartStream {
     }
   }
 
-  /// Throws error if header exceeds its configured limit.
+  /// Throws a [MimeMultipartException], used when a header exceeds its limit.
   Never _overlongHeader() {
-    assert(_headersByteLimit < 0);
+    assert(_headerBytesRemaining < 0);
     throw MimeMultipartException(
-        'Multipart part header exceeds $_headerSizeLimit bytes');
+        'Multipart part header exceeds $_headerByteLimit bytes');
   }
 
   void _parse() {
@@ -256,7 +256,7 @@ class BoundMultipartStream {
       final currentState = _state;
       if (currentState >= _headerFieldCode &&
           currentState < _headerEndingCode &&
-          --_headersByteLimit < 0) {
+          --_headerBytesRemaining < 0) {
         _overlongHeader();
       }
       switch (currentState) {
@@ -287,7 +287,7 @@ class BoundMultipartStream {
           _state = _headerStartCode;
 
         case _headerStartCode:
-          _headersByteLimit = _headerSizeLimit;
+          _headerBytesRemaining = _headerByteLimit;
           _headers = <String, String>{};
           if (byte == char_code.cr) {
             _state = _headerEndingCode;

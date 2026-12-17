@@ -29,7 +29,7 @@ Uint8List _getBoundary(String boundary) {
 class MimeMultipartTransformer
     extends StreamTransformerBase<List<int>, MimeMultipart> {
   /// Default byte limit on the headers of each multipart part.
-  static const int defaultHeaderSizeLimit = 64 * 1024;
+  static const int _defaultHeaderSizeLimit = 64 * 1024;
 
   final List<int> _boundary;
   final int _headerSizeLimit;
@@ -40,14 +40,14 @@ class MimeMultipartTransformer
   /// type parameter, that is without the -- prefix.
   ///
   /// If [headerSizeLimit] is provided, that is the limit
-  /// on the total byte-size of the header of a multi-part part.
+  /// on the total byte-size of the header of a multipart part.
   /// The [headerSizeLimit] must be non-negative.
   /// If it is zero (or very low), no headers can be accepted.
   /// Default is 64K, the same default as the platform HTTP headers
   /// parser.
   MimeMultipartTransformer(String boundary, {int? headerSizeLimit})
       : _headerSizeLimit = headerSizeLimit == null
-            ? defaultHeaderSizeLimit
+            ? _defaultHeaderSizeLimit
             : RangeError.checkNotNegative(headerSizeLimit, 'headerSizeLimit'),
         _boundary = _getBoundary(boundary);
 
