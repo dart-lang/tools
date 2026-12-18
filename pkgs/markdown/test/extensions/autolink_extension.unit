@@ -32,3 +32,43 @@ https://example.com/%40foo?q=%26 and www.example.com/%e2%82%AC
 https://example.com/%zz%4/%%41/fü
 <<<
 <p><a href="https://example.com/%25zz%254/%25%41/f%C3%BC">https://example.com/%zz%4/%%41/fü</a></p>
+>>> URL in link text #1338
+[Pub Package: https://pub.dev/packages/simple_architecture](https://pub.dev/packages/simple_architecture)
+<<<
+<p><a href="https://pub.dev/packages/simple_architecture">Pub Package: https://pub.dev/packages/simple_architecture</a></p>
+>>> URL in image description #1274
+![alt text with http://example.org](https://placekitten.com/50/50)
+<<<
+<p><img src="https://placekitten.com/50/50" alt="alt text with http://example.org" /></p>
+>>> URLs followed by more link text
+[see https://example.com or www.example.com for details](/x)
+<<<
+<p><a href="/x">see https://example.com or www.example.com for details</a></p>
+>>> URL in brackets that do not form a link, and after them
+[see https://example.com] and https://example.org
+<<<
+<p>[see https://example.com] and <a href="https://example.org">https://example.org</a></p>
+>>> URLs after an unclosed bracket, up to the end of the paragraph
+[see https://example.com and
+www.example.com
+
+https://example.org
+<<<
+<p>[see https://example.com and
+www.example.com</p>
+<p><a href="https://example.org">https://example.org</a></p>
+>>> URLs in nested brackets
+[a [b https://example.com] c](/x)
+
+[a [b](/y) https://example.com](/x)
+<<<
+<p><a href="/x">a [b https://example.com] c</a></p>
+<p>[a <a href="/y">b</a> https://example.com](/x)</p>
+>>> email in brackets that do not form a link
+[contact foo@bar.com]
+<<<
+<p>[contact <a href="mailto:foo@bar.com">foo@bar.com</a>]</p>
+>>> URLs after brackets and links
+[foo] https://example.com and [bar](/x) www.example.com
+<<<
+<p>[foo] <a href="https://example.com">https://example.com</a> and <a href="/x">bar</a> <a href="http://www.example.com">www.example.com</a></p>
