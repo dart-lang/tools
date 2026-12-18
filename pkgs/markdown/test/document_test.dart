@@ -126,6 +126,21 @@ void main() {
         );
       });
 
+      test('leave image alt text unescaped', () {
+        const contents = '![Pat\'s "draft" <1>](https://example.org/a.png)';
+        final document = Document(encodeHtml: false);
+        final nodes = document.parseInline(contents);
+        expect(nodes, hasLength(1));
+        expect(
+          nodes.single,
+          const TypeMatcher<Element>().having(
+            (e) => e.attributes['alt'],
+            'alt',
+            'Pat\'s "draft" <1>',
+          ),
+        );
+      });
+
       test('leave double quotes, greater than, and less than when escaped', () {
         const contents = r'\>\"\< Hello';
         final document = Document(encodeHtml: false);

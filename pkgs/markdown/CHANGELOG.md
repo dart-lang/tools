@@ -1,5 +1,8 @@
 ## 7.4.1-wip
 
+* Only escape image alt text when `encodeHtml` is `true`, as in 7.3.1, so
+  `encodeHtml: false` gives plain alt text again (#2996).
+
 ## 7.4.0
 
 * Split a fenced code block info string at the first space or tab, so a
