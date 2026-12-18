@@ -1,4 +1,4 @@
-## 1.12.3-wip
+## 1.12.3
 
 * Avoid exponential backtracking in Firefox/Safari stack trace detection.
 
