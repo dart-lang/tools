@@ -9,7 +9,7 @@ import 'package:csslib/parser.dart';
 import 'package:csslib/visitor.dart';
 
 import '../dom.dart';
-import 'constants.dart' show isWhitespaceCC;
+import 'constants.dart' show AsciiUpperToLower, isWhitespaceCC;
 import 'css_class_set.dart' show hasHtmlClassToken;
 
 Element? querySelector(Node node, String selector) =>
@@ -262,10 +262,11 @@ class SelectorEvaluator extends Visitor {
       case 'lang':
         // TODO(jmesserly): shouldn't need to get the raw text here, but csslib
         // gets confused by the "-" in the expression, such as in "es-AR".
-        final toMatch = node.expression.span.text;
-        final lang = _getInheritedLanguage(_element);
+        final lang = _getInheritedLanguage(_element)?.toAsciiLowerCase();
+        if (lang == null) return false;
+        final toMatch = node.expression.span.text.toAsciiLowerCase();
         // TODO(jmesserly): implement wildcards in level 4
-        return lang != null && lang.startsWith(toMatch);
+        return lang == toMatch || lang.startsWith('$toMatch-');
     }
     throw _unimplemented(node);
   }

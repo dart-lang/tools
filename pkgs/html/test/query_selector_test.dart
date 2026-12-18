@@ -54,5 +54,12 @@ void main() {
           '<p id=c><b></b><!--c--></p><p id=d>x</p><p id=e> </p>');
       expect(ids(doc, 'p:blank'), ['a', 'b', 'e']);
     });
+
+    test(':lang matches whole subtags ignoring ASCII case', () {
+      final doc = parse('<div lang=EN-us><p id=a></p><p id=b lang=en></p>'
+          '<p id=c lang=english></p><p id=d lang=enx></p></div>');
+      expect(ids(doc, 'p:lang(en)'), ['a', 'b']);
+      expect(ids(doc, 'p:lang(EN)'), ['a', 'b']);
+    });
   });
 }
