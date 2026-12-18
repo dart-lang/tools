@@ -2,7 +2,6 @@
 
 * Fix `Credentials.fromJson` throwing a `TypeError` when `scopes` is missing or
   `null`.
-* Fix a typo in `handleAccessTokenResponse`'s doc comment.
 
 ## 2.0.5
 
