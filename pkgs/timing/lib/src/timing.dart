@@ -73,6 +73,33 @@ class TimeSliceGroup implements TimeSlice {
   String toString() => slices.toString();
 }
 
+/// Measures how long a single action takes to run.
+///
+/// Pass the action to [track], which runs it and returns its result. Once
+/// tracking [isFinished], the tracker can be used as a [TimeSlice]: its
+/// [startTime], [stopTime] and [duration] describe the tracked run.
+///
+/// Each tracker measures one action only. Create a new tracker for every
+/// action you want to time.
+///
+/// Implementations:
+///
+/// * [SyncTimeTracker] times synchronous actions.
+/// * [SimpleAsyncTimeTracker] times an action as one span, from the moment it
+///   starts until the [Future] it returns completes.
+/// * [AsyncTimeTracker] records each stretch of time the action's code is
+///   actually running as a separate entry in [TimeSliceGroup.slices];
+///   [TimeSliceGroup.innerDuration] adds them up, leaving out time spent
+///   waiting.
+/// * [NoOpTimeTracker] runs the action without measuring anything.
+///
+/// ```dart
+/// final tracker = SimpleAsyncTimeTracker();
+/// await tracker.track(() async {
+///   // some async code here
+/// });
+/// print(tracker.duration);
+/// ```
 abstract class TimeTracker implements TimeSlice {
   /// Whether tracking is active.
   ///
@@ -89,6 +116,18 @@ abstract class TimeTracker implements TimeSlice {
   /// Equivalent of `isTracking || isFinished`
   bool get isStarted;
 
+  /// Runs [action], measures how long it takes, and returns its result.
+  ///
+  /// If [action] returns a [Future], asynchronous trackers keep tracking
+  /// until that future completes, and the returned future completes after
+  /// tracking has finished. [SyncTimeTracker] stops as soon as [action]
+  /// returns.
+  ///
+  /// Errors thrown by [action] are passed on to the caller.
+  ///
+  /// A tracker can track only one action. Calling [track] on a tracker that
+  /// [isStarted] throws a [StateError] ([NoOpTimeTracker] is the exception:
+  /// it just runs [action] every time).
   T track<T>(T Function() action);
 }
 
@@ -190,7 +229,10 @@ class SimpleAsyncTimeTracker extends SyncTimeTracker {
   }
 }
 
-/// No-op implementation of [SyncTimeTracker] that does nothing.
+/// No-op implementation of [TimeTracker] that does nothing.
+///
+/// [track] just runs the action. Its other instance members throw an
+/// [UnsupportedError].
 class NoOpTimeTracker implements TimeTracker {
   static final sharedInstance = NoOpTimeTracker();
 
