@@ -7,6 +7,19 @@ import 'package:html/parser.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('preserves case in SVG type and attribute names', () {
+    final document = parse(
+      '<div title="demo"></div>'
+      '<svg viewBox="0 0 1 1"><linearGradient id="g"></linearGradient></svg>',
+    );
+
+    expect(document.querySelector('linearGradient')?.id, 'g');
+    expect(document.querySelector('lineargradient'), isNull);
+    expect(document.querySelectorAll('svg[viewBox]'), hasLength(1));
+    expect(document.querySelector('[viewbox]'), isNull);
+    expect(document.querySelector('DIV[TITLE]')?.localName, 'div');
+  });
+
   group('structural selectors', () {
     test(':root matches the document element, not detached elements', () {
       final document = parse('<!doctype html><body><div id="child"></div>');
