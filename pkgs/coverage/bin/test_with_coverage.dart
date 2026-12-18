@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:coverage/src/coverage_options.dart';
 import 'package:coverage/src/hitmap.dart';
+import 'package:coverage/src/uncovered.dart';
 import 'package:coverage/src/util.dart';
 import 'package:coverage/src/vm_coverage_runner.dart';
 import 'package:logging/logging.dart';
@@ -95,6 +96,14 @@ ArgParser _createArgParser(CoverageOptions defaultOptions) => ArgParser()
         'the current package (including all subpackages, if this is a '
         'workspace).',
   )
+  ..addMultiOption(
+    'include-uncovered',
+    defaultsTo: [defaultIncludeUncovered],
+    help:
+        'Report Dart files in the package that the tests never loaded, if '
+        'they match these glob patterns. Pass an empty value '
+        '(--include-uncovered=) to turn this off.',
+  )
   ..addOption(
     'platform',
     abbr: 'p',
@@ -120,6 +129,7 @@ class Flags {
     this.failUnder,
     this.platform, {
     required this.rest,
+    this.includeUncovered = const [],
   });
 
   final String packageDir;
@@ -132,6 +142,7 @@ class Flags {
   final String? failUnder;
   final String? platform;
   final List<String> rest;
+  final List<String> includeUncovered;
 }
 
 @visibleForTesting
@@ -221,6 +232,7 @@ ${parser.usage}
     args.option('fail-under'),
     platform,
     rest: args.rest,
+    includeUncovered: args.multiOption('include-uncovered'),
   );
 }
 
@@ -372,6 +384,8 @@ Future<void> _formatCoverage(Flags flags, String outJson, String outLcov) =>
       outJson,
       '-o',
       outLcov,
+      for (final glob in flags.includeUncovered) '--include-uncovered=$glob',
+      for (final scope in flags.scopeOutput) '--scope-output=$scope',
       if (flags.failUnder != null) '--fail-under=${flags.failUnder}',
     ]);
 
