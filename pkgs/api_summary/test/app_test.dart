@@ -146,6 +146,91 @@ void main() {
     );
   });
 
+  test('--omit-constant-values and --omit-dependency-constraints tolerate '
+      'version bumps, and expectApiSummaryClean suggests the matching '
+      'command', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      dependencies: {'meta': '^1.0.0'},
+      libFiles: {
+        'sample_pkg.dart': """
+import 'package:meta/meta.dart';
+
+const version = '1.2.3';
+Immutable marker() => const Immutable();
+""",
+      },
+    );
+    const customizer = ApiSummaryCustomizer(
+      omitConstantValues: true,
+      omitDependencyConstraints: true,
+    );
+    const flags = ['--omit-constant-values', '--omit-dependency-constraints'];
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write', ...flags]);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+    final apiTxt = File(p.join(samplePkgDir, 'api.txt')).readAsStringSync();
+    expect(apiTxt, contains('version (static const getter: String)\n'));
+    expect(apiTxt, contains('package:meta/meta.dart:\n'));
+    expect(apiTxt, isNot(contains('^1.0.0')));
+
+    final checkRes = await runCli(['-p', samplePkgDir, '--check', ...flags]);
+    expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+    await expectApiSummaryClean(
+      packagePath: samplePkgDir,
+      customizer: customizer,
+    );
+
+    // A release bumps the constant and the dependency constraint; the golden
+    // still matches.
+    final libFile = File(p.join(samplePkgDir, 'lib', 'sample_pkg.dart'));
+    libFile.writeAsStringSync(
+      libFile.readAsStringSync().replaceFirst("'1.2.3'", "'1.2.4'"),
+    );
+    final pubspecFile = File(p.join(samplePkgDir, 'pubspec.yaml'));
+    pubspecFile.writeAsStringSync(
+      pubspecFile.readAsStringSync().replaceFirst('^1.0.0', '^1.1.0'),
+    );
+    final bumpedCheckRes = await runCli([
+      '-p',
+      samplePkgDir,
+      '--check',
+      ...flags,
+    ]);
+    expect(
+      bumpedCheckRes.exitCode,
+      equals(0),
+      reason: '${bumpedCheckRes.stderr}',
+    );
+    await expectApiSummaryClean(
+      packagePath: samplePkgDir,
+      customizer: customizer,
+    );
+
+    // A real API change fails, and the suggested command keeps both flags.
+    libFile.writeAsStringSync('${libFile.readAsStringSync()}void added() {}\n');
+    const remediation =
+        'dart run api_summary --omit-constant-values '
+        '--omit-dependency-constraints --write';
+    final staleCheckRes = await runCli([
+      '-p',
+      samplePkgDir,
+      '--check',
+      ...flags,
+    ]);
+    expect(staleCheckRes.exitCode, equals(1));
+    expect(staleCheckRes.stderr, contains(remediation));
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir, customizer: customizer),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          contains(remediation),
+        ),
+      ),
+    );
+  });
+
   test('expectApiSummaryClean and --check fail on lib/src/ non-public types '
       'unless allowNonPublicTypes is true', () async {
     final samplePkgDir = await _createSandboxPackage(
@@ -869,15 +954,22 @@ Future<String> _createSandboxPackage({
   Map<String, String> libFiles = const {
     'sample_pkg.dart': 'int add(int a, int b) => a + b;\n',
   },
+  // Only `meta` is resolvable in the sandbox's package config.
+  Map<String, String> dependencies = const {},
 }) async {
   final pkgDir = p.join(d.sandbox, 'pkg');
+  final dependenciesYaml = [
+    if (dependencies.isNotEmpty) 'dependencies:\n',
+    for (final MapEntry(:key, :value) in dependencies.entries)
+      '  $key: $value\n',
+  ].join();
   final metaLibUri = Isolate.resolvePackageUriSync(
     Uri.parse('package:meta/meta.dart'),
   );
   await d.dir('pkg', [
     d.file(
       'pubspec.yaml',
-      'name: $packageName\nenvironment:\n  sdk: ^3.12.0\n',
+      'name: $packageName\nenvironment:\n  sdk: ^3.12.0\n$dependenciesYaml',
     ),
     d.dir('.dart_tool', [
       d.file(
