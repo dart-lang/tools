@@ -1,5 +1,8 @@
 ## 0.6.1-wip
 
+- Invoke CMake directly in `buildMode: checkout` instead of depending on
+  `package:native_toolchain_cmake`, removing the last third-party dependencies.
+
 ## 0.6.0
 
 - **Breaking**: Update BoringSSL to
