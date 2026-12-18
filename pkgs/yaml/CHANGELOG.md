@@ -10,6 +10,10 @@
 * Speed up scanning deeply nested flow collections: the scanner no longer
   walks every open flow level for each token.
 * Avoid potential exponential time for comparing composite keys.
+* Load deeply nested collections and compute deep equality/hash codes
+  iteratively to avoid stack overflows.
+* Fix `deepEquals` on `YamlMap`s with collection keys, which also detects
+  duplicate mapping keys that are themselves maps containing collection keys.
 
 ## 3.1.4
 
