@@ -25,6 +25,31 @@ void main() {
       expect(document.querySelector('li:nth-child(3)')?.id, 'third');
       expect(document.querySelector('li:nth-child(4)'), isNull);
     });
+
+    test(':nth-last-child counts elements from the end', () {
+      final root = parseFragment(
+        '<span id="first"></span><b></b>text<!-- comment -->'
+        '<span id="last"></span>tail',
+      );
+      expect(root.querySelector('span:nth-last-child(1)')?.id, 'last');
+      expect(root.querySelectorAll(':nth-last-child(2)').single.localName, 'b');
+      expect(root.querySelector('span:nth-last-child(3)')?.id, 'first');
+      expect(root.querySelector(':nth-last-child(4)'), isNull);
+    });
+
+    test(':nth-of-type counts siblings of the same element type', () {
+      final root = Element.html(
+        '<div><a id="a"></a>text<!-- comment --><b id="b"></b>'
+        '<a id="c"></a><b id="d"></b></div>',
+      );
+      final svg = parseFragment('<svg><a id="svg-link"></a></svg>');
+      root.nodes.insert(0, svg.querySelector('a')!);
+
+      expect(root.querySelector('a:nth-of-type(1)')?.id, 'svg-link');
+      expect(root.querySelectorAll(':nth-of-type(2)').map((e) => e.id),
+          ['c', 'd']);
+      expect(root.querySelector('a:nth-of-type(3)'), isNull);
+    });
   });
 
   test(':nth-child scans siblings at most quadratically across a query', () {
