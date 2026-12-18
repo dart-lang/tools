@@ -2580,8 +2580,44 @@ class _Parser {
 
     // Gobble up everything until we hit our stop token.
     var stringValue = StringBuffer();
-    while (_peek() != stopToken && _peek() != TokenKind.END_OF_FILE) {
-      stringValue.write(_next().text);
+    var pendingBackslash = false;
+    while ((pendingBackslash || _peek() != stopToken) &&
+        _peek() != TokenKind.END_OF_FILE) {
+      var token = _next();
+      var text = token.text;
+
+      if (pendingBackslash && token.kind == stopToken) {
+        // The closing quote is escaped; keep it as string content without
+        // the escaping backslash.
+        stringValue.write(text);
+        pendingBackslash = false;
+        continue;
+      }
+
+      if (pendingBackslash) {
+        stringValue.write(r'\');
+      }
+
+      // If the preceding token ended with an unescaped backslash, `text[0]`
+      // is escaped by it and cannot start a new escape sequence.
+      var minIndex = pendingBackslash ? 1 : 0;
+      var trailingBackslashes = 0;
+      for (var i = text.length - 1;
+          i >= minIndex && text.codeUnitAt(i) == TokenChar.BACKSLASH;
+          i--) {
+        trailingBackslashes++;
+      }
+
+      if (trailingBackslashes.isOdd) {
+        stringValue.write(text.substring(0, text.length - 1));
+        pendingBackslash = true;
+      } else {
+        stringValue.write(text);
+        pendingBackslash = false;
+      }
+    }
+    if (pendingBackslash) {
+      stringValue.write(r'\');
     }
 
     tokenizer._inString = inString;
