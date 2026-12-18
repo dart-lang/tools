@@ -132,7 +132,12 @@ DEFINE_METHOD_FUNCTION(EC_GROUP, EC_group_p384) {
   ec_group_init_static_mont(&out->order, std::size(kP384Order), kP384Order,
                             kP384OrderRR, kP384OrderN0);
 
+#if !defined(OPENSSL_NO_ASM) && \
+    (defined(OPENSSL_X86_64) || defined(OPENSSL_AARCH64))
+  out->meth = EC_GFp_nistz384_method();
+#else
   out->meth = EC_GFp_mont_method();
+#endif
   out->generator.group = out;
   OPENSSL_memcpy(out->generator.raw.X.words, kP384MontGX, sizeof(kP384MontGX));
   OPENSSL_memcpy(out->generator.raw.Y.words, kP384MontGY, sizeof(kP384MontGY));
@@ -664,6 +669,11 @@ int EC_POINT_set_compressed_coordinates_GFp(const EC_GROUP *group,
   return 1;
 }
 
+void bssl::ec_point_add(const EC_GROUP *group, EC_JACOBIAN *r,
+                        const EC_JACOBIAN *a, const EC_JACOBIAN *b) {
+  group->meth->add(group, r, a, b);
+}
+
 int EC_POINT_add(const EC_GROUP *group, EC_POINT *r, const EC_POINT *a,
                  const EC_POINT *b, BN_CTX *ctx) {
   if (EC_GROUP_cmp(group, r->group, nullptr) != 0 ||
@@ -672,7 +682,7 @@ int EC_POINT_add(const EC_GROUP *group, EC_POINT *r, const EC_POINT *a,
     OPENSSL_PUT_ERROR(EC, EC_R_INCOMPATIBLE_OBJECTS);
     return 0;
   }
-  group->meth->add(group, &r->raw, &a->raw, &b->raw);
+  ec_point_add(group, &r->raw, &a->raw, &b->raw);
   return 1;
 }
 
@@ -768,7 +778,7 @@ int bssl::ec_point_mul_no_self_test(const EC_GROUP *group, EC_POINT *r,
     if (g_scalar == nullptr) {
       OPENSSL_memcpy(&r->raw, &tmp, sizeof(EC_JACOBIAN));
     } else {
-      group->meth->add(group, &r->raw, &r->raw, &tmp);
+      ec_point_add(group, &r->raw, &r->raw, &tmp);
     }
   }
 

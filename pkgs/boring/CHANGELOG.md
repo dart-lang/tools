@@ -1,4 +1,5 @@
 ## 0.6.1-wip
+- Update BoringSSL to [a6b31b98](https://boringssl.googlesource.com/boringssl/+/a6b31b98e6b8b0760021cfbfc6a4518965346ee8).
 
 ## 0.6.0
 
