@@ -7,6 +7,14 @@
   change (such as a version constant or sibling package constraints).
 - Include those flags in the command `expectApiSummaryClean` suggests for
   regenerating the golden file.
+- Track `isAbstract` on abstract instance methods, getters, and setters
+  (including the accessors of `abstract` fields), `isFactory` on factory
+  constructors, and the declaration `enumIndex` of enum constants on
+  `ApiExecutable`. All formats list enum constants first in declaration
+  order. Text summaries show `index: <n>`
+  only where private constants affect the visible indices. These changes make
+  adding abstract members to `base` classes and mixins, changing generative
+  constructors to factories, and reordering enum values visible in API diffs.
 
 ## 1.3.1
 

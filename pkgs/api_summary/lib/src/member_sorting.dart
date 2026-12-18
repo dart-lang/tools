@@ -29,6 +29,7 @@ List<ApiParameter> canonicalizeParameters(List<ApiParameter> parameters) {
 
 /// Element categorization used by [MemberSortKey].
 enum MemberCategory {
+  enumConstant,
   constructor,
   propertyAccessor,
   topLevelFunctionOrMethod,
@@ -43,12 +44,14 @@ final class MemberSortKey implements Comparable<MemberSortKey> {
   final MemberCategory category;
   final String name;
   final bool isSetter;
+  final int? enumIndex;
 
   MemberSortKey({
     required this.isInstanceMember,
     required this.category,
     required this.name,
     required this.isSetter,
+    this.enumIndex,
   });
 
   /// The canonical [MemberSortKey] for [element].
@@ -71,7 +74,9 @@ final class MemberSortKey implements Comparable<MemberSortKey> {
     ),
     ApiExecutable(:final kind, :final isStatic, :final name) => MemberSortKey(
       isInstanceMember: isInstance && !(isTopLevel || isStatic),
+      enumIndex: element.enumIndex,
       category: switch (kind) {
+        .getter when element.isEnumConstant => .enumConstant,
         .constructor => .constructor,
         .getter || .setter => .propertyAccessor,
         _ => .topLevelFunctionOrMethod,
@@ -98,6 +103,11 @@ final class MemberSortKey implements Comparable<MemberSortKey> {
     if (category.index.compareTo(other.category.index) case final value
         when value != 0) {
       return value;
+    }
+    if (category == MemberCategory.enumConstant) {
+      // Legacy summaries lack indices. Keep those constants in name order.
+      final order = (enumIndex ?? -1).compareTo(other.enumIndex ?? -1);
+      if (order != 0) return order;
     }
     if (category == MemberCategory.constructor &&
         other.category == MemberCategory.constructor) {

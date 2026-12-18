@@ -691,6 +691,25 @@ final class _ApiBuilder {
         variable is FieldElement && variable.isEnumConstant,
       _ => false,
     };
+
+    final enumIndex = switch (element) {
+      PropertyAccessorElement(:final FieldElement variable)
+          when variable.isEnumConstant =>
+        switch (variable.enclosingElement) {
+          EnumElement(:final constants) => constants.indexOf(variable),
+          _ => null,
+        },
+      _ => null,
+    };
+
+    final isAbstract = switch (element) {
+      PropertyAccessorElement(:final variable) =>
+        !element.isStatic &&
+            (element.isAbstract ||
+                (variable is FieldElement && variable.isAbstract)),
+      MethodElement() => !element.isStatic && element.isAbstract,
+      _ => false,
+    };
     return ApiExecutable(
       name: element.apiName,
       locationUri: element.library.uri.toString(),
@@ -724,6 +743,9 @@ final class _ApiBuilder {
             ),
       isDeprecated: _isDeprecated(element),
       isEnumConstant: isEnumConstant,
+      enumIndex: enumIndex == null || enumIndex < 0 ? null : enumIndex,
+      isAbstract: isAbstract,
+      isFactory: element is ConstructorElement && element.isFactory,
       facets: _extractFacets(element),
     );
   }
