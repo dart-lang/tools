@@ -1,4 +1,4 @@
-## 2.4.1-wip
+## 2.4.1
 
 - Align the hot loops in `BenchmarkBase.exercise` and `measureForImpl` with
   `@pragma('vm:align-loops')`, so that AOT results don't flip with unrelated
