@@ -20,6 +20,17 @@ void main() {
     expect(document.querySelector('DIV[TITLE]')?.localName, 'div');
   });
 
+  test('type and attribute names are case-sensitive in the null namespace', () {
+    final document = Document();
+    final div = document.createElementNS(null, 'div')
+      ..attributes['title'] = 'x';
+    document.nodes.add(div);
+
+    expect(document.querySelector('div[title]'), same(div));
+    expect(document.querySelector('DIV'), isNull);
+    expect(document.querySelector('div[TITLE]'), isNull);
+  });
+
   group('structural selectors', () {
     test(':root matches the document element, not detached elements', () {
       final document = parse('<!doctype html><body><div id="child"></div>');
