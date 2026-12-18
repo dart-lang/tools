@@ -9,7 +9,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/src/equality.dart';
-import 'package:yaml_edit/src/wrap.dart';
+import 'package:yaml_edit/yaml_edit.dart';
 
 import 'test_utils.dart';
 
@@ -368,6 +368,212 @@ void main() {
           collectionStyle: CollectionStyle.FLOW));
 
       expect(hashCode1, equals(hashCode2));
+    });
+  });
+
+  group('wrapAsCustomStyledYamlNode', () {
+    test('uses literal style for multiline strings and block style for parent',
+        () {
+      final doc = YamlEditor('');
+      final input = {
+        'title': 'Short string as title',
+        'description': [
+          'Multiple lines with lots of text',
+          'that really makes you want',
+          'the YAML to be written with literal strings',
+        ].join('\n'),
+      };
+
+      doc.update([], wrapAsCustomStyledYamlNode(input));
+
+      expect(
+        doc.toString(),
+        equals(
+          'title: Short string as title\n'
+          'description: |-\n'
+          '    Multiple lines with lots of text\n'
+          '    that really makes you want\n'
+          '    the YAML to be written with literal strings',
+        ),
+      );
+      expectYamlBuilderValue(doc, input);
+    });
+
+    test('uses block style for short map containing a multiline string', () {
+      final doc = YamlEditor('');
+      final input = {'note': 'line 1\nline 2'};
+
+      doc.update([], wrapAsCustomStyledYamlNode(input));
+
+      expect(
+        doc.toString(),
+        equals(
+          'note: |-\n'
+          '    line 1\n'
+          '    line 2',
+        ),
+      );
+      expectYamlBuilderValue(doc, input);
+    });
+
+    test('uses flow style for compact flat maps and lists', () {
+      final mapNode = wrapAsCustomStyledYamlNode({'a': 1, 'b': 'two'});
+      expect(mapNode, isA<YamlMap>());
+      expect((mapNode as YamlMap).style, equals(CollectionStyle.FLOW));
+
+      final listNode = wrapAsCustomStyledYamlNode([1, 'two', true, null]);
+      expect(listNode, isA<YamlList>());
+      expect((listNode as YamlList).style, equals(CollectionStyle.FLOW));
+
+      final doc = YamlEditor('');
+      doc.update([], listNode);
+      expect(doc.toString(), equals('[1, two, true, null]'));
+      expectYamlBuilderValue(doc, [1, 'two', true, null]);
+    });
+
+    test('uses block style for maps and lists of size 80 or more', () {
+      final longList = List.generate(20, (i) => 'item_$i');
+      final listNode = wrapAsCustomStyledYamlNode(longList) as YamlList;
+      expect(listNode.style, equals(CollectionStyle.BLOCK));
+
+      final longMap = {for (var i = 0; i < 10; i++) 'key_$i': 'value_$i'};
+      final mapNode = wrapAsCustomStyledYamlNode(longMap) as YamlMap;
+      expect(mapNode.style, equals(CollectionStyle.BLOCK));
+    });
+
+    test('uses block style for maps and lists containing nested collections',
+        () {
+      final doc = YamlEditor('');
+      final input = {
+        'nestedMap': {'a': 1},
+        'nestedList': [1, 2],
+      };
+
+      final wrapped = wrapAsCustomStyledYamlNode(input) as YamlMap;
+      expect(wrapped.style, equals(CollectionStyle.BLOCK));
+      expect(
+        (wrapped.nodes.values.first as YamlMap).style,
+        equals(CollectionStyle.FLOW),
+      );
+      expect(
+        (wrapped.nodes.values.last as YamlList).style,
+        equals(CollectionStyle.FLOW),
+      );
+
+      doc.update([], wrapped);
+      expect(
+        doc.toString(),
+        equals(
+          'nestedMap: {a: 1}\n'
+          'nestedList: [1, 2]',
+        ),
+      );
+      expectYamlBuilderValue(doc, input);
+    });
+
+    test('selects scalar styles for folded, plain, and quoted strings', () {
+      final longLine = 'a' * 81;
+      final folded = wrapAsCustomStyledYamlNode(longLine) as YamlScalar;
+      expect(folded.style, equals(ScalarStyle.FOLDED));
+
+      final plain = wrapAsCustomStyledYamlNode('hello') as YamlScalar;
+      expect(plain.style, equals(ScalarStyle.PLAIN));
+
+      final singleQuoted = wrapAsCustomStyledYamlNode('say "hi"') as YamlScalar;
+      expect(singleQuoted.style, equals(ScalarStyle.SINGLE_QUOTED));
+
+      final doubleQuoted =
+          wrapAsCustomStyledYamlNode("it's fine") as YamlScalar;
+      expect(doubleQuoted.style, equals(ScalarStyle.DOUBLE_QUOTED));
+
+      final bothQuotes =
+          wrapAsCustomStyledYamlNode('it\'s "fine"') as YamlScalar;
+      expect(bothQuotes.style, equals(ScalarStyle.DOUBLE_QUOTED));
+    });
+
+    test('switches collections to flow style at or beyond maxBlockDepth', () {
+      Object nested = {'leaf': 'value'};
+      for (var i = 0; i < 18; i++) {
+        nested = {'level': nested};
+      }
+
+      var current = wrapAsCustomStyledYamlNode(nested) as YamlMap;
+      for (var depth = 0; depth < 16; depth++) {
+        expect(
+          current.style,
+          equals(CollectionStyle.BLOCK),
+          reason: 'expected block style at depth $depth',
+        );
+        current = current.nodes.values.first as YamlMap;
+      }
+      expect(current.style, equals(CollectionStyle.FLOW));
+
+      final shallowCut = wrapAsCustomStyledYamlNode(
+        {
+          'a': {
+            'b': {'c': 1},
+          },
+        },
+        maxBlockDepth: 1,
+      ) as YamlMap;
+      expect(shallowCut.style, equals(CollectionStyle.BLOCK));
+      final child = shallowCut.nodes.values.first as YamlMap;
+      expect(child.style, equals(CollectionStyle.FLOW));
+    });
+
+    test('passes accurate depth and values to custom style callbacks', () {
+      final mapDepths = <int>[];
+      final listDepths = <int>[];
+      final stringDepths = <String, int>{};
+
+      final wrapped = wrapAsCustomStyledYamlNode(
+        {
+          'items': ['alpha'],
+        },
+        styleMap: (map, depth) {
+          mapDepths.add(depth);
+          return CollectionStyle.FLOW;
+        },
+        styleList: (list, depth) {
+          listDepths.add(depth);
+          return CollectionStyle.BLOCK;
+        },
+        styleString: (string, depth) {
+          stringDepths[string] = depth;
+          return ScalarStyle.DOUBLE_QUOTED;
+        },
+      ) as YamlMap;
+
+      expect(mapDepths, equals([0]));
+      expect(listDepths, equals([1]));
+      expect(stringDepths, equals({'items': 1, 'alpha': 2}));
+      expect(wrapped.style, equals(CollectionStyle.FLOW));
+      final items = wrapped.nodes.values.first as YamlList;
+      expect(items.style, equals(CollectionStyle.BLOCK));
+      expect(
+        (items.nodes.first as YamlScalar).style,
+        equals(ScalarStyle.DOUBLE_QUOTED),
+      );
+    });
+
+    test('preserves existing YamlNode instances and validates scalars', () {
+      final customScalar =
+          wrapAsYamlNode('custom', scalarStyle: ScalarStyle.DOUBLE_QUOTED);
+      final wrapped =
+          wrapAsCustomStyledYamlNode({'key': customScalar}) as YamlMap;
+      expect(wrapped.nodes.values.first, same(customScalar));
+
+      final multilineScalar =
+          wrapAsYamlNode('line 1\nline 2', scalarStyle: ScalarStyle.LITERAL);
+      final wrappedMultiline =
+          wrapAsCustomStyledYamlNode({'note': multilineScalar}) as YamlMap;
+      expect(wrappedMultiline.style, equals(CollectionStyle.BLOCK));
+      expect(wrappedMultiline.nodes.values.first, same(multilineScalar));
+
+      expect(
+        () => wrapAsCustomStyledYamlNode(Object()),
+        throwsArgumentError,
+      );
     });
   });
 }
