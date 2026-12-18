@@ -1,5 +1,7 @@
-## 1.1.1-wip
+## 1.2.0-wip
 
+* Adds `AnsiCode.rgb` and `AnsiCode.backgroundRgb` for 24-bit RGB foreground
+  and background colors. Composite codes return `-1` for `AnsiCode.code`.
 * Makes `AnsiCode.toString()` return `AnsiCode.escape`, so the code can be
   embedded in strings directly like `"a ${red}red${resetAll} word"`.
 * Makes `AnsiCodeType` an `enum`.
@@ -8,7 +10,7 @@
     `AnsiCodeType.<name>`.
 * Makes the `wrapWith` use the reset codes for the Ansi _style_ codes used,
   instead of always using `resetAll`. If any color is included, it still uses
-  `resetAll.
+  `resetAll`.
   _May affect code that relied on `wrapWith` resetting more than its own
   styles._
 
