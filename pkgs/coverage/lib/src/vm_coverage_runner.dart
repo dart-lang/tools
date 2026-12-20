@@ -11,12 +11,18 @@ import 'util.dart';
 const _connectTimeout = Duration(seconds: 10);
 const _earlyExitCollectTimeout = Duration(seconds: 3);
 const _nonZeroExitCollectGrace = Duration(seconds: 1);
-const _exitAfterCollectTimeout = Duration(seconds: 3);
+const _exitAfterCollectTimeout = Duration(seconds: 10);
 const _sigkillGraceTimeout = Duration(seconds: 2);
 const _streamDrainTimeout = Duration(seconds: 3);
 
 const _earlyExitZeroMessage =
     'Process exited with code 0 before coverage could be collected.';
+
+final _exitAfterCollectTimeoutMessage =
+    'Process did not exit within ${_exitAfterCollectTimeout.inSeconds}s after '
+    'coverage was collected, so it was killed. This usually means the tests '
+    'left something running, such as an isolate, a timer, an open socket or '
+    'an unclosed stream.';
 
 final _devToolsBannerRegExp = RegExp(
   r'^The Dart DevTools debugger and profiler\b.* is available at: ',
@@ -167,17 +173,19 @@ Future<_CollectionOutcome> _collectAndAwaitExit({
     );
   }
 
+  var timedOutWaitingForExit = false;
   final exitCode = await exitCodeFuture.timeout(
     _exitAfterCollectTimeout,
     onTimeout: () async {
+      timedOutWaitingForExit = true;
       await _terminateProcess(process, exitCodeFuture);
-      return 0;
+      return 1;
     },
   );
   return (
     exitCode: exitCode,
     coverage: collected as Map<String, dynamic>,
-    diagnostic: null,
+    diagnostic: timedOutWaitingForExit ? _exitAfterCollectTimeoutMessage : null,
   );
 }
 
