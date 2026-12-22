@@ -266,6 +266,7 @@ set(crypto_sources_apple_aarch64
   ${BORINGSSL_ROOT}gen/bcm/ghashv8-armv8-apple.S
   ${BORINGSSL_ROOT}gen/bcm/p256-armv8-asm-apple.S
   ${BORINGSSL_ROOT}gen/bcm/p256_beeu-armv8-asm-apple.S
+  ${BORINGSSL_ROOT}gen/bcm/p384-armv8-asm-apple.S
   ${BORINGSSL_ROOT}gen/bcm/sha1-armv8-apple.S
   ${BORINGSSL_ROOT}gen/bcm/sha256-armv8-apple.S
   ${BORINGSSL_ROOT}gen/bcm/sha512-armv8-apple.S
@@ -299,6 +300,7 @@ set(crypto_sources_apple_x86_64
   ${BORINGSSL_ROOT}gen/bcm/ghash-x86_64-apple.S
   ${BORINGSSL_ROOT}gen/bcm/p256-x86_64-asm-apple.S
   ${BORINGSSL_ROOT}gen/bcm/p256_beeu-x86_64-asm-apple.S
+  ${BORINGSSL_ROOT}gen/bcm/p384-x86_64-asm-apple.S
   ${BORINGSSL_ROOT}gen/bcm/rdrand-x86_64-apple.S
   ${BORINGSSL_ROOT}gen/bcm/rsaz-avx2-apple.S
   ${BORINGSSL_ROOT}gen/bcm/sha1-x86_64-apple.S
@@ -328,6 +330,7 @@ set(crypto_sources_linux_aarch64
   ${BORINGSSL_ROOT}gen/bcm/ghashv8-armv8-linux.S
   ${BORINGSSL_ROOT}gen/bcm/p256-armv8-asm-linux.S
   ${BORINGSSL_ROOT}gen/bcm/p256_beeu-armv8-asm-linux.S
+  ${BORINGSSL_ROOT}gen/bcm/p384-armv8-asm-linux.S
   ${BORINGSSL_ROOT}gen/bcm/sha1-armv8-linux.S
   ${BORINGSSL_ROOT}gen/bcm/sha256-armv8-linux.S
   ${BORINGSSL_ROOT}gen/bcm/sha512-armv8-linux.S
@@ -378,6 +381,7 @@ set(crypto_sources_linux_x86_64
   ${BORINGSSL_ROOT}gen/bcm/ghash-x86_64-linux.S
   ${BORINGSSL_ROOT}gen/bcm/p256-x86_64-asm-linux.S
   ${BORINGSSL_ROOT}gen/bcm/p256_beeu-x86_64-asm-linux.S
+  ${BORINGSSL_ROOT}gen/bcm/p384-x86_64-asm-linux.S
   ${BORINGSSL_ROOT}gen/bcm/rdrand-x86_64-linux.S
   ${BORINGSSL_ROOT}gen/bcm/rsaz-avx2-linux.S
   ${BORINGSSL_ROOT}gen/bcm/sha1-x86_64-linux.S
@@ -407,6 +411,7 @@ set(crypto_sources_win_aarch64
   ${BORINGSSL_ROOT}gen/bcm/ghashv8-armv8-win.S
   ${BORINGSSL_ROOT}gen/bcm/p256-armv8-asm-win.S
   ${BORINGSSL_ROOT}gen/bcm/p256_beeu-armv8-asm-win.S
+  ${BORINGSSL_ROOT}gen/bcm/p384-armv8-asm-win.S
   ${BORINGSSL_ROOT}gen/bcm/sha1-armv8-win.S
   ${BORINGSSL_ROOT}gen/bcm/sha256-armv8-win.S
   ${BORINGSSL_ROOT}gen/bcm/sha512-armv8-win.S
@@ -440,6 +445,7 @@ set(crypto_sources_win_x86_64
   ${BORINGSSL_ROOT}gen/bcm/ghash-x86_64-win.asm
   ${BORINGSSL_ROOT}gen/bcm/p256-x86_64-asm-win.asm
   ${BORINGSSL_ROOT}gen/bcm/p256_beeu-x86_64-asm-win.asm
+  ${BORINGSSL_ROOT}gen/bcm/p384-x86_64-asm-win.asm
   ${BORINGSSL_ROOT}gen/bcm/rdrand-x86_64-win.asm
   ${BORINGSSL_ROOT}gen/bcm/rsaz-avx2-win.asm
   ${BORINGSSL_ROOT}gen/bcm/sha1-x86_64-win.asm
