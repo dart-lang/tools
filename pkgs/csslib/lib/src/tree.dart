@@ -273,7 +273,7 @@ class AttributeSelector extends SimpleSelector {
       if (value is Identifier) {
         return value.toString();
       } else {
-        return '"$value"';
+        return '"${_escapeDoubleQuotes(value.toString())}"';
       }
     } else {
       return '';
@@ -292,6 +292,25 @@ class AttributeSelector extends SimpleSelector {
 
   @override
   String toString() => '[$name${matchOperator()}${valueToString()}]';
+}
+
+/// Escapes unescaped double quotes in [text] for use in a double-quoted CSS
+/// string. Quotes already preceded by an odd number of backslashes are already
+/// escaped and are preserved as-is.
+String _escapeDoubleQuotes(String text) {
+  StringBuffer? result;
+  var escaped = false;
+  for (var i = 0; i < text.length; i++) {
+    final code = text.codeUnitAt(i);
+    if (code == 34 /*'"'*/ && !escaped) {
+      result ??= StringBuffer(text.substring(0, i));
+      result.write(r'\"');
+    } else {
+      result?.writeCharCode(code);
+    }
+    escaped = code == 92 /*'\'*/ && !escaped;
+  }
+  return result == null ? text : result.toString();
 }
 
 // #id
