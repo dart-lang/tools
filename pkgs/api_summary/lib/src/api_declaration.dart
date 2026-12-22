@@ -475,6 +475,20 @@ final class ApiExecutable extends ApiDeclaration {
   /// Whether this executable represents an enum constant.
   final bool isEnumConstant;
 
+  /// The position of the enum constant in the enum declaration (its `index`),
+  /// if this executable represents an enum constant.
+  ///
+  /// Enum constants are sorted by name in the summary, so this is the only
+  /// way to detect a reordering of enum values.
+  final int? enumIndex;
+
+  /// Whether this executable is an abstract instance method, getter, or
+  /// setter (including the accessors of `abstract` fields).
+  final bool isAbstract;
+
+  /// Whether this executable is a `factory` constructor.
+  final bool isFactory;
+
   final bool isStatic;
 
   /// The canonical string representation of the constant value of a `const`
@@ -492,6 +506,9 @@ final class ApiExecutable extends ApiDeclaration {
     required this.isStatic,
     this.isConst = false,
     this.isEnumConstant = false,
+    this.enumIndex,
+    this.isAbstract = false,
+    this.isFactory = false,
     this.constantValue,
     super.isDeprecated,
     super.facets,
@@ -511,6 +528,9 @@ final class ApiExecutable extends ApiDeclaration {
     isConst: json['isConst'] as bool? ?? false,
     isDeprecated: json['isDeprecated'] as bool? ?? false,
     isEnumConstant: json['isEnumConstant'] as bool? ?? false,
+    enumIndex: json['enumIndex'] as int?,
+    isAbstract: json['isAbstract'] as bool? ?? false,
+    isFactory: json['isFactory'] as bool? ?? false,
     constantValue: json['constantValue'] as String?,
     facets: parseList(json, 'facets', ApiFacet.fromJson),
   );
@@ -532,6 +552,9 @@ final class ApiExecutable extends ApiDeclaration {
     if (constantValue != null) 'constantValue': constantValue,
     if (isDeprecated) 'isDeprecated': isDeprecated,
     if (isEnumConstant) 'isEnumConstant': isEnumConstant,
+    if (enumIndex != null) 'enumIndex': enumIndex,
+    if (isAbstract) 'isAbstract': isAbstract,
+    if (isFactory) 'isFactory': isFactory,
     if (isStatic) 'isStatic': isStatic,
     if (facets.isNotEmpty) 'facets': facets.map((e) => e.toJson()).toList(),
   };
