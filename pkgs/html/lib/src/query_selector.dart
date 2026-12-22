@@ -9,7 +9,7 @@ import 'package:csslib/parser.dart';
 import 'package:csslib/visitor.dart';
 
 import '../dom.dart';
-import 'constants.dart' show isWhitespaceCC;
+import 'constants.dart' show AsciiUpperToLower, Namespaces, isWhitespaceCC;
 import 'css_class_set.dart' show hasHtmlClassToken;
 
 Element? querySelector(Node node, String selector) =>
@@ -293,9 +293,14 @@ class SelectorEvaluator extends Visitor {
     throw _unimplemented(node);
   }
 
+  // Only HTML elements use ASCII case-insensitive type and attribute names.
+  String _selectorName(String name) => _element!.namespaceUri == Namespaces.html
+      ? name.toAsciiLowerCase()
+      : name;
+
   @override
   bool visitElementSelector(ElementSelector node) =>
-      node.isWildcard || _element!.localName == node.name.toLowerCase();
+      node.isWildcard || _element!.localName == _selectorName(node.name);
 
   @override
   bool visitIdSelector(IdSelector node) => _element!.id == node.name;
@@ -317,7 +322,7 @@ class SelectorEvaluator extends Visitor {
   @override
   bool visitAttributeSelector(AttributeSelector node) {
     // Match name first
-    final value = _element!.attributes[node.name.toLowerCase()];
+    final value = _element!.attributes[_selectorName(node.name)];
     if (value == null) return false;
 
     if (node.operatorKind == TokenKind.NO_MATCH) return true;
