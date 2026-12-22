@@ -62,6 +62,7 @@ void main() {
 
       expect((scalar as YamlScalar).style, equals(ScalarStyle.ANY));
       expect(scalar.value, equals('foo'));
+      expect(scalar.toString(), equals('foo'));
     });
 
     test('wraps scalars with style', () {
@@ -95,6 +96,14 @@ void main() {
       expect((list as YamlList).style, equals(CollectionStyle.ANY));
       expect(list[0].style, equals(CollectionStyle.ANY));
       expect(list[1].style, equals(CollectionStyle.ANY));
+    });
+
+    test('wrapped lists reject replacement and resizing', () {
+      final list = wrapAsYamlNode(['a', 'b']) as YamlList;
+
+      expect(() => list[0] = 'c', throwsUnsupportedError);
+      expect(() => list.length = 1, throwsUnsupportedError);
+      expect(list, equals(['a', 'b']));
     });
 
     test('wraps lists with collectionStyle', () {
