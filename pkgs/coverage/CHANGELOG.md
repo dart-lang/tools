@@ -3,6 +3,10 @@
 - Add an experimental `coverage:agentic_coverage` script
   (`dart run coverage:agentic_coverage`) to run tests with line coverage and
   emit a compact JSON coverage report with per-file uncovered line ranges.
+- `test_with_coverage` and `agentic_coverage` now fail with exit code 1 and a
+  diagnostic when the test process doesn't exit after coverage collection,
+  instead of killing it and exiting 0. The wait before killing the process is
+  raised from 3s to 10s.
 
 ## 1.16.2
 
