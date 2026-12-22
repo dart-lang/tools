@@ -1,5 +1,9 @@
 ## 5.0.7-wip
 
+* Fix `LocalProcessManager.start`, `run`, and `runSync` to preserve
+  `ProcessPackageExecutableNotFoundException` instead of re-wrapping it as
+  `ProcessPackageException`.
+
 ## 5.0.6
 
 * Add an example app.
