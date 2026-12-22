@@ -253,6 +253,17 @@ class _ListTreeNode {
         sequence.nodes.length == 1 && sequence.nodes.first is LiteralNode);
   }
 
+  // Directory listings never include "." or "..". Traverse these literal
+  // segments directly even when ordinary names need case-insensitive matching.
+  bool get _canTraverseDirectly {
+    if (!_isIntermediate) return false;
+    return _caseSensitive ||
+        children!.keys.every((sequence) {
+          final text = (sequence.nodes.single as LiteralNode).text;
+          return text == '.' || text == '..';
+        });
+  }
+
   /// Returns whether listing this node might return overlapping results.
   bool get canOverlap {
     // A recusive node can never overlap with itself, because it will only ever
@@ -326,7 +337,7 @@ class _ListTreeNode {
 
     // Don't spawn extra [Directory.list] calls when we already know exactly
     // which subdirectories we're interested in.
-    if (_isIntermediate && _caseSensitive) {
+    if (_canTraverseDirectly) {
       var resultGroup = StreamGroup<FileSystemEntity>();
       children!.forEach((sequence, child) {
         resultGroup.add(child.list(
@@ -416,7 +427,7 @@ class _ListTreeNode {
 
     // Don't spawn extra [Directory.listSync] calls when we already know exactly
     // which subdirectories we're interested in.
-    if (_isIntermediate && _caseSensitive) {
+    if (_canTraverseDirectly) {
       return children!.entries.expand((entry) {
         var sequence = entry.key;
         var child = entry.value;
