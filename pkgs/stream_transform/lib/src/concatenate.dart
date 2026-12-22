@@ -81,21 +81,45 @@ extension Concatenate<T> on Stream<T> {
 
   /// Emits [initial] before any values or errors from the this stream.
   ///
-  /// If this stream is a broadcast stream the result will be as well.
-  /// If this stream is a broadcast stream, the returned stream will only
-  /// contain events of this stream that are emitted after the [initial] value
-  /// has been emitted on the returned stream.
-  Stream<T> startWith(T initial) =>
-      startWithStream(Future.value(initial).asStream());
+  /// If this stream is a broadcast stream the result can be listened to
+  /// multiple times and reports [Stream.isBroadcast] as true, but each listener
+  /// gets its own sequence of events: [initial], followed by the events this
+  /// stream emits from the moment that listener started listening.
+  ///
+  /// Unlike a typical broadcast stream, canceling and listening again is not
+  /// the same as ignoring the events in between. The new subscription receives
+  /// [initial] again.
+  Stream<T> startWith(T initial) => isBroadcast
+      ? _startWithBroadcast([initial])
+      : startWithStream(Future.value(initial).asStream());
 
   /// Emits all values in [initial] before any values or errors from this
   /// stream.
   ///
-  /// If this stream is a broadcast stream the result will be as well.
-  /// If this stream is a broadcast stream it will miss any events which
-  /// occur before the initial values are all emitted.
-  Stream<T> startWithMany(Iterable<T> initial) =>
-      startWithStream(Stream.fromIterable(initial));
+  /// If this stream is a broadcast stream the result can be listened to
+  /// multiple times and reports [Stream.isBroadcast] as true, but each listener
+  /// gets its own sequence of events: the values of [initial], followed by the
+  /// events this stream emits from the moment that listener started listening.
+  /// [initial] is iterated once for each listener.
+  ///
+  /// Unlike a typical broadcast stream, canceling and listening again is not
+  /// the same as ignoring the events in between. The new subscription receives
+  /// the values of [initial] again.
+  Stream<T> startWithMany(Iterable<T> initial) => isBroadcast
+      ? _startWithBroadcast(initial)
+      : startWithStream(Stream.fromIterable(initial));
+
+  Stream<T> _startWithBroadcast(Iterable<T> initial) =>
+      Stream<T>.multi((controller) {
+        // `add` delivers asynchronously, so source events delivered with
+        // `addSync` below stay queued behind the initial values.
+        for (var value in initial) {
+          controller.add(value);
+        }
+        final subscription = listen(controller.addSync,
+            onError: controller.addErrorSync, onDone: controller.closeSync);
+        controller.onCancel = subscription.cancel;
+      }, isBroadcast: true);
 
   /// Emits all values and errors in [initial] before any values or errors from
   /// this stream.
