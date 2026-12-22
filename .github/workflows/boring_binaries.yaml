@@ -22,6 +22,7 @@ on:
     paths:
       - '.github/actions/setup-nasm/**'
       - '.github/workflows/boring_binaries.yaml'
+      - 'pkgs/boring/lib/src/hook_helpers/cmake.dart'
       - 'pkgs/boring/src/**'
       - 'pkgs/boring/third_party/boringssl/**'
       - 'pkgs/boring/tool/REVISION'
@@ -31,6 +32,7 @@ on:
     paths:
       - '.github/actions/setup-nasm/**'
       - '.github/workflows/boring_binaries.yaml'
+      - 'pkgs/boring/lib/src/hook_helpers/cmake.dart'
       - 'pkgs/boring/src/**'
       - 'pkgs/boring/tool/precompile_binaries.dart'
   workflow_dispatch:
@@ -60,7 +62,7 @@ jobs:
         # `max-glibc` and `min-os` are the ABI floors that the libraries are
         # checked against below. Keep `min-os` in sync with
         # `macOSDeploymentTargets` and `iOSDeploymentTarget` in
-        # tool/precompile_binaries.dart.
+        # lib/src/hook_helpers/cmake.dart.
         include:
           # The oldest available Ubuntu, so the libraries only require glibc
           # 2.35.
@@ -170,7 +172,7 @@ jobs:
           minos="$(otool -l bin/*.dylib | awk '/minos/ {print $2}' | sort -u)"
           echo "Minimum $TARGET_OS version: $minos (expected: $MIN_OS)"
           if [ "$minos" != "$MIN_OS" ]; then
-            echo "::error::The library requires $TARGET_OS '$minos' instead of $MIN_OS. Check the deployment targets in tool/precompile_binaries.dart."
+            echo "::error::The library requires $TARGET_OS '$minos' instead of $MIN_OS. Check the deployment targets in lib/src/hook_helpers/cmake.dart."
             exit 1
           fi
       - name: Check the ABI of the dynamic library (Android)

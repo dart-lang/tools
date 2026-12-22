@@ -6,11 +6,16 @@ import 'dart:io';
 
 import 'package:boring/src/hook_helpers/build_options.dart'
     show BuildModeEnum, BuildOptions;
+import 'package:boring/src/hook_helpers/cmake.dart'
+    show
+        CmakeBuildException,
+        buildBoringSslWithCmake,
+        findAndroidNdk,
+        formatAppleVersion;
 import 'package:boring/src/hook_helpers/fetch.dart' show fetchPrebuiltLibrary;
 import 'package:boring/src/hook_helpers/targets.dart' show libraryFileName;
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
-import 'package:native_toolchain_cmake/native_toolchain_cmake.dart';
 
 const _assetName = 'boring.dart';
 
@@ -102,28 +107,43 @@ Future<void> _buildLocalCMake(
   required bool static,
 }) async {
   final packageRoot = input.packageRoot;
+  final buildDir = input.outputDirectory.resolve('cmake-build/');
   final installDir = input.outputDirectory.resolve('install/');
   final sourceDir = packageRoot.resolve('src/');
-  final targetOS = input.config.code.targetOS;
-  final targetArch = input.config.code.targetArchitecture;
-
+  final code = input.config.code;
+  final targetOS = code.targetOS;
+  final targetArch = code.targetArchitecture;
+  final iosSdk = targetOS == OS.iOS ? code.iOS.targetSdk : null;
   stdout.writeln(
     'boring: building native asset with CMake for $targetOS-$targetArch.',
   );
 
   // Installs both the dynamic and the static library, see src/CMakeLists.txt.
-  final builder = CMakeBuilder.create(
-    name: 'bssl_dart',
-    sourceDir: sourceDir,
-    defines: {
-      'CMAKE_BUILD_TYPE': 'Release',
-      'CMAKE_INSTALL_PREFIX': installDir.toFilePath(),
-    },
-    targets: ['install'],
-    parallelUseAllProcessors: true,
-  );
-
-  await builder.run(input: input, output: output);
+  try {
+    final androidNdk = targetOS == OS.android
+        ? findAndroidNdk(compiler: code.cCompiler?.compiler)
+        : null;
+    await buildBoringSslWithCmake(
+      sourceDir: sourceDir,
+      buildDir: buildDir,
+      installDir: installDir,
+      targetOS: targetOS,
+      targetArch: targetArch,
+      iosSdk: iosSdk,
+      macOSDeploymentTarget: targetOS == OS.macOS
+          ? formatAppleVersion(code.macOS.deploymentVersion)
+          : null,
+      iOSDeploymentTargetValue: targetOS == OS.iOS
+          ? formatAppleVersion(code.iOS.deploymentVersion)
+          : null,
+      androidTargetNdkApi: targetOS == OS.android
+          ? code.android.targetNdkApi
+          : null,
+      androidNdk: androidNdk,
+    );
+  } on CmakeBuildException catch (e) {
+    throw BuildError(message: e.message);
+  }
 
   final fileName = libraryFileName(targetOS, static: static);
   final library = installDir.resolve(fileName);
