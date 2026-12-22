@@ -485,11 +485,16 @@ class _PlainTextSyntax extends TextSyntax {
       (char >= 0x61 && char <= 0x7A);
 }
 
-/// Scan state that inline syntaxes keep per parse to avoid rescanning input
+/// Scan state that inline syntaxes read, for example to avoid rescanning input
 /// they have already rejected.
 extension InlineParserScanState on InlineParser {
   /// The last positions of the closers an inline HTML construct can end with.
   HtmlClosers get htmlClosers => _htmlClosers ??= HtmlClosers(source);
+
+  /// Whether a `[` or `![` has been opened and not yet closed by a `]`, that
+  /// is, whether the current position may be inside the text of a link or
+  /// image.
+  bool get isInBracket => _topBracket != null;
 }
 
 /// The last index of each closer that an inline HTML construct can end with,
