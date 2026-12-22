@@ -36,6 +36,33 @@ void main() {
       expect(formattedCoverage.packagePath, defaults.packageDirectory);
     });
 
+    test('include uncovered defaults to lib/src', () async {
+      expect(
+        format_coverage
+            .parseArgs(formatCoverageArgs, defaults)
+            .includeUncovered,
+        ['**/lib/src/**'],
+      );
+      final testCoverage = await test_with_coverage.parseArgs([], defaults);
+      expect(testCoverage.includeUncovered, ['**/lib/src/**']);
+    });
+
+    test('include uncovered takes a list of globs', () async {
+      final args = [
+        '--include-uncovered=a/{src,bin}/**',
+        '--include-uncovered=b/*.dart',
+      ];
+      expect(
+        format_coverage.parseArgs([
+          ...formatCoverageArgs,
+          ...args,
+        ], defaults).includeUncovered,
+        ['a/{src,bin}/**', 'b/*.dart'],
+      );
+      final testCoverage = await test_with_coverage.parseArgs(args, defaults);
+      expect(testCoverage.includeUncovered, ['a/{src,bin}/**', 'b/*.dart']);
+    });
+
     test('test with coverage', () async {
       final testCoverage = await test_with_coverage.parseArgs([], defaults);
 

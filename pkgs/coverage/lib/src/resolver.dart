@@ -11,15 +11,17 @@ import 'package:path/path.dart' as p;
 class Resolver {
   @Deprecated('Use Resolver.create')
   Resolver({this.packagesPath, this.sdkRoot})
-    : _packages = packagesPath != null ? _parsePackages(packagesPath) : null,
+    : _packageConfig = packagesPath != null
+          ? _parsePackages(packagesPath)
+          : null,
       packagePath = null;
 
   Resolver._({
     this.packagesPath,
     this.packagePath,
     this.sdkRoot,
-    Map<String, Uri>? packages,
-  }) : _packages = packages;
+    PackageConfig? packageConfig,
+  }) : _packageConfig = packageConfig;
 
   static Future<Resolver> create({
     String? packagesPath,
@@ -30,9 +32,11 @@ class Resolver {
       packagesPath: packagesPath,
       packagePath: packagePath,
       sdkRoot: sdkRoot,
-      packages: packagesPath != null
+      packageConfig: packagesPath != null
           ? _parsePackages(packagesPath)
-          : (packagePath != null ? await _parsePackage(packagePath) : null),
+          : (packagePath != null
+                ? await findPackageConfig(Directory(packagePath))
+                : null),
     );
   }
 
@@ -40,7 +44,19 @@ class Resolver {
   final String? packagePath;
   final String? sdkRoot;
   final List<String> failed = [];
-  final Map<String, Uri>? _packages;
+  final PackageConfig? _packageConfig;
+
+  late final Map<String, Uri>? _packages = switch (_packageConfig) {
+    null => null,
+    final config => {
+      for (final package in config.packages)
+        package.name: package.packageUriRoot,
+    },
+  };
+
+  /// Whether [resolve] returns paths on disk, which `findUncoveredFiles` needs
+  /// to tell which files were loaded.
+  bool get supportsUncoveredFiles => true;
 
   /// Returns the absolute path wrt. to the given environment or null, if the
   /// import could not be resolved.
@@ -132,16 +148,7 @@ class Resolver {
       ...?_packages?.values.map(p.fromUri),
       Directory.current.path,
     ];
-    final knownRoots = <String>[];
-    for (final root in roots) {
-      final fallback = p.normalize(p.absolute(root));
-      try {
-        knownRoots.add(resolveSymbolicLinks(root) ?? fallback);
-      } on FileSystemException {
-        knownRoots.add(fallback);
-      }
-    }
-    return knownRoots;
+    return [for (final root in roots) realPath(root)];
   }
 
   bool _isWithinKnownRoots(String path) {
@@ -152,24 +159,10 @@ class Resolver {
     );
   }
 
-  static Map<String, Uri> _parsePackages(String packagesPath) {
+  static PackageConfig _parsePackages(String packagesPath) {
     final content = File(packagesPath).readAsStringSync();
     final packagesUri = p.toUri(packagesPath);
-    final parsed = PackageConfig.parseString(
-      content,
-      Uri.base.resolveUri(packagesUri),
-    );
-    return {
-      for (var package in parsed.packages) package.name: package.packageUriRoot,
-    };
-  }
-
-  static Future<Map<String, Uri>?> _parsePackage(String packagePath) async {
-    final parsed = await findPackageConfig(Directory(packagePath));
-    if (parsed == null) return null;
-    return {
-      for (var package in parsed.packages) package.name: package.packageUriRoot,
-    };
+    return PackageConfig.parseString(content, Uri.base.resolveUri(packagesUri));
   }
 }
 
@@ -193,6 +186,26 @@ extension ResolverPackageUri on Resolver {
   }
 }
 
+extension ResolverRealPaths on Resolver {
+  /// Returns [path] with its symbolic links resolved, or as a normalized
+  /// absolute path if they can't be resolved.
+  String realPath(String path) {
+    final absolute = p.normalize(p.absolute(path));
+    try {
+      return resolveSymbolicLinks(absolute) ?? absolute;
+    } on FileSystemException {
+      return absolute;
+    }
+  }
+
+  /// The names of the known packages, keyed by the real path of their root
+  /// directory.
+  Map<String, String> packageNamesByRoot() => {
+    for (final package in _packageConfig?.packages ?? const <Package>[])
+      realPath(p.fromUri(package.root)): package.name,
+  };
+}
+
 /// Bazel URI resolver.
 class BazelResolver extends Resolver {
   /// Creates a Bazel resolver with the specified workspace path, if any.
@@ -201,6 +214,11 @@ class BazelResolver extends Resolver {
 
   final String workspacePath;
   final String _workspace;
+
+  /// Sources resolve to workspace-relative paths, which can't be compared with
+  /// the files found on disk.
+  @override
+  bool get supportsUncoveredFiles => false;
 
   static String _normalizeWorkspace(String workspacePath) {
     final parts = p.posix

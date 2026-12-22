@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import 'hitmap.dart';
 import 'resolver.dart';
+import 'uncovered.dart';
 
 @Deprecated('Migrate to FileHitMapsFormatter')
 abstract class Formatter {
@@ -84,31 +85,34 @@ extension FileHitMapsFormatter on Map<String, HitMap> {
   /// If [reportOn] is provided, coverage report output is limited to files
   /// prefixed with one of the paths included. If [basePath] is provided, paths
   /// are reported relative to that path.
+  ///
+  /// Files that were never loaded are missing from the hit map. Pass the result
+  /// of [findUncoveredFiles] as [uncovered] to report them too. [reportOn] and
+  /// [ignoreGlobs] are not applied to them again.
   String formatLcov(
     Resolver resolver, {
     String? basePath,
     List<String>? reportOn,
     Set<Glob>? ignoreGlobs,
+    Map<String, HitMap> uncovered = const {},
   }) {
     final pathFilter = _getPathFilter(
+      resolver,
       reportOn: reportOn,
       ignoreGlobs: ignoreGlobs,
     );
+    final files = [
+      for (final MapEntry(:key, :value) in entries)
+        if (resolver.resolve(key) case final source? when pathFilter(source))
+          (source, value),
+      for (final MapEntry(:key, :value) in uncovered.entries) (key, value),
+    ];
     final buf = StringBuffer();
-    for (final entry in entries) {
-      final v = entry.value;
+    for (var (source, v) in files) {
       final lineHits = v.lineHits;
       final funcHits = v.funcHits;
       final funcNames = v.funcNames;
       final branchHits = v.branchHits;
-      var source = resolver.resolve(entry.key);
-      if (source == null) {
-        continue;
-      }
-
-      if (!pathFilter(source)) {
-        continue;
-      }
 
       if (basePath != null) {
         source = p.relative(source, from: basePath);
@@ -148,6 +152,9 @@ extension FileHitMapsFormatter on Map<String, HitMap> {
   /// If [reportOn] is provided, coverage report output is limited to files
   /// prefixed with one of the paths included. If [reportFuncs] is provided,
   /// only function coverage information will be shown.
+  ///
+  /// The files in [uncovered], see [formatLcov], are listed at the end as not
+  /// loaded.
   Future<String> prettyPrint(
     Resolver resolver,
     Loader loader, {
@@ -155,8 +162,10 @@ extension FileHitMapsFormatter on Map<String, HitMap> {
     Set<Glob>? ignoreGlobs,
     bool reportFuncs = false,
     bool reportBranches = false,
+    Map<String, HitMap> uncovered = const {},
   }) async {
     final pathFilter = _getPathFilter(
+      resolver,
       reportOn: reportOn,
       ignoreGlobs: ignoreGlobs,
     );
@@ -207,6 +216,10 @@ extension FileHitMapsFormatter on Map<String, HitMap> {
       }
     }
 
+    for (final source in uncovered.keys) {
+      buf.writeln('$source (not loaded)');
+    }
+
     return buf.toString();
   }
 }
@@ -215,10 +228,22 @@ const _prefix = '       ';
 
 typedef _PathFilter = bool Function(String path);
 
-_PathFilter _getPathFilter({List<String>? reportOn, Set<Glob>? ignoreGlobs}) {
+_PathFilter _getPathFilter(
+  Resolver resolver, {
+  List<String>? reportOn,
+  Set<Glob>? ignoreGlobs,
+}) {
   if (reportOn == null && ignoreGlobs == null) return (String path) => true;
 
-  final absolutePaths = reportOn?.map(p.canonicalize).toList();
+  // Resolved sources have no symlinks, so match the real paths as well.
+  final absolutePaths = reportOn == null
+      ? null
+      : {
+          for (final path in reportOn) ...[
+            p.canonicalize(path),
+            p.canonicalize(resolver.realPath(path)),
+          ],
+        };
 
   return (String path) {
     final canonicalizedPath = p.canonicalize(path);

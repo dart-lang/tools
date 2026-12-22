@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:coverage/src/coverage_options.dart';
 import 'package:coverage/src/hitmap.dart';
+import 'package:coverage/src/uncovered.dart';
 import 'package:coverage/src/util.dart';
 import 'package:coverage/src/vm_coverage_runner.dart';
 import 'package:logging/logging.dart';
@@ -95,6 +96,16 @@ ArgParser _createArgParser(CoverageOptions defaultOptions) => ArgParser()
         'the current package (including all subpackages, if this is a '
         'workspace).',
   )
+  ..addMultiOption(
+    'include-uncovered',
+    defaultsTo: [defaultIncludeUncovered],
+    // Globs can contain commas, as in `{a,b}`.
+    splitCommas: false,
+    help:
+        'Report Dart files in the package that the tests never loaded, if '
+        'they match these glob patterns. Pass an empty value '
+        '(--include-uncovered=) to turn this off.',
+  )
   ..addOption(
     'platform',
     abbr: 'p',
@@ -117,6 +128,7 @@ class Flags {
     this.functionCoverage,
     this.branchCoverage,
     this.scopeOutput,
+    this.includeUncovered,
     this.failUnder,
     this.platform, {
     required this.rest,
@@ -129,6 +141,7 @@ class Flags {
   final bool functionCoverage;
   final bool branchCoverage;
   final List<String> scopeOutput;
+  final List<String> includeUncovered;
   final String? failUnder;
   final String? platform;
   final List<String> rest;
@@ -218,6 +231,7 @@ ${parser.usage}
     args.flag('function-coverage'),
     args.flag('branch-coverage'),
     args.multiOption('scope-output'),
+    args.multiOption('include-uncovered'),
     args.option('fail-under'),
     platform,
     rest: args.rest,
@@ -372,6 +386,8 @@ Future<void> _formatCoverage(Flags flags, String outJson, String outLcov) =>
       outJson,
       '-o',
       outLcov,
+      for (final glob in flags.includeUncovered) '--include-uncovered=$glob',
+      for (final scope in flags.scopeOutput) '--scope-output=$scope',
       if (flags.failUnder != null) '--fail-under=${flags.failUnder}',
     ]);
 
