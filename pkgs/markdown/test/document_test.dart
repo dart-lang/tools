@@ -30,6 +30,11 @@ void main() {
       );
     });
 
+    test('does not modify child lists without unparsed content', () {
+      final document = Document(blockSyntaxes: [_UnmodifiableChildrenSyntax()]);
+      expect(renderToHtml(document.parse('!!!')), '<div>a</div>');
+    });
+
     group('with encodeHtml enabled', () {
       final document = Document();
 
@@ -168,4 +173,15 @@ void main() {
       expect(secondDefinition, greaterThan(firstDefinition));
     });
   });
+}
+
+class _UnmodifiableChildrenSyntax extends BlockSyntax {
+  @override
+  RegExp get pattern => RegExp(r'^!!!$');
+
+  @override
+  Node parse(BlockParser parser) {
+    parser.advance();
+    return Element('div', List.unmodifiable([Text('a')]));
+  }
 }
