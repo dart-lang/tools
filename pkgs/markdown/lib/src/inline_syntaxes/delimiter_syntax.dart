@@ -238,6 +238,13 @@ class DelimiterRun implements Delimiter {
   @override
   int get length => node.text.length;
 
+  /// The length of this delimiter run when it was parsed.
+  ///
+  /// [length] shrinks as emphasis is matched against this run, but the "rule
+  /// of 3" (rules 9 and 10 of the CommonMark spec) compares the lengths of the
+  /// original delimiter runs.
+  final int originalLength;
+
   @override
   bool isActive;
 
@@ -270,6 +277,7 @@ class DelimiterRun implements Delimiter {
        canClose =
            isRightFlanking &&
            (!isLeftFlanking || allowIntraWord || isFollowedByPunctuation),
+       originalLength = node.text.length,
        isActive = true;
 
   /// Tries to parse a delimiter run from [runStart] (inclusive) to [runEnd]
