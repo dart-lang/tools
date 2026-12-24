@@ -2,6 +2,8 @@
 
 - Separate chained cascades after assignments ending in nullable casts so the
   generated code parses correctly.
+- Escape carriage return characters in `literalString` when `raw` is not `true`,
+  and in strings passed to `literal`.
 
 ## 4.13.0
 
