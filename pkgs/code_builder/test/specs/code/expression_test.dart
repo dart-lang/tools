@@ -39,6 +39,14 @@ void main() {
       test('map values', () {
         expect(literal({'foo': 1}), equalsDart("{'foo': 1}"));
       });
+      test('nested strings with carriage returns', () {
+        expect(
+          literal({
+            'k\r': ['a\r\nb'],
+          }),
+          equalsDart(r"{'k\r': ['a\r\nb']}"),
+        );
+      });
       test('null', () {
         expect(literal(null), equalsDart('null'));
       });
@@ -76,6 +84,18 @@ void main() {
 
     test('should escape a newline in a string', () {
       expect(literalString('some\nthing'), equalsDart(r"'some\nthing'"));
+    });
+
+    test('should escape a carriage return in a string', () {
+      expect(literalString('some\rthing'), equalsDart(r"'some\rthing'"));
+    });
+
+    test('should escape a CRLF in a string', () {
+      expect(literalString('some\r\nthing'), equalsDart(r"'some\r\nthing'"));
+    });
+
+    test('should not change existing escape sequences', () {
+      expect(literalString(r'a\r\n\t$b${c}'), equalsDart(r"'a\r\n\t$b${c}'"));
     });
   });
 
