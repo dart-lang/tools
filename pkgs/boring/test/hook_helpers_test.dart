@@ -177,7 +177,8 @@ void main() {
       () async {
         final tmp = await Directory.systemTemp.createTemp('boring_cache_dir_');
         addTearDown(() => tmp.delete(recursive: true));
-        final sharedDir = Directory('${tmp.path}/shared')..createSync();
+        final sharedDir = Directory.fromUri(tmp.uri.resolve('shared/'))
+          ..createSync();
         final assetName = releaseAssetName(
           OS.linux,
           Architecture.x64,
@@ -196,10 +197,7 @@ void main() {
           fileName: fileName,
         );
         expect(fromNoSlash, fromSlash);
-        expect(
-          fromNoSlash.toFilePath(),
-          startsWith('${sharedDir.path}${Platform.pathSeparator}'),
-        );
+        expect(fromNoSlash.path, startsWith(sharedDir.uri.path));
       },
     );
   });
