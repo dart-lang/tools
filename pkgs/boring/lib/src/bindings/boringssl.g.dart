@@ -16,6 +16,8 @@
 @ffi.DefaultAsset('package:boring/boring.dart')
 library;
 
+import '../abi_types.dart' as abi;
+
 import 'dart:ffi' as ffi;
 
 import 'package:meta/meta.dart' as meta;
@@ -1394,9 +1396,9 @@ external int ASN1_TIME_print(
 /// ASN1_TIME_set is exactly the same as `ASN1_TIME_set_posix` but with a
 /// time_t as input for compatibility.
 @meta.RecordUse()
-@ffi.Native<ffi.Pointer<ASN1_TIME> Function(ffi.Pointer<ASN1_TIME>, time_t)>(
-  symbol: 'bssl_dart_ASN1_TIME_set',
-)
+@ffi.Native<
+  ffi.Pointer<ASN1_TIME> Function(ffi.Pointer<ASN1_TIME>, abi.time_t)
+>(symbol: 'bssl_dart_ASN1_TIME_set')
 external ffi.Pointer<ASN1_TIME> ASN1_TIME_set(
   ffi.Pointer<ASN1_TIME> s,
   int time,
@@ -1488,12 +1490,12 @@ external int ASN1_TIME_to_posix_nonstandard(
 /// success, one is returned. On failure, zero is returned. This function
 /// will fail if the time can not be represented in a time_t.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<ASN1_TIME>, ffi.Pointer<time_t>)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<ASN1_TIME>, ffi.Pointer<abi.time_t>)>(
   symbol: 'bssl_dart_ASN1_TIME_to_time_t',
 )
 external int ASN1_TIME_to_time_t(
   ffi.Pointer<ASN1_TIME> t,
-  ffi.Pointer<time_t> out,
+  ffi.Pointer<abi.time_t> out,
 );
 
 /// ASN1_TYPE_cmp compares `a` and `b`. It returns zero if they are equal, and a
@@ -26000,7 +26002,7 @@ external int X509_STORE_CTX_set_purpose(
 /// instead of the current time. `flags` is ignored and should be zero.
 @meta.RecordUse()
 @ffi.Native<
-  ffi.Void Function(ffi.Pointer<X509_STORE_CTX>, ffi.UnsignedLong, time_t)
+  ffi.Void Function(ffi.Pointer<X509_STORE_CTX>, ffi.UnsignedLong, abi.time_t)
 >(symbol: 'bssl_dart_X509_STORE_CTX_set_time')
 external void X509_STORE_CTX_set_time(
   ffi.Pointer<X509_STORE_CTX> ctx,
@@ -26648,7 +26650,7 @@ external int X509_VERIFY_PARAM_set_purpose(
 /// X509_VERIFY_PARAM_set_time configures certificate verification to use `t`
 /// instead of the current time.
 @meta.RecordUse()
-@ffi.Native<ffi.Void Function(ffi.Pointer<X509_VERIFY_PARAM>, time_t)>(
+@ffi.Native<ffi.Void Function(ffi.Pointer<X509_VERIFY_PARAM>, abi.time_t)>(
   symbol: 'bssl_dart_X509_VERIFY_PARAM_set_time',
 )
 external void X509_VERIFY_PARAM_set_time(
@@ -27064,12 +27066,12 @@ external int X509_cmp_current_time(
 /// WARNING: Unlike most comparison functions, this function returns zero on
 /// error, not equality.
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<ASN1_TIME>, ffi.Pointer<time_t>)>(
+@ffi.Native<ffi.Int Function(ffi.Pointer<ASN1_TIME>, ffi.Pointer<abi.time_t>)>(
   symbol: 'bssl_dart_X509_cmp_time',
 )
 external int X509_cmp_time(
   ffi.Pointer<ASN1_TIME> s,
-  ffi.Pointer<time_t> t,
+  ffi.Pointer<abi.time_t> t,
 );
 
 /// X509_cmp_time_posix compares `s` against `t`. On success, it returns a
@@ -28317,13 +28319,13 @@ external int X509_supported_extension(
   ffi.Pointer<ASN1_TIME> Function(
     ffi.Pointer<ASN1_TIME>,
     ffi.Long,
-    ffi.Pointer<time_t>,
+    ffi.Pointer<abi.time_t>,
   )
 >(symbol: 'bssl_dart_X509_time_adj')
 external ffi.Pointer<ASN1_TIME> X509_time_adj(
   ffi.Pointer<ASN1_TIME> s,
   int offset_sec,
-  ffi.Pointer<time_t> t,
+  ffi.Pointer<abi.time_t> t,
 );
 
 /// X509_time_adj_ex behaves like `ASN1_TIME_adj`, but adds an offset to `*t`. If
@@ -28334,14 +28336,14 @@ external ffi.Pointer<ASN1_TIME> X509_time_adj(
     ffi.Pointer<ASN1_TIME>,
     ffi.Int,
     ffi.Long,
-    ffi.Pointer<time_t>,
+    ffi.Pointer<abi.time_t>,
   )
 >(symbol: 'bssl_dart_X509_time_adj_ex')
 external ffi.Pointer<ASN1_TIME> X509_time_adj_ex(
   ffi.Pointer<ASN1_TIME> s,
   int offset_day,
   int offset_sec,
-  ffi.Pointer<time_t> t,
+  ffi.Pointer<abi.time_t> t,
 );
 
 /// X509_trust_clear clears the list of OIDs for which `x509` is trusted. See
@@ -37273,7 +37275,8 @@ final class ossl_param_st extends ffi.Opaque {}
 ///
 /// Not all `size_t` values fit in `ossl_ssize_t`, but all `size_t` values that
 /// are sizes of or indices into C objects, can be converted without overflow.
-typedef ossl_ssize_t = ptrdiff_t;
+typedef ossl_ssize_t = ffi.IntPtr;
+typedef Dartossl_ssize_t = int;
 
 /// General names.
 ///
@@ -37353,9 +37356,6 @@ final class private_key_st extends ffi.Struct {
     required ffi.Pointer<EVP_PKEY> dec_pkey,
   }) => $allocator<private_key_st>()..ref.dec_pkey = dec_pkey;
 }
-
-typedef ptrdiff_t = ffi.Long;
-typedef Dartptrdiff_t = int;
 
 /// rand_meth_st is typedefed to `RAND_METHOD` in base.h. It isn't used; it
 /// exists only to be the return type of `RAND_SSLeay`. It's
@@ -38625,8 +38625,6 @@ final class stack_st_X509_OBJECT extends ffi.Opaque {}
 final class stack_st_X509_REVOKED extends ffi.Opaque {}
 
 final class stack_st_void extends ffi.Opaque {}
-
-typedef time_t = ffi.Long;
 
 final class tm extends ffi.Struct {
   @ffi.Int()

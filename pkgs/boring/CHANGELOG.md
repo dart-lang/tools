@@ -1,5 +1,9 @@
 ## 0.6.1-wip
 
+- **Breaking**: Bind `ptrdiff_t` / `ossl_ssize_t` as `ffi.IntPtr` and `time_t`
+  as an `AbiSpecificInteger` instead of `ffi.Long`, fixing 32-bit vs 64-bit ABI
+  mismatches on Windows x64 (LLP64).
+
 ## 0.6.0
 
 - **Breaking**: Update BoringSSL to

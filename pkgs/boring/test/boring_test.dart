@@ -31,6 +31,42 @@ void main() {
       }
     });
 
+    test('ptrdiff_t, ossl_ssize_t, and time_t match platform ABI', () {
+      expect(ptrdiff_t, equals(ffi.IntPtr));
+      expect(ossl_ssize_t, equals(ffi.IntPtr));
+      expect(time_t, isNot(equals(ffi.Long)));
+
+      BoringArena.using((arena) {
+        final input = utf8.encode('hello');
+        final bio = arena.register(
+          ssl.BIO_new_mem_buf(arena.copyBytes<ffi.Void>(input), input.length),
+          ssl.BIO_free,
+        );
+        expect(bio, isNot(equals(ffi.nullptr)));
+
+        // Round-trip a post-2038 timestamp through ASN1_TIME_set /
+        // ASN1_TIME_to_time_t to exercise 64-bit time_t on 64-bit platforms
+        // (including Windows x64, where `long` is 32-bit).
+        final asn1Time = arena.register(
+          ssl.ASN1_TIME_new(),
+          ssl.ASN1_TIME_free,
+        );
+        const timestamp = 2524608000; // 2050-01-01T00:00:00Z
+        if (ffi.sizeOf<time_t>() == 8) {
+          expect(ssl.ASN1_TIME_set(asn1Time, timestamp), isNot(ffi.nullptr));
+          final out = arena<time_t>();
+          expect(ssl.ASN1_TIME_to_time_t(asn1Time, out), equals(1));
+          expect(out.value, equals(timestamp));
+        } else {
+          const y2026 = 1767225600;
+          expect(ssl.ASN1_TIME_set(asn1Time, y2026), isNot(ffi.nullptr));
+          final out = arena<time_t>();
+          expect(ssl.ASN1_TIME_to_time_t(asn1Time, out), equals(1));
+          expect(out.value, equals(y2026));
+        }
+      });
+    });
+
     test('opensslAllocator allocates, frees, and exposes nativeFree', () {
       using((arena) {
         final buf = arena<ffi.Uint8>(32);

@@ -53,6 +53,7 @@ const _vaListFunctions = {
 };
 
 const _ffiImport = LibraryImport('ffi', 'dart:ffi');
+const _abiTypesImport = LibraryImport('abi', '../abi_types.dart');
 
 Future<void> main() async {
   final packageRoot = Platform.script.resolve('../');
@@ -99,12 +100,17 @@ Future<void> main() async {
         '-U__PRAGMA_REDEFINE_EXTNAME',
       ],
     ),
-    // ffigen runs on a 64-bit host, where BoringSSL's BN_ULONG is uint64_t,
-    // but it's uint32_t on 32-bit targets (see openssl/base.h). Map it to the
-    // pointer-sized UintPtr, which matches both.
-    importType: (declaration) => declaration.originalName == 'BN_ULONG'
-        ? ImportedType(_ffiImport, 'UintPtr', 'int', 'BN_ULONG')
-        : null,
+    // ffigen runs on a 64-bit Linux (LP64) host, where `BN_ULONG` is uint64_t
+    // and `ptrdiff_t` / `time_t` are `long`. Map them to cross-platform FFI
+    // types so 32-bit targets (Android arm) and Windows x64 (LLP64, where
+    // `long` is 32-bit but `ptrdiff_t` and `time_t` are 64-bit) get the right
+    // ABI widths.
+    importType: (declaration) => switch (declaration.originalName) {
+      'BN_ULONG' => ImportedType(_ffiImport, 'UintPtr', 'int', 'BN_ULONG'),
+      'ptrdiff_t' => ImportedType(_ffiImport, 'IntPtr', 'int', 'ptrdiff_t'),
+      'time_t' => ImportedType(_abiTypesImport, 'time_t', 'int', 'time_t'),
+      _ => null,
+    },
     visitors: [
       Visitor(
         func: (node) {

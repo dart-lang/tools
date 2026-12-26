@@ -13,6 +13,7 @@ import 'dart:ffi' as ffi;
 import 'src/arena.dart' show BoringArena;
 import 'src/bindings/boringssl.g.dart' as bssl;
 
+export 'src/abi_types.dart';
 export 'src/arena.dart';
 export 'src/bindings/boringssl.g.dart';
 
@@ -26,6 +27,18 @@ typedef BN_ULONG = ffi.UintPtr;
 /// The Dart type of [BN_ULONG].
 // ignore: camel_case_types
 typedef DartBN_ULONG = int;
+
+/// C's `ptrdiff_t` (also aliased by BoringSSL's `ossl_ssize_t`).
+///
+/// It is pointer-sized (`int64_t` on 64-bit targets including Windows x64, and
+/// `int32_t` on 32-bit targets). The generated bindings use [ffi.IntPtr] for
+/// it.
+// ignore: camel_case_types
+typedef ptrdiff_t = ffi.IntPtr;
+
+/// The Dart type of [ptrdiff_t].
+// ignore: camel_case_types
+typedef Dartptrdiff_t = int;
 
 /// An [ffi.Allocator] backed by BoringSSL's [bssl.OPENSSL_malloc] and
 /// [bssl.OPENSSL_free].
