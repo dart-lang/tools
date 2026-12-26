@@ -31,9 +31,40 @@ Uri releaseAssetUrl({
   required String repository,
   required String tag,
   required String assetName,
-}) => Uri.parse(
-  'https://github.com/$repository/releases/download/$tag/$assetName',
-);
+}) {
+  final repoSegments = repository.split('/');
+  if (repoSegments.length != 2 || repoSegments.any(_isInvalidPathSegment)) {
+    throw ArgumentError.value(
+      repository,
+      'repository',
+      'Expected `owner/name`',
+    );
+  }
+  if (_isInvalidPathSegment(tag)) {
+    throw ArgumentError.value(tag, 'tag', 'Must be a valid path segment');
+  }
+  if (_isInvalidPathSegment(assetName)) {
+    throw ArgumentError.value(
+      assetName,
+      'assetName',
+      'Must be a valid path segment',
+    );
+  }
+  return Uri(
+    scheme: 'https',
+    host: 'github.com',
+    pathSegments: [
+      ...repoSegments,
+      'releases',
+      'download',
+      tag,
+      assetName,
+    ],
+  );
+}
+
+bool _isInvalidPathSegment(String segment) =>
+    segment.isEmpty || segment == '.' || segment == '..';
 
 /// Formats a canonical target identifier, including [iosSdk] when targeting iOS
 /// so device (`iphoneos`) and simulator (`iphonesimulator`) binaries do not

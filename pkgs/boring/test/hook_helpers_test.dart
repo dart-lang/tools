@@ -55,6 +55,58 @@ void main() {
         'boring-linux-x64-libbssl_dart.so',
       );
     });
+
+    test(
+      'releaseAssetUrl encodes special characters and rejects dot segments',
+      () {
+        final hashTag = releaseAssetUrl(
+          repository: 'dart-lang/tools',
+          tag: 'v1#frag',
+          assetName: 'foo?bar#baz.so',
+        );
+        expect(hashTag.query, isEmpty);
+        expect(hashTag.fragment, isEmpty);
+        expect(hashTag.pathSegments, [
+          'dart-lang',
+          'tools',
+          'releases',
+          'download',
+          'v1#frag',
+          'foo?bar#baz.so',
+        ]);
+
+        final slashTag = releaseAssetUrl(
+          repository: 'dart-lang/tools',
+          tag: '../other',
+          assetName: 'foo.so',
+        );
+        expect(slashTag.pathSegments, [
+          'dart-lang',
+          'tools',
+          'releases',
+          'download',
+          '../other',
+          'foo.so',
+        ]);
+
+        expect(
+          () => releaseAssetUrl(
+            repository: 'dart-lang/tools',
+            tag: '..',
+            assetName: 'foo.so',
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => releaseAssetUrl(
+            repository: 'invalid',
+            tag: 'v1',
+            assetName: 'foo.so',
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
   });
 
   group('releaseAssetName', () {
@@ -137,6 +189,25 @@ void main() {
         () => BuildOptions.fromDefines(_userDefines({'buildMode': true})),
         throwsA(isA<BuildError>()),
       );
+    });
+
+    test('rejects invalid localPath values with BuildError', () {
+      for (final badPath in [
+        123,
+        true,
+        '',
+        '   ',
+        'http://[::1',
+        'https://example.com/libbssl_dart.so',
+      ]) {
+        expect(
+          () => BuildOptions.fromDefines(
+            _userDefines({'buildMode': 'local', 'localPath': badPath}),
+          ),
+          throwsA(isA<BuildError>()),
+          reason: 'localPath: $badPath',
+        );
+      }
     });
   });
 

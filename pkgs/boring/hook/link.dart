@@ -145,10 +145,10 @@ Future<bool> _fallBackToPrebuiltLibrary(
 
 /// The symbols of the bound functions that the application calls, tears off,
 /// or takes the address of with `addresses`.
-List<String> _usedSymbols(record_use.Recordings recordedUses) => [
+List<String> _usedSymbols(record_use.Recordings recordedUses) => {
   for (final definition in recordedUses.calls.keys)
     if (definition.library == _bindings) ?recordUseMapping[definition.name],
-]..sort();
+}.toList()..sort();
 
 /// The options for linking a DLL exporting [symbols], or all bound functions
 /// if [symbols] is null.
