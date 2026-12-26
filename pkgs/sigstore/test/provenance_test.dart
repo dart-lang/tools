@@ -373,19 +373,66 @@ void main() {
   });
 
   group('TransparencyLogEntry.tryParseBundle', () {
-    test('extracts the log index and integration time of a real bundle', () {
+    test('extracts the log index, log id and integration time of a real '
+        'Rekor v1 bundle', () {
       final entry = TransparencyLogEntry.tryParseBundle(helpfulBundleJson)!;
       expect(entry.logIndex, 2676401329);
+      expect(entry.logId, rekorV1LogId);
       expect(entry.integratedTime, DateTime.utc(2026, 9, 1, 13, 42, 37));
     });
 
     test('extracts the entry of a bundle without a DSSE envelope', () {
       final entry = TransparencyLogEntry.tryParseBundle(sampleBundleJson)!;
       expect(entry.logIndex, 79571823);
+      expect(entry.logId, rekorV1LogId);
       expect(entry.integratedTime, DateTime.utc(2024, 3, 19, 17, 26, 26));
     });
 
-    test('returns null without a log entry', () {
+    test('extracts a Rekor v2 entry without integratedTime', () {
+      final entry = TransparencyLogEntry.tryParseBundle(rekor2DsseBundleJson)!;
+      expect(entry.logIndex, 4026478);
+      expect(entry.logId, '09OnDKEw7/hpZiYVPoTRzRbglHk0sylsUovegnRUlJY=');
+      expect(entry.logId, isNot(rekorV1LogId));
+      expect(entry.integratedTime, isNull);
+    });
+
+    test('treats missing or non-positive integratedTime as null', () {
+      for (final rawTime in [null, '0', 0, '-1', 'not-a-number']) {
+        final timeField = rawTime == null
+            ? ''
+            : ', "integratedTime": '
+                  '${rawTime is String ? '"$rawTime"' : rawTime}';
+        final entry = TransparencyLogEntry.tryParseBundle(
+          '{"verificationMaterial": {"tlogEntries": [{'
+          '"logIndex": "42",'
+          '"logId": {"keyId": "custom-log-id"}'
+          '$timeField'
+          '}]}}',
+        )!;
+        expect(entry.logIndex, 42);
+        expect(entry.logId, 'custom-log-id');
+        expect(entry.integratedTime, isNull);
+      }
+    });
+
+    test('tolerates missing or empty logId', () {
+      for (final logIdFragment in [
+        '',
+        ', "logId": {}',
+        ', "logId": {"keyId": ""}',
+      ]) {
+        final entry = TransparencyLogEntry.tryParseBundle(
+          '{"verificationMaterial": {"tlogEntries": [{'
+          '"logIndex": "7"$logIdFragment'
+          '}]}}',
+        )!;
+        expect(entry.logIndex, 7);
+        expect(entry.logId, isNull);
+        expect(entry.integratedTime, isNull);
+      }
+    });
+
+    test('returns null without a valid log entry', () {
       expect(
         TransparencyLogEntry.tryParseBundle(buildProvenanceBundleJson()),
         isNull,
@@ -393,6 +440,12 @@ void main() {
       expect(
         TransparencyLogEntry.tryParseBundle(
           '{"verificationMaterial": {"tlogEntries": [{"logIndex": "x"}]}}',
+        ),
+        isNull,
+      );
+      expect(
+        TransparencyLogEntry.tryParseBundle(
+          '{"verificationMaterial": {"tlogEntries": [{"logIndex": "-1"}]}}',
         ),
         isNull,
       );

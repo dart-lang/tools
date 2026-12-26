@@ -23,6 +23,18 @@ final String sampleBundleJson = File(
   'test/fixtures/sample_bundle.json',
 ).readAsStringSync();
 
+/// A real Rekor v2 DSSE bundle (`hashedrekord/0.0.2` with an Ed25519 C2SP
+/// checkpoint and an RFC 3161 timestamp, no `integratedTime`) from the
+/// Sigstore conformance suite (`rekor2-dsse-happy-path`), signed against
+/// Sigstore staging over `test/fixtures/a.txt`.
+final String rekor2DsseBundleJson = File(
+  'test/fixtures/rekor2_dsse_bundle.sigstore.json',
+).readAsStringSync();
+
+/// The sha256 of `test/fixtures/a.txt`, the subject of [rekor2DsseBundleJson].
+const sampleArtifactSha256 =
+    'a0cfc71271d6e278e57cd332ff957c3f7043fdda354c4cbb190a30d56efa01bf';
+
 /// Decodes a lowercase hex-encoded digest.
 List<int> hexToBytes(String hex) => [
   for (var i = 0; i < hex.length; i += 2)

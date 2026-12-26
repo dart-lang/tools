@@ -65,7 +65,7 @@ void main() async {
 
 - `GitHubRepository` and `GitHubWorkflowIdentity` parse the repository URLs found in `pubspec.yaml` and in SLSA provenance, and the `job_workflow_ref` identities that `verifiedIdentity()` reports for bundles signed from GitHub Actions.
 - `BuildProvenance.parseBundle` reads the SLSA v1 build provenance statement from the DSSE envelope of a bundle: the repository, ref and commit the build ran at, its subjects, the self-reported builder, the runner environment, and GitHub's immutable repository ids.
-- `TransparencyLogEntry.tryParseBundle` reads the Rekor log index and integration time.
+- `TransparencyLogEntry.tryParseBundle` reads the Rekor log index, log ID, and optional integration time (with `rekorV1LogId` for identifying public-good Rekor v1 entries).
 - `checkProvenancePolicy` checks a *verified* attestation against the policy: who signed (a trusted reusable workflow on a `github-hosted` runner), what was signed (the archive digest) and where it was built (the `repository:` of the package).
 
 Parsing never validates signatures. Verify the bundle with `SigstoreClient.verify` first, and parse the very same JSON string:
