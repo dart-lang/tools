@@ -1,5 +1,7 @@
 ## 0.15.9-wip
 
+- Fix the parser crashing with `Bad state: No element`, or building a wrong tree, on malformed tables where `<math>` or `<svg>` contains elements named like table elements, such as `<td>`.
+
 ## 0.15.8
 
 - Reduce allocations when parsing and serializing: `HtmlInputStream` no longer copies the input when it needs no newline or surrogate normalization, and `htmlSerializeEscape` copies unescaped runs at once and returns the input unchanged when nothing needs escaping.
