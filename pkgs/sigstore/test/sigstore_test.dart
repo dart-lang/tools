@@ -77,6 +77,10 @@ void main() {
         result.verifiedIssuer(),
         equals('https://token.actions.githubusercontent.com'),
       );
+      expect(
+        result.verifiedTimestampMillis(),
+        equals(DateTime.utc(2024, 3, 19, 17, 26, 26).millisecondsSinceEpoch),
+      );
     });
 
     test('verifies a package attestation over the archive digest', () {
@@ -103,6 +107,10 @@ void main() {
       );
       expect(result.isValid(), isTrue);
       expect(result.verifiedIssuer(), githubActionsOidcIssuer);
+      expect(
+        result.verifiedTimestampMillis(),
+        equals(DateTime.utc(2026, 9, 1, 13, 42, 37).millisecondsSinceEpoch),
+      );
 
       final signer = GitHubWorkflowIdentity.tryParse(
         result.verifiedIdentity(),
@@ -134,6 +142,65 @@ void main() {
           hexToBytes('a' * 64),
           true,
           SigstoreBundle.fromJson(helpfulBundleJson),
+          policy,
+        ),
+        throwsA(isA<SigstoreError>()),
+      );
+    });
+
+    test('verifies a Rekor v2 DSSE bundle with RFC 3161 timestamp', () {
+      final client = SigstoreClient.create();
+      final bundle = SigstoreBundle.fromJson(rekor2DsseBundleJson);
+      expect(bundle.getRekorLogIndex(), equals(4026478));
+
+      final policy = SigstoreVerificationPolicy.create(
+        'https://github.com/sigstore-conformance/extremely-dangerous-public-oidc-beacon/.github/workflows/extremely-dangerous-oidc-beacon.yml@refs/heads/main',
+        githubActionsOidcIssuer,
+        true,
+        true, // signed against Sigstore staging (log2025-alpha3)
+        '',
+        '',
+      );
+
+      final result = client.verify(
+        hexToBytes(sampleArtifactSha256),
+        true,
+        bundle,
+        policy,
+      );
+      expect(result.isValid(), isTrue);
+      expect(result.verifiedIssuer(), equals(githubActionsOidcIssuer));
+      expect(
+        result.verifiedIdentity(),
+        equals(
+          'https://github.com/sigstore-conformance/extremely-dangerous-public-oidc-beacon/.github/workflows/extremely-dangerous-oidc-beacon.yml@refs/heads/main',
+        ),
+      );
+
+      // Rekor v2 omits `integratedTime` on the tlog entry; the authenticated
+      // signing time comes from the verified RFC 3161 TSA timestamp instead.
+      final entry = TransparencyLogEntry.tryParseBundle(rekor2DsseBundleJson)!;
+      expect(entry.logIndex, equals(4026478));
+      expect(entry.logId, isNot(equals(rekorV1LogId)));
+      expect(entry.integratedTime, isNull);
+
+      final verifiedMillis = result.verifiedTimestampMillis();
+      expect(
+        verifiedMillis,
+        equals(DateTime.utc(2026, 5, 13, 19, 23, 33).millisecondsSinceEpoch),
+      );
+
+      // Also verifies against the raw artifact bytes and rejects a tampered
+      // digest.
+      final rawResult = client.verify(artifactBytes, false, bundle, policy);
+      expect(rawResult.isValid(), isTrue);
+      expect(rawResult.verifiedTimestampMillis(), equals(verifiedMillis));
+
+      expect(
+        () => client.verify(
+          hexToBytes('b' * 64),
+          true,
+          SigstoreBundle.fromJson(rekor2DsseBundleJson),
           policy,
         ),
         throwsA(isA<SigstoreError>()),

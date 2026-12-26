@@ -58,6 +58,17 @@ final class SigstoreVerificationResult implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// Returns an authenticated signing timestamp in milliseconds since the Unix
+  /// epoch (from an RFC 3161 timestamp authority or a Rekor v1 signed entry
+  /// timestamp), if one was verified.
+  int? verifiedTimestampMillis() {
+    final result = _sigstore_SigstoreVerificationResult_verified_timestamp_millis_mv1(_ffi);
+    if (!result.isOk) {
+      return null;
+    }
+    return result.union.ok;
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -83,5 +94,11 @@ external _ResultVoidInt32 _sigstore_SigstoreVerificationResult_verified_identity
 @ffi.Native<_ResultVoidInt32 Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: true, symbol: 'sigstore_SigstoreVerificationResult_verified_issuer_mv1')
 // ignore: non_constant_identifier_names
 external _ResultVoidInt32 _sigstore_SigstoreVerificationResult_verified_issuer_mv1(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultInt64Void Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: true, symbol: 'sigstore_SigstoreVerificationResult_verified_timestamp_millis_mv1')
+// ignore: non_constant_identifier_names
+external _ResultInt64Void _sigstore_SigstoreVerificationResult_verified_timestamp_millis_mv1(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on
