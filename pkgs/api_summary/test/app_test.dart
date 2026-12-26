@@ -847,6 +847,198 @@ Unexported peek() => Unexported();
     );
   });
 
+  test('expectApiSummaryClean and --check allow library-private supertype, '
+      'mixin, and superclass constraint declarations', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/internal.dart': '''
+class HiddenReturn {}
+class HiddenField {}
+
+abstract class _PrivateBase {
+  const _PrivateBase();
+}
+
+mixin _PrivateMixin {
+  int get helper => 1;
+}
+
+class PublicWidget extends _PrivateBase with _PrivateMixin {
+  const PublicWidget();
+}
+
+class LeakyWidget extends _PrivateBase {
+  HiddenReturn get leaked => HiddenReturn();
+}
+
+class _PrivateWithLeak {
+  HiddenField get field => HiddenField();
+}
+
+class StillLeaky extends _PrivateWithLeak {}
+
+mixin PublicMixin on _PrivateBase {}
+''',
+        'sample_pkg.dart': '''
+export 'src/internal.dart'
+    show PublicWidget, LeakyWidget, StillLeaky, PublicMixin;
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf([
+            contains('HiddenReturn'),
+            isNot(contains('_PrivateBase')),
+            isNot(contains('_PrivateMixin')),
+            isNot(contains('_PrivateWithLeak')),
+          ]),
+        ),
+      ),
+    );
+
+    await expectLater(
+      expectApiSummaryClean(
+        packagePath: samplePkgDir,
+        customizer: const ApiSummaryCustomizer(
+          includeImplicitNonPublicMembers: true,
+        ),
+      ),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf([
+            contains('HiddenReturn'),
+            contains('HiddenField'),
+            isNot(contains('_PrivateBase')),
+            isNot(contains('_PrivateMixin')),
+            isNot(contains('_PrivateWithLeak')),
+          ]),
+        ),
+      ),
+    );
+  });
+
+  test('expectApiSummaryClean and --check allow library-private types only '
+      'in supertype/mixin clauses, still flagging value signatures', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/internal.dart': '''
+class _PrivateBase {}
+class _PrivateArg {}
+
+class Good extends _PrivateBase {
+  const Good();
+}
+
+class Bad {
+  _PrivateArg get leaked => _PrivateArg();
+}
+''',
+        'sample_pkg.dart': "export 'src/internal.dart' show Good, Bad;\n",
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf([contains('_PrivateArg'), isNot(contains('_PrivateBase'))]),
+        ),
+      ),
+    );
+  });
+
+  test('expectApiSummaryClean and --check allow primary-barrel types exported '
+      'via typedef alias', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/button.dart': '''
+enum RawButtonSize { sm, md }
+class RawTheme {}
+''',
+        'engine.dart': "export 'src/button.dart';\n",
+        'sample_pkg.dart': '''
+import 'src/button.dart';
+
+typedef PublicButtonSize = RawButtonSize;
+typedef PublicTheme = RawTheme;
+
+class PublicButton {
+  const PublicButton({this.size});
+  final PublicButtonSize? size;
+  PublicTheme get theme => PublicTheme();
+}
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectApiSummaryClean(packagePath: samplePkgDir);
+    final checkRes = await runCli(['-p', samplePkgDir, '--check']);
+    expect(checkRes.exitCode, equals(0), reason: '${checkRes.stderr}');
+  });
+
+  test('expectApiSummaryClean and --check allow typedef alias to satisfy '
+      'primary-barrel check without forgiving unrelated gaps', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'src/types.dart': '''
+class AliasedType {}
+class UnaliasedType {}
+class GenericBox<T> {}
+''',
+        'engine.dart': "export 'src/types.dart';\n",
+        'sample_pkg.dart': '''
+import 'src/types.dart';
+
+typedef PublicAliased = AliasedType;
+typedef PublicBox = GenericBox<int>;
+
+class Surface {
+  PublicAliased get ok => PublicAliased();
+  PublicBox get box => PublicBox();
+  UnaliasedType get missing => UnaliasedType();
+}
+''',
+      },
+    );
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          allOf([
+            contains('UnaliasedType'),
+            contains('GenericBox'),
+            isNot(contains('AliasedType')),
+          ]),
+        ),
+      ),
+    );
+  });
+
   test('CLI --write and --check round-trip in sandbox package', () async {
     final samplePkgDir = await _createSandboxPackage();
 

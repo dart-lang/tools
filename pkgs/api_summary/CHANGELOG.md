@@ -7,6 +7,10 @@
   change (such as a version constant or sibling package constraints).
 - Include those flags in the command `expectApiSummaryClean` suggests for
   regenerating the golden file.
+- In `expectApiSummaryClean` and `api_summary --check`, allow library-private
+  (`_`-prefixed) types used only in `extends`, `with`, or `on` clauses, and
+  treat package-owned types exported by the primary barrel via a direct
+  `typedef` alias as exported.
 
 ## 1.3.1
 
