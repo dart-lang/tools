@@ -83,9 +83,11 @@ final class ApiSummaryVerificationException implements Exception {
 /// being exported by it.
 ///
 /// Types named only by `@internal` or `@visibleForTesting` declarations and
-/// members are not treated as exposed. Types named only by `@experimental`
-/// declarations and members of the primary barrel may be exported by another
-/// public library instead.
+/// members are not treated as exposed. Library-private (`_`-prefixed) types
+/// used only in `extends`, `with`, or `on` clauses are not treated as exposed.
+/// Types exported by the primary barrel via a `typedef` alias are treated as
+/// exported. Types named only by `@experimental` declarations and members of
+/// the primary barrel may be exported by another public library instead.
 ///
 /// Because all parameters are optional and named, [expectApiSummaryClean] can
 /// be passed directly as a tear-off to `test()`:
@@ -265,13 +267,23 @@ String? _findUnexposedTypesError(ApiSummary summary) {
   final nonPublicKeys = allNonPublics.map(_declarationKey).toSet();
 
   // A non-public type that is only reachable through `@internal` or
-  // `@visibleForTesting` signatures is not exposed to callers. A type that no
-  // modeled signature reaches is still reported.
+  // `@visibleForTesting` signatures is not exposed to callers. A
+  // library-private (`_`-prefixed) type reachable only via `extends`, `with`,
+  // or `on` clauses cannot be exported in Dart, so it is not treated as
+  // exposed either (though any public non-public types reachable through it
+  // still are). A type that no modeled signature reaches is still reported.
   final reachable = _reachableTypeKeys(summary);
   final exposed = _reachableTypeKeys(summary, include: _isUnrestricted);
+  final valueExposed = _reachableTypeKeys(
+    summary,
+    include: _isUnrestricted,
+    includePrivateHierarchyEdges: false,
+  );
   final nonPublics = [
     for (final d in allNonPublics)
-      if (exposed.contains(_declarationKey(d)) ||
+      if ((d.name.startsWith('_')
+              ? valueExposed.contains(_declarationKey(d))
+              : exposed.contains(_declarationKey(d))) ||
           !reachable.contains(_declarationKey(d)))
         d,
   ];
@@ -325,6 +337,7 @@ List<String> _findUnexportedPrimaryBarrelLines(
 ) {
   final declarations = _libraryDeclarations(primaryLib).toList();
   final primaryExportedKeys = declarations.map(_declarationKey).toSet();
+  final aliasedTargetKeys = _primaryAliasedTargetKeys(primaryLib);
   final exportingLibraries = _siblingExportingLibraries(
     summary.libraries,
     primaryLib.uri,
@@ -338,6 +351,18 @@ List<String> _findUnexportedPrimaryBarrelLines(
       '${type.libraryUri}#${type.name}',
   };
 
+  // A type named only by non-alias signatures is considered exported when the
+  // primary barrel exports a direct identity `typedef` alias for it. A bare
+  // `typedef LeakedAlias = proto.AliasTarget;` still reports `AliasTarget`
+  // unless an alias is not the only declaration referencing it.
+  final nonAliasKeys = {
+    for (final type in _signatureTypes(
+      declarations.where((d) => d is! ApiTypeAlias),
+      _isUnrestricted,
+    ))
+      '${type.libraryUri}#${type.name}',
+  };
+
   final seenKeys = <String>{};
   final lines = <String>[];
   for (final type in _signatureTypes(declarations, _isUnrestricted)) {
@@ -348,6 +373,9 @@ List<String> _findUnexportedPrimaryBarrelLines(
         primaryExportedKeys.contains(key) ||
         excludedKeys.contains(key) ||
         !Uri.parse(libraryUri).isIn(summary.name)) {
+      continue;
+    }
+    if (nonAliasKeys.contains(key) && aliasedTargetKeys.contains(key)) {
       continue;
     }
     if (!stableKeys.contains(key) && exportingLibraries.containsKey(key)) {
@@ -430,12 +458,47 @@ Iterable<ApiInterfaceType> _signatureTypes(
     .where((d) => include(d.facets))
     .expand((d) => _referencedInterfaceTypes(d, include: include));
 
+/// Target `libraryUri#name` keys exported by [primaryLib] through direct
+/// non-partial `typedef` aliases (same type-parameter arity, mapping each
+/// alias parameter directly to the matching type argument of the target
+/// interface type).
+Set<String> _primaryAliasedTargetKeys(ApiLibrary primaryLib) {
+  final keys = <String>{};
+  for (final alias in primaryLib.typeAliases.where(
+    (a) => _isUnrestricted(a.facets),
+  )) {
+    final aliased = alias.aliasedType;
+    if (aliased is! ApiInterfaceType || aliased.isNullable) continue;
+    final libraryUri = aliased.libraryUri;
+    if (libraryUri == null) continue;
+    final paramNames = alias.typeParameters.keys.toList();
+    if (aliased.typeArguments.length != paramNames.length) continue;
+    final isIdentityAlias = [
+      for (var i = 0; i < paramNames.length; i++)
+        switch (aliased.typeArguments[i]) {
+          ApiTypeParameterType(:final name, isNullable: false) =>
+            name == paramNames[i],
+          _ => false,
+        },
+    ].every((matches) => matches);
+    if (isIdentityAlias) {
+      keys.add('$libraryUri#${aliased.name}');
+    }
+  }
+  return keys;
+}
+
 /// The `libraryUri#name` keys of every type reachable from the signatures of
 /// public declarations accepted by [include], following the signatures of
 /// non-public declarations transitively.
+///
+/// When [includePrivateHierarchyEdges] is `false`, `extends`, `with`, and `on`
+/// references to library-private (`_`-prefixed) types are skipped so those
+/// unexportable types are not themselves marked exposed.
 Set<String> _reachableTypeKeys(
   ApiSummary summary, {
   _FacetFilter include = _includeAll,
+  bool includePrivateHierarchyEdges = true,
 }) {
   final declarations = summary.libraries.expand(_libraryDeclarations).toList();
   final nonPublicByKey = {
@@ -452,6 +515,7 @@ Set<String> _reachableTypeKeys(
     for (final type in _referencedInterfaceTypes(
       declaration,
       include: include,
+      includePrivateHierarchyEdges: includePrivateHierarchyEdges,
     )) {
       final key = '${type.libraryUri}#${type.name}';
       if (!reached.add(key)) continue;
@@ -464,10 +528,12 @@ Set<String> _reachableTypeKeys(
 Iterable<ApiInterfaceType> _referencedInterfaceTypes(
   ApiDeclaration declaration, {
   _FacetFilter include = _includeAll,
+  bool includePrivateHierarchyEdges = true,
 }) sync* {
   yield* _declarationTypes(
     declaration,
     include: include,
+    includePrivateHierarchyEdges: includePrivateHierarchyEdges,
   ).expand(_nestedInterfaceTypes);
   if (declaration case ApiClass(
     :final locationUri?,
@@ -489,14 +555,29 @@ Iterable<ApiInterfaceType> _referencedInterfaceTypes(
 Iterable<ApiType> _declarationTypes(
   ApiDeclaration declaration, {
   _FacetFilter include = _includeAll,
+  bool includePrivateHierarchyEdges = true,
 }) sync* {
   switch (declaration) {
     case ApiClass():
       yield* declaration.typeParameters.values.nonNulls;
-      if (declaration.supertype case final supertype?) yield supertype;
+      if (declaration.supertype case final supertype?) {
+        if (includePrivateHierarchyEdges ||
+            supertype is! ApiInterfaceType ||
+            !supertype.name.startsWith('_')) {
+          yield supertype;
+        }
+      }
       yield* declaration.interfaces;
-      yield* declaration.mixins;
-      yield* declaration.superclassConstraints;
+      yield* includePrivateHierarchyEdges
+          ? declaration.mixins
+          : declaration.mixins.where(
+              (m) => m is! ApiInterfaceType || !m.name.startsWith('_'),
+            );
+      yield* includePrivateHierarchyEdges
+          ? declaration.superclassConstraints
+          : declaration.superclassConstraints.where(
+              (c) => c is! ApiInterfaceType || !c.name.startsWith('_'),
+            );
       for (final member in [
         ...declaration.constructors,
         ...declaration.methods,
