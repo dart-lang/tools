@@ -171,6 +171,37 @@ void main() {
         ),
       );
     });
+
+    test(
+      'resolves cache inside outputDirectoryShared even without trailing slash',
+      () async {
+        final tmp = await Directory.systemTemp.createTemp('boring_cache_dir_');
+        addTearDown(() => tmp.delete(recursive: true));
+        final sharedDir = Directory('${tmp.path}/shared')..createSync();
+        final assetName = releaseAssetName(
+          OS.linux,
+          Architecture.x64,
+          static: false,
+        );
+        final fileName = libraryFileName(OS.linux, static: false);
+
+        final fromNoSlash = cachedPrebuiltLibraryUri(
+          Uri.file(sharedDir.path),
+          assetName: assetName,
+          fileName: fileName,
+        );
+        final fromSlash = cachedPrebuiltLibraryUri(
+          sharedDir.uri,
+          assetName: assetName,
+          fileName: fileName,
+        );
+        expect(fromNoSlash, fromSlash);
+        expect(
+          fromNoSlash.toFilePath(),
+          startsWith('${sharedDir.path}${Platform.pathSeparator}'),
+        );
+      },
+    );
   });
 
   group('downloadBytes', () {
@@ -745,6 +776,177 @@ void main() {
         expect(delays, [const Duration(seconds: 1)]);
       },
     );
+
+    test(
+      'rejects hostless https URLs and out-of-range ports without leaking '
+      'ArgumentError',
+      () async {
+        for (final rawUrl in [
+          'https:///no-host',
+          'https://',
+          'https://127.0.0.1:99999/asset.bin',
+          'https://127.0.0.1:0/asset.bin',
+        ]) {
+          await expectLater(
+            () => fetchHttpWithRetry(
+              Uri.parse(rawUrl),
+              client: _testHttpsClient(),
+              delay: (_) async {},
+            ),
+            throwsA(isA<HttpFetchException>()),
+            reason: rawUrl,
+          );
+          await expectLater(
+            () => downloadBytes(
+              Uri.parse(rawUrl),
+              client: _testHttpsClient(),
+              delay: (_) async {},
+            ),
+            throwsA(isA<BuildError>()),
+            reason: rawUrl,
+          );
+        }
+      },
+    );
+
+    test(
+      'rejects redirects to hostless https URLs and invalid ports without '
+      'retrying',
+      () async {
+        for (final location in [
+          'https:///evil',
+          'https://',
+          'https://127.0.0.1:99999/evil',
+        ]) {
+          var requests = 0;
+          final server = await _bindTestHttpsServer();
+          server.listen((request) async {
+            requests++;
+            request.response
+              ..statusCode = HttpStatus.found
+              ..headers.set(HttpHeaders.locationHeader, location);
+            await request.response.close();
+          });
+
+          await expectLater(
+            () => downloadBytes(
+              Uri.parse('https://${server.address.host}:${server.port}/start'),
+              client: _testHttpsClient(),
+              delay: (_) async {},
+            ),
+            throwsA(isA<BuildError>()),
+            reason: location,
+          );
+          expect(requests, 1, reason: location);
+        }
+      },
+    );
+
+    test(
+      'caps huge Retry-After delay-seconds without overflowing and ignores '
+      'non-RFC values',
+      () async {
+        for (final (headerValue, expectedDelay) in [
+          ('10000000000000', const Duration(seconds: 60)),
+          ('18446744073710', const Duration(seconds: 60)),
+          ('9223372036854775807', const Duration(seconds: 60)),
+          ('99999999999999999999', const Duration(seconds: 60)),
+          ('-5', const Duration(seconds: 1)),
+          ('+5', const Duration(seconds: 1)),
+          ('0x10', const Duration(seconds: 1)),
+        ]) {
+          var requests = 0;
+          final server = await _bindTestHttpsServer();
+          server.listen((request) async {
+            requests++;
+            if (requests == 1) {
+              request.response.statusCode = HttpStatus.serviceUnavailable;
+              request.response.headers.set(
+                HttpHeaders.retryAfterHeader,
+                headerValue,
+              );
+              await request.response.close();
+              return;
+            }
+            request.response.add(const [1]);
+            await request.response.close();
+          });
+
+          final delays = <Duration>[];
+          final bytes = await downloadBytes(
+            Uri.parse('https://${server.address.host}:${server.port}/ra'),
+            client: _testHttpsClient(),
+            delay: (duration) async => delays.add(duration),
+          );
+          expect(bytes, [1]);
+          expect(delays, [expectedDelay], reason: 'Retry-After: $headerValue');
+        }
+      },
+    );
+
+    test('does not retry 403 with blank Retry-After header', () async {
+      var requests = 0;
+      final server = await _bindTestHttpsServer();
+      server.listen((request) async {
+        requests++;
+        request.response.statusCode = HttpStatus.forbidden;
+        request.response.headers.set(HttpHeaders.retryAfterHeader, '   ');
+        await request.response.close();
+      });
+
+      final delays = <Duration>[];
+      await expectLater(
+        () => downloadBytes(
+          Uri.parse('https://${server.address.host}:${server.port}/blank-ra'),
+          client: _testHttpsClient(),
+          delay: (duration) async => delays.add(duration),
+        ),
+        throwsA(isA<BuildError>()),
+      );
+      expect(requests, 1);
+      expect(delays, isEmpty);
+    });
+
+    test(
+      'exponential backoff does not overflow Duration for high attempt counts',
+      () async {
+        var requests = 0;
+        final server = await _bindTestHttpsServer();
+        server.listen((request) async {
+          requests++;
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+          if (requests <= 44) {
+            request.response.headers.set(HttpHeaders.retryAfterHeader, '0');
+          }
+          await request.response.close();
+        });
+
+        final delays = <Duration>[];
+        await expectLater(
+          () => fetchHttpWithRetry(
+            Uri.parse('https://${server.address.host}:${server.port}/overflow'),
+            client: _testHttpsClient(),
+            maxAttempts: 47,
+            delay: (duration) async => delays.add(duration),
+          ),
+          throwsA(isA<HttpFetchException>()),
+        );
+        expect(requests, 45);
+        expect(delays, hasLength(44));
+        expect(delays.every((d) => d >= Duration.zero), isTrue);
+      },
+    );
+
+    test('rejects maxAttempts < 1 with RangeError', () async {
+      await expectLater(
+        () => fetchHttpWithRetry(
+          Uri.parse('https://127.0.0.1/asset.bin'),
+          maxAttempts: 0,
+          delay: (_) async {},
+        ),
+        throwsRangeError,
+      );
+    });
   });
 }
 

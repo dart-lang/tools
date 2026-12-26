@@ -34,6 +34,18 @@ const _checkoutHint =
     '`buildMode: checkout` in your pubspec.yaml under '
     '`hooks.user_defines.boring`.';
 
+/// Resolves the cache location for [assetName] / [fileName] inside
+/// [outputDirectoryShared], normalizing a missing trailing slash so the path
+/// cannot escape into a sibling directory.
+Uri cachedPrebuiltLibraryUri(
+  Uri outputDirectoryShared, {
+  required String assetName,
+  required String fileName,
+}) =>
+    Directory.fromUri(outputDirectoryShared).uri
+        .resolve('$releaseTag/$assetName/')
+        .resolve(fileName);
+
 /// Downloads and verifies the pre-built library for the target of [input] from
 /// the GitHub release [releaseTag] of [releaseRepository], caching it in
 /// [HookInput.outputDirectoryShared].
@@ -69,9 +81,11 @@ Future<Uri> fetchPrebuiltLibrary(
 
   final fileName = libraryFileName(targetOS, static: static);
   final cachedFile = File.fromUri(
-    input.outputDirectoryShared
-        .resolve('$releaseTag/$assetRemoteName/')
-        .resolve(fileName),
+    cachedPrebuiltLibraryUri(
+      input.outputDirectoryShared,
+      assetName: assetRemoteName,
+      fileName: fileName,
+    ),
   );
   if (await cachedFile.exists()) {
     final cachedHash = sha256
@@ -172,7 +186,9 @@ Future<({int statusCode, List<int> bytes})> fetchHttpWithRetry(
   DateTime Function() now = DateTime.now,
   String logPrefix = 'boring: ',
 }) async {
-  assert(maxAttempts >= 1, 'maxAttempts must be at least 1.');
+  if (maxAttempts < 1) {
+    throw RangeError.value(maxAttempts, 'maxAttempts', 'must be at least 1');
+  }
   final ownsClient = client == null;
   final effectiveClient =
       client ??
@@ -218,8 +234,7 @@ Future<({int statusCode, List<int> bytes})> _runFetchLoop(
     try {
       return await _sendOnce(client, url, remaining: remaining, now: now);
     } on _RetryableDownloadFailure catch (failure) {
-      final backoff =
-          failure.retryAfter ?? Duration(seconds: 1 << (attempt - 1));
+      final backoff = failure.retryAfter ?? _exponentialBackoff(attempt);
       if (attempt >= maxAttempts || remaining() <= backoff) {
         throw HttpFetchException(failure.message);
       }
@@ -277,6 +292,8 @@ Future<({int statusCode, List<int> bytes})> _sendOnce(
 /// The most redirects [_fetchWithSecureRedirects] follows.
 const _maxRedirects = 5;
 
+final _delaySecondsPattern = RegExp(r'^\d+$');
+
 /// Sends a `GET` request for [url] with [client] and follows redirects only to
 /// `https` URLs, so that the download never leaves TLS, unlike [HttpClient]'s
 /// own redirect handling, which also follows redirects to `http` URLs.
@@ -289,11 +306,7 @@ Future<HttpClientResponse> _fetchWithSecureRedirects(
   Uri url,
   Duration Function(Duration limit) capped,
 ) async {
-  if (url.scheme != 'https') {
-    throw HttpFetchException(
-      'Refusing to download from $url, which is not an https URL.',
-    );
-  }
+  _validateHttpsUrl(url, 'download from');
   var currentUrl = url;
   for (var redirects = 0; ; redirects++) {
     final request = await client
@@ -326,16 +339,37 @@ Future<HttpClientResponse> _fetchWithSecureRedirects(
         'while downloading from $url: $e',
       );
     }
-    if (nextUrl.scheme != 'https') {
-      throw HttpFetchException(
-        'Refusing to follow the redirect from $currentUrl to $nextUrl, which '
-        'is not an https URL, while downloading from $url.',
-      );
-    }
+    _validateHttpsUrl(
+      nextUrl,
+      'follow the redirect from $currentUrl to',
+      originalUrl: url,
+    );
     if (redirects == _maxRedirects) {
       throw HttpFetchException('Too many redirects downloading from $url.');
     }
     currentUrl = nextUrl;
+  }
+}
+
+void _validateHttpsUrl(Uri target, String action, {Uri? originalUrl}) {
+  final suffix = originalUrl == null
+      ? ''
+      : ', while downloading from $originalUrl';
+  if (target.scheme != 'https') {
+    throw HttpFetchException(
+      'Refusing to $action $target, which is not an https URL$suffix.',
+    );
+  }
+  if (target.host.isEmpty) {
+    throw HttpFetchException(
+      'Refusing to $action $target, which has no host$suffix.',
+    );
+  }
+  if (target.hasPort && (target.port < 1 || target.port > 65535)) {
+    throw HttpFetchException(
+      'Refusing to $action $target, which has an invalid port '
+      '(${target.port})$suffix.',
+    );
   }
 }
 
@@ -348,7 +382,10 @@ bool _isRetryableStatus(int statusCode, HttpHeaders headers) {
   if (statusCode == HttpStatus.forbidden) {
     // `headers[name]` instead of `headers.value(name)`, which throws an
     // `HttpException` (an `IOException`) on duplicate header lines.
-    return (headers[HttpHeaders.retryAfterHeader]?.isNotEmpty ?? false) ||
+    return (headers[HttpHeaders.retryAfterHeader]?.any(
+              (v) => v.trim().isNotEmpty,
+            ) ??
+            false) ||
         (headers['x-ratelimit-remaining']?.any((v) => v.trim() == '0') ??
             false);
   }
@@ -358,9 +395,14 @@ bool _isRetryableStatus(int statusCode, HttpHeaders headers) {
 Duration? _parseRetryAfter(HttpHeaders headers, DateTime Function() now) {
   final raw = headers[HttpHeaders.retryAfterHeader]?.firstOrNull?.trim();
   if (raw == null || raw.isEmpty) return null;
-  final seconds = int.tryParse(raw);
-  if (seconds != null) {
-    return _clampRetryAfter(Duration(seconds: seconds));
+  if (_delaySecondsPattern.hasMatch(raw)) {
+    // Clamp before constructing a Duration so huge values cannot overflow
+    // 64-bit microseconds or fail `int.tryParse`.
+    final seconds = int.tryParse(raw);
+    if (seconds == null || seconds >= _maxRetryAfter.inSeconds) {
+      return _maxRetryAfter;
+    }
+    return Duration(seconds: seconds);
   }
   try {
     return _clampRetryAfter(HttpDate.parse(raw).difference(now()));
@@ -369,6 +411,14 @@ Duration? _parseRetryAfter(HttpHeaders headers, DateTime Function() now) {
   } on HttpException {
     return null;
   }
+}
+
+Duration _exponentialBackoff(int attempt) {
+  // `Duration(seconds: s)` overflows 64-bit microseconds once `s >= 2^44`.
+  // Capping at 2^40 seconds avoids overflow while still exceeding any
+  // realistic `totalTimeout`.
+  final shift = attempt - 1;
+  return Duration(seconds: 1 << (shift > 40 ? 40 : shift));
 }
 
 Duration _clampRetryAfter(Duration duration) {

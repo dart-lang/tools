@@ -1,5 +1,11 @@
 ## 0.6.1-wip
 
+- Harden prebuilt binary downloads: reject hostless `https` URLs and invalid
+  ports as `HttpFetchException`/`BuildError`, prevent 64-bit `Duration`
+  overflows in `Retry-After` parsing and exponential backoff, enforce RFC 9110
+  `delay-seconds`, ignore blank `Retry-After` on `403`, validate `maxAttempts`,
+  and normalize `outputDirectoryShared` before resolving cache paths.
+
 ## 0.6.0
 
 - **Breaking**: Update BoringSSL to
