@@ -55,8 +55,9 @@ final class BoringArena implements ffi.Allocator {
     try {
       final result = computation(arena);
       if (result is Future) {
+        final wrapped = result.whenComplete(arena.releaseAll) as R;
         releaseLater = true;
-        return result.whenComplete(arena.releaseAll) as R;
+        return wrapped;
       }
       if (result is Stream) {
         throw ArgumentError.value(
@@ -163,6 +164,8 @@ final class BoringArena implements ffi.Allocator {
   ///
   /// Use [CbbToBytes.toBytes] to copy the contents into a [Uint8List].
   ffi.Pointer<bssl.CBB> cbb([int initialCapacity = 4096]) {
+    _ensureInUse();
+    RangeError.checkNotNegative(initialCapacity, 'initialCapacity');
     final result = this<bssl.CBB>();
     // CBB_zero makes CBB_cleanup safe, even if CBB_init fails.
     bssl.CBB_zero(result);

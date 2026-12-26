@@ -1,5 +1,12 @@
 ## 0.6.1-wip
 
+- Reject `nullptr` free functions in `NativeHandle` instead of attaching a null
+  finalizer.
+- Validate `byteCount` and `alignment` in `OpenSslAllocator.allocate` and
+  `initialCapacity` in `BoringArena.cbb`.
+- Release the arena in `BoringArena.using` if wrapping a returned `Future`
+  throws synchronously.
+
 ## 0.6.0
 
 - **Breaking**: Update BoringSSL to
