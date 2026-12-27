@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:oauth2/oauth2.dart' as oauth2;
 import 'package:test/test.dart';
@@ -35,6 +36,19 @@ void main() {
     var credentials =
         oauth2.Credentials('access token', expiration: expiration);
     expect(credentials.isExpired, isTrue);
+  });
+
+  test('isExpired reads the current time from package:clock', () {
+    var now = DateTime.utc(2024, 1, 1, 12);
+    var credentials = oauth2.Credentials('access token',
+        expiration: now.add(const Duration(seconds: 30)));
+
+    withClock(Clock.fixed(now), () {
+      expect(credentials.isExpired, isFalse);
+    });
+    withClock(Clock.fixed(now.add(const Duration(seconds: 31))), () {
+      expect(credentials.isExpired, isTrue);
+    });
   });
 
   test("can't refresh without a refresh token", () {
@@ -95,6 +109,31 @@ void main() {
         identifier: 'idëntīfier', secret: 'sëcret', httpClient: httpClient);
     expect(credentials.accessToken, equals('new access token'));
     expect(credentials.refreshToken, equals('new refresh token'));
+  });
+
+  test('refresh computes expiration using package:clock', () async {
+    var now = DateTime.utc(2024, 1, 1, 12);
+    var credentials = oauth2.Credentials('access token',
+        refreshToken: 'refresh token', tokenEndpoint: tokenEndpoint);
+    httpClient.expectRequest((request) {
+      return Future.value(http.Response(
+          jsonEncode({
+            'access_token': 'new access token',
+            'token_type': 'bearer',
+            'expires_in': 3600,
+          }),
+          200,
+          headers: {'content-type': 'application/json'}));
+    });
+
+    credentials = await withClock(
+        Clock.fixed(now),
+        () => credentials.refresh(
+            identifier: 'identifier',
+            secret: 'secret',
+            httpClient: httpClient));
+    expect(
+        credentials.expiration, equals(now.add(const Duration(seconds: 3590))));
   });
 
   test('sets proper scope string when using custom delimiter', () async {

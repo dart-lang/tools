@@ -2,6 +2,8 @@
 
 * Fix `Credentials.fromJson` throwing a `TypeError` when `scopes` is missing or
   `null`.
+* Read the current time using `package:clock` so credential expiration can be
+  controlled in tests.
 
 ## 2.0.5
 
