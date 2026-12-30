@@ -393,8 +393,11 @@ bool _isRetryableStatus(int statusCode, HttpHeaders headers) {
 }
 
 Duration? _parseRetryAfter(HttpHeaders headers, DateTime Function() now) {
-  final raw = headers[HttpHeaders.retryAfterHeader]?.firstOrNull?.trim();
-  if (raw == null || raw.isEmpty) return null;
+  final raw = headers[HttpHeaders.retryAfterHeader]
+      ?.map((v) => v.trim())
+      .where((v) => v.isNotEmpty)
+      .firstOrNull;
+  if (raw == null) return null;
   if (_delaySecondsPattern.hasMatch(raw)) {
     // Clamp before constructing a Duration so huge values cannot overflow
     // 64-bit microseconds or fail `int.tryParse`.

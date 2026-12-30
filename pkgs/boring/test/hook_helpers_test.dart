@@ -814,7 +814,9 @@ void main() {
         for (final location in [
           'https:///evil',
           'https://',
+          '///evil',
           'https://127.0.0.1:99999/evil',
+          'https://127.0.0.1:0/evil',
         ]) {
           var requests = 0;
           final server = await _bindTestHttpsServer();
@@ -904,6 +906,54 @@ void main() {
       expect(requests, 1);
       expect(delays, isEmpty);
     });
+
+    test(
+      'honors non-empty Retry-After after a blank Retry-After header',
+      () async {
+        // HttpServer folds repeated headers into one line, so emit raw
+        // duplicate lines the way some proxies do.
+        var requests = 0;
+        final server = await SecureServerSocket.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+          _testSecurityContext(),
+        );
+        addTearDown(server.close);
+        server.listen((socket) async {
+          requests++;
+          await socket.first;
+          if (requests == 1) {
+            socket.write(
+              'HTTP/1.1 403 Forbidden\r\n'
+              'Retry-After:    \r\n'
+              'Retry-After: 15\r\n'
+              'Content-Length: 0\r\n'
+              'Connection: close\r\n'
+              '\r\n',
+            );
+          } else {
+            socket.write(
+              'HTTP/1.1 200 OK\r\n'
+              'Content-Length: 1\r\n'
+              'Connection: close\r\n'
+              '\r\n'
+              'A',
+            );
+          }
+          await socket.flush();
+          await socket.close();
+        });
+
+        final delays = <Duration>[];
+        final bytes = await downloadBytes(
+          Uri.parse('https://${server.address.host}:${server.port}/dup-ra'),
+          client: _testHttpsClient(),
+          delay: (duration) async => delays.add(duration),
+        );
+        expect(bytes, [0x41]);
+        expect(delays, [const Duration(seconds: 15)]);
+      },
+    );
 
     test(
       'exponential backoff does not overflow Duration for high attempt counts',
