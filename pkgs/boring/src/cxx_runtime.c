@@ -50,3 +50,35 @@ _ZSt21__glibcxx_assert_failPKciS0_S0_(const char *file, int line,
 }
 
 #endif  // defined(__linux__) && !defined(__ANDROID__)
+
+// Classes with a virtual destructor, such as bssl::EvpPkeyCtx, get a deleting
+// destructor in their vtable, which calls the sized operator delete. BoringSSL
+// never calls it, as it destroys objects with bssl::Delete, which runs the
+// destructor and frees the memory with OPENSSL_free. The vtable still
+// references it though, so define it, and abort if it is ever reached.
+//
+// MSVC links its C++ runtime statically (see CMakeLists.txt), so this is only
+// needed on the other platforms. The mangled name depends on size_t, which is
+// unsigned long on the 64-bit platforms and unsigned int on the 32-bit ones.
+#if !defined(_WIN32)
+
+#if __SIZEOF_SIZE_T__ == 8
+// operator delete(void*, unsigned long)
+#define BSSL_DART_SIZED_DELETE _ZdlPvm
+#elif __SIZEOF_SIZE_T__ == 4
+// operator delete(void*, unsigned int)
+#define BSSL_DART_SIZED_DELETE _ZdlPvj
+#else
+#error "Unsupported size_t width"
+#endif
+
+__attribute__((noreturn, visibility("hidden"))) void BSSL_DART_SIZED_DELETE(
+    void *ptr, size_t size) {
+  (void)ptr;
+  (void)size;
+  abort();
+}
+
+#undef BSSL_DART_SIZED_DELETE
+
+#endif  // !defined(_WIN32)

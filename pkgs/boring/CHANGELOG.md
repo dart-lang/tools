@@ -1,5 +1,10 @@
 ## 0.6.1-wip
 
+- Define the sized `operator delete` for the libraries built without the C++
+  runtime, which newer BoringSSL revisions reference from the vtables of
+  classes with virtual destructors, such as `bssl::EvpPkeyCtx`. BoringSSL never
+  calls it, so it aborts.
+
 ## 0.6.0
 
 - **Breaking**: Update BoringSSL to
