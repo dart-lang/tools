@@ -11,7 +11,7 @@ third_party/yaml-test-suite     @dart-lang/dart-pub-team
 tool/update-yaml-test-suite.sh  @dart-lang/dart-pub-team
 
 pkgs/api_summary                @kevmoo
-pkgs/bazel_worker               @dart-lang/dart-ecosystem-team
+pkgs/bazel_worker               @davidmorgan @dart-lang/dart-model-team
 pkgs/benchmark_harness          @dart-lang/dart-native-runtime-team
 pkgs/boolean_selector           @dart-lang/dart-ecosystem-team
 pkgs/boring                     @dart-lang/dart-ecosystem-team
@@ -22,7 +22,7 @@ pkgs/clock                      @dart-lang/dart-ecosystem-team
 pkgs/code_builder               @dart-lang/dart-ecosystem-team
 pkgs/coverage                   @liamappelbe @dart-lang/dart-native-runtime-team
 pkgs/csslib                     @dart-lang/dart-ecosystem-team #formerly @leonsenft
-pkgs/extension_discovery        @dart-lang/dart-ecosystem-team @dart-lang/dart-pub-team
+pkgs/extension_discovery        @jonasfj @dart-lang/dart-pub-team @dart-lang/dart-ecosystem-team
 pkgs/file                       @dart-lang/dart-ecosystem-team
 pkgs/file_testing               @dart-lang/dart-ecosystem-team
 pkgs/glob                       @dart-lang/dart-ecosystem-team
@@ -39,7 +39,7 @@ pkgs/process                    @dart-lang/dart-ecosystem-team
 pkgs/pub_semver                 @dart-lang/dart-pub-team
 pkgs/pubspec_parse              @dart-lang/dart-ecosystem-team
 pkgs/sigstore                   @dart-lang/dart-ecosystem-team
-pkgs/snippets                   @dart-lang/dart-ecosystem-team
+pkgs/snippets                   @jonasfj @dart-lang/dart-ecosystem-team
 pkgs/source_maps                @dart-lang/dart-ecosystem-team
 pkgs/source_map_stack_trace     @dart-lang/dart-ecosystem-team
 pkgs/source_span                @dart-lang/dart-ecosystem-team
