@@ -475,6 +475,19 @@ Trailing epilogue line 2\r\n''';
   // Empty multipart message with trailing epilogue bytes.
   message = '--xxx--\r\nTrailing epilogue\r\n';
   _testParse(message, 'xxx', [], []);
+
+  // No CRLF after the close-delimiter. The CRLF and epilogue after it are
+  // optional, so the message can end right there.
+  message = '--xxx\r\n\r\nBody 1\r\n--xxx--';
+  _testParse(message, 'xxx', null, ['Body 1']);
+
+  // Transport padding after the close-delimiter, then end of input.
+  message = '--xxx\r\n\r\nBody 1\r\n--xxx-- \t';
+  _testParse(message, 'xxx', null, ['Body 1']);
+
+  // Empty multipart message ending at the close-delimiter.
+  message = '--xxx--';
+  _testParse(message, 'xxx', [], []);
 }
 
 void _testParseInvalid() {
