@@ -1,8 +1,10 @@
-## 0.6.1-wip
+## 0.7.0-wip
 
 - **Breaking**: Bind `ptrdiff_t` / `ossl_ssize_t` as `ffi.IntPtr` and `time_t`
   as an `AbiSpecificInteger` instead of `ffi.Long`, fixing 32-bit vs 64-bit ABI
   mismatches on Windows x64 (LLP64).
+- Require Dart `^3.14.0` (for `Abi.iosArm64e` and `Abi.macosArm64e` in
+  `time_t`).
 
 ## 0.6.0
 
