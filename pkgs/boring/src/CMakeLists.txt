@@ -105,10 +105,14 @@ if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY $<1:${CMAKE_BINARY_DIR}>)
 else()
-  # BoringSSL doesn't need the C++ runtime (see BORINGSSL_ALLOW_CXX_RUNTIME
-  # upstream), so the libraries don't depend on it. Also clear CMake's implicit
-  # C++ link libraries so CMake does not pass -lc++ (e.g. libc++_shared.so on
-  # Android) or -lstdc++ when linking CXX object files with LINKER_LANGUAGE C.
+  # Link without the C++ runtime so the prebuilt libraries only depend on libc
+  # (avoiding libc++_shared.so on Android and libstdc++ symbol versions on
+  # Linux) and `hook/link.dart` can link the static archive with CLinker.
+  # Upstream BoringSSL now allows C++ runtime symbols in libcrypto without
+  # exceptions (see https://issues.chromium.org/issues/486922845), so the small
+  # set of support routines it references are stubbed in cxx_runtime.c. Clear
+  # CMake's implicit C++ link libraries so CMake does not pass -lc++ or
+  # -lstdc++ when linking CXX object files with LINKER_LANGUAGE C.
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-exceptions -fno-rtti")
   set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
   # With exceptions disabled, libc++'s throw helpers, which for example
