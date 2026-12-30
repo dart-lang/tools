@@ -7,6 +7,8 @@
   change (such as a version constant or sibling package constraints).
 - Include those flags in the command `expectApiSummaryClean` suggests for
   regenerating the golden file.
+- Document that `api.txt` is included in the published archive by default, and
+  how to exclude it with `.pubignore`.
 
 ## 1.3.1
 
