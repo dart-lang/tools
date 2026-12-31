@@ -9,6 +9,10 @@
   regenerating the golden file.
 - Document that `api.txt` is included in the published archive by default, and
   how to exclude it with `.pubignore`.
+- Add `checkDocReferences` optional named constructor parameter to
+  `ApiSummaryCustomizer` and `--check-doc-references` flag to `api_summary
+  --check`, to fail when doc comments of declarations exported by the primary
+  barrel refer to package-owned declarations that it does not export.
 
 ## 1.3.1
 

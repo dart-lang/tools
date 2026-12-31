@@ -2195,6 +2195,13 @@ libraries:
                   libraryUri: dart:core
                 isNamed: true
                 defaultValue: "false"
+              - name: checkDocReferences
+                type:
+                  kind: interface
+                  name: bool
+                  libraryUri: dart:core
+                isNamed: true
+                defaultValue: "false"
               - name: includeImplicitNonPublicMembers
                 type:
                   kind: interface
@@ -2226,6 +2233,13 @@ libraries:
             isConst: true
         methods:
           - name: allowNonPublicTypes
+            locationUri: package:api_summary/src/api_summary_customizer.dart
+            kind: getter
+            returnType:
+              kind: interface
+              name: bool
+              libraryUri: dart:core
+          - name: checkDocReferences
             locationUri: package:api_summary/src/api_summary_customizer.dart
             kind: getter
             returnType:

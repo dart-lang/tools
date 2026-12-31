@@ -51,10 +51,12 @@ Future<void> _run(ArgResults results) async {
   final formatName = results.option('format')!;
   final format = ApiSummaryFormat.values.byName(formatName);
   final allowNonPublicTypes = results.flag('allow-non-public-types');
+  final checkDocReferences = results.flag('check-doc-references');
   final customizer = ApiSummaryCustomizer(
     allowNonPublicTypes: allowNonPublicTypes,
     omitConstantValues: results.flag('omit-constant-values'),
     omitDependencyConstraints: results.flag('omit-dependency-constraints'),
+    checkDocReferences: checkDocReferences,
   );
 
   switch ((
@@ -71,6 +73,10 @@ Future<void> _run(ArgResults results) async {
     case (write: _, check: false, output: _) when allowNonPublicTypes:
       throw const FormatException(
         '--allow-non-public-types can only be used with --check.',
+      );
+    case (write: _, check: false, output: _) when checkDocReferences:
+      throw const FormatException(
+        '--check-doc-references can only be used with --check.',
       );
     case (write: false, check: true, output: null):
       await expectApiSummaryClean(
@@ -143,6 +149,13 @@ final _parser = ArgParser()
     help:
         'Allow non-public or unexported primary-barrel types when using '
         '--check.',
+    negatable: false,
+  )
+  ..addFlag(
+    'check-doc-references',
+    help:
+        'Also fail when using --check if doc comments in the primary barrel '
+        'refer to package-owned declarations that it does not export.',
     negatable: false,
   )
   ..addFlag(
