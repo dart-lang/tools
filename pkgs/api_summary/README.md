@@ -194,6 +194,26 @@ Types named only by `@internal` or `@visibleForTesting` declarations and
 members are not flagged, and `@experimental` declarations and members of the
 primary barrel may name types exported by another public library.
 
+### Publishing the golden file
+
+`dart pub publish` includes `api.txt` in the published archive by default. Each
+published version then carries a record of its public API, so anyone can compare
+the API of two versions without checking out the source.
+
+For a package with a large API, the golden file can add noticeably to the size
+of the archive. To leave it out, list it in a `.pubignore` file in the package
+root:
+
+```
+/api.txt
+```
+
+If the package root also has a `.gitignore`, copy its rules to `.pubignore`,
+because pub [ignores the `.gitignore`][pubignore] in a directory that has a
+`.pubignore`. Keep `api.txt` checked in to source control either way.
+
+[pubignore]: https://dart.dev/tools/pub/publishing#what-files-are-published
+
 ### Values that change without an API change
 
 By default, `api.txt` records public constant values and the constraints of
