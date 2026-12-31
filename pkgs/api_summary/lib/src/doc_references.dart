@@ -109,7 +109,9 @@ Future<Set<Element>> _docImportedElements(
       // Not all supported analyzer versions set `ImportDirective.libraryImport`
       // for `@docImport`s, so look up the library by its URI.
       final ImportDirective(:uri, :combinators) = docImport.import;
-      final relativeUri = Uri.tryParse(uri.stringValue ?? '');
+      final uriString = uri.stringValue;
+      if (uriString == null || uriString.isEmpty) continue;
+      final relativeUri = Uri.tryParse(uriString);
       if (relativeUri == null) continue;
       final library = await session.getLibraryByUri(
         '${unit.uri.resolveUri(relativeUri)}',
@@ -117,7 +119,10 @@ Future<Set<Element>> _docImportedElements(
       if (library is! LibraryElementResult) continue;
       final names = library.element.exportNamespace.definedNames2;
       for (final MapEntry(key: name, value: element) in names.entries) {
-        if (combinators.every((c) => _allows(c, name))) {
+        final combinatorName = name.endsWith('=')
+            ? name.substring(0, name.length - 1)
+            : name;
+        if (combinators.every((c) => _allows(c, combinatorName))) {
           result.add(_declared(element));
         }
       }

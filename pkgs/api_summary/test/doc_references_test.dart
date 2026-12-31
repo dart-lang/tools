@@ -30,6 +30,7 @@ class Other {
   Other.named();
 }
 int otherVariable = 0;
+set onlySetter(int value) {}
 void otherFunction() {}
 ''';
 
@@ -240,6 +241,58 @@ class C {
 '''),
       {
         'otherVariable': {'C'},
+      },
+    );
+  }
+
+  Future<void> test_docImportHidesMutableVariable() async {
+    expect(
+      await _find('''
+/// @docImport 'package:test/other.dart' hide otherVariable;
+library;
+
+import 'package:test/other.dart';
+
+/// See [otherVariable] and [Other].
+class C {}
+'''),
+      {
+        'otherVariable': {'C'},
+      },
+    );
+  }
+
+  Future<void> test_docImportShowsSetterOnly() async {
+    expect(
+      await _find('''
+/// @docImport 'package:test/other.dart' show onlySetter;
+library;
+
+import 'package:test/other.dart';
+
+/// See [onlySetter] and [Other].
+class C {}
+'''),
+      {
+        'Other': {'C'},
+      },
+    );
+  }
+
+  Future<void> test_emptyDocImportDoesNotImportCurrentLibrary() async {
+    expect(
+      await _find('''
+/// @docImport '';
+library;
+
+import 'package:test/other.dart';
+export 'package:test/other.dart';
+
+/// See [Other].
+class C {}
+''', barrel: "export 'src/impl.dart' show C;"),
+      {
+        'Other': {'C'},
       },
     );
   }
