@@ -10,7 +10,9 @@ import 'package:path/path.dart' as p;
 import 'package:yaml_edit/yaml_edit.dart';
 
 import '../api_summary.dart';
+import 'doc_references.dart';
 import 'extensions.dart';
+import 'package_summary.dart';
 
 /// Supported serialization formats for [ApiSummary].
 enum ApiSummaryFormat {
@@ -82,6 +84,10 @@ final class ApiSummaryVerificationException implements Exception {
 /// types referenced by the primary `package:<pkg>/<pkg>.dart` barrel without
 /// being exported by it.
 ///
+/// If [ApiSummaryCustomizer.checkDocReferences] is `true`, also throws if doc
+/// comments of declarations exported by that barrel refer to package-owned
+/// declarations it does not export.
+///
 /// Types named only by `@internal` or `@visibleForTesting` declarations and
 /// members are not treated as exposed. Types named only by `@experimental`
 /// declarations and members of the primary barrel may be exported by another
@@ -114,21 +120,28 @@ Future<void> expectApiSummaryClean({
             ? p.normalize(goldenFilePath)
             : p.normalize(p.join(resolvedPackagePath, goldenFilePath)));
 
-  final summary = await apiSummary(
+  final (:summary, :analysisContext) = await summarizePackage(
     resolvedPackagePath,
     packageName: packageName,
     customizer: customizer,
   );
 
   final actualOutput = format.format(summary);
-  if (!(customizer?.allowNonPublicTypes ?? false)) {
-    if (_findUnexposedTypesError(summary) case final errorMessage?) {
-      throw ApiSummaryVerificationException(
-        message: errorMessage,
-        goldenFilePath: effectiveGoldenPath,
-        actual: actualOutput,
-      );
-    }
+  final errorMessages = [
+    if (!(customizer?.allowNonPublicTypes ?? false))
+      ?_findUnexposedTypesError(summary),
+    if (customizer?.checkDocReferences ?? false)
+      ?_docReferencesError(
+        summary.name,
+        await findUnexportedDocReferences(summary.name, analysisContext),
+      ),
+  ];
+  if (errorMessages.isNotEmpty) {
+    throw ApiSummaryVerificationException(
+      message: errorMessages.join('\n\n'),
+      goldenFilePath: effectiveGoldenPath,
+      actual: actualOutput,
+    );
   }
 
   final goldenFile = File(effectiveGoldenPath);
@@ -256,6 +269,32 @@ String _buildLineDiff(List<String> expected, List<String> actual) {
 
   return buffer.toString().trimRight();
 }
+
+String? _docReferencesError(
+  String packageName,
+  List<UnexportedDocReference> references,
+) {
+  if (references.isEmpty) return null;
+  final barrelUri = 'package:$packageName/$packageName.dart';
+  final lines = [
+    for (final (:name, :libraryUri, :referencedFrom) in references)
+      _formatDocReference(name, libraryUri, referencedFrom.sorted()),
+  ]..sort();
+  return 'Doc comments of declarations exported by "$barrelUri" refer to '
+      'package-owned declarations that it does not export. Callers importing '
+      'only "$barrelUri" cannot name these declarations:\n'
+      '${lines.join('\n')}\n'
+      'Export these declarations from "$barrelUri", or bring them into scope '
+      'with "@docImport" if the reference to another library is intentional.';
+}
+
+String _formatDocReference(
+  String name,
+  String libraryUri,
+  List<String> referencedFrom,
+) =>
+    '  - $name ($libraryUri, referenced from '
+    '${referencedFrom.join(', ')})';
 
 String? _findUnexposedTypesError(ApiSummary summary) {
   final allNonPublics = summary.libraries

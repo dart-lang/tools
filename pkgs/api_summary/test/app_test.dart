@@ -358,6 +358,64 @@ extension LeakedExt on proto.ExtendedTarget {
     );
   });
 
+  test('checkDocReferences and --check-doc-references fail when a doc comment '
+      'refers to a declaration the primary barrel does not export', () async {
+    final samplePkgDir = await _createSandboxPackage(
+      libFiles: {
+        'exception.dart': 'class FooException implements Exception {}\n',
+        'src/client.dart': '''
+import 'package:sample_pkg/exception.dart';
+
+class Client {
+  /// Throws [FooException] on invalid input.
+  T? query<T>(int index) => throw FooException();
+}
+''',
+        'sample_pkg.dart': "export 'src/client.dart';\n",
+      },
+    );
+    const customizer = ApiSummaryCustomizer(checkDocReferences: true);
+
+    final writeRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(writeRes.exitCode, equals(0), reason: '${writeRes.stderr}');
+
+    // The check is opt-in.
+    await expectApiSummaryClean(packagePath: samplePkgDir);
+
+    const expectedLine =
+        '  - FooException (package:sample_pkg/exception.dart, '
+        'referenced from Client.query)\n';
+    await expectLater(
+      expectApiSummaryClean(packagePath: samplePkgDir, customizer: customizer),
+      throwsA(
+        isA<ApiSummaryVerificationException>().having(
+          (e) => e.message,
+          'message',
+          contains(expectedLine),
+        ),
+      ),
+    );
+    final checkRes = await runCli([
+      '-p',
+      samplePkgDir,
+      '--check',
+      '--check-doc-references',
+    ]);
+    expect(checkRes.exitCode, equals(1));
+    expect(checkRes.stderr, contains(expectedLine));
+
+    // Exporting the declaration fixes it.
+    File(p.join(samplePkgDir, 'lib', 'sample_pkg.dart')).writeAsStringSync(
+      "export 'exception.dart';\nexport 'src/client.dart';\n",
+    );
+    final rewriteRes = await runCli(['-p', samplePkgDir, '--write']);
+    expect(rewriteRes.exitCode, equals(0), reason: '${rewriteRes.stderr}');
+    await expectApiSummaryClean(
+      packagePath: samplePkgDir,
+      customizer: customizer,
+    );
+  });
+
   test('expectApiSummaryClean and --check allow secondary entrypoints to '
       'reference primary barrel types', () async {
     final samplePkgDir = await _createSandboxPackage(
@@ -901,6 +959,10 @@ Unexported peek() => Unexported();
       (
         ['-p', samplePkgDir, '--write', '--allow-non-public-types'],
         '--allow-non-public-types can only be used with --check.',
+      ),
+      (
+        ['-p', samplePkgDir, '--write', '--check-doc-references'],
+        '--check-doc-references can only be used with --check.',
       ),
       (
         ['some_positional_arg'],

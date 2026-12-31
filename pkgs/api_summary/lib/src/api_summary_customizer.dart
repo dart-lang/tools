@@ -84,12 +84,24 @@ base class ApiSummaryCustomizer {
   /// removed entirely.
   final bool omitDependencyConstraints;
 
+  /// Whether `expectApiSummaryClean` fails when the doc comments of
+  /// declarations exported by the primary `package:<pkg>/<pkg>.dart` barrel
+  /// refer to package-owned declarations that the barrel does not export (such
+  /// as `Throws [FooException]`, where callers cannot name `FooException`).
+  ///
+  /// References to private names are ignored, as are references that the
+  /// documented library brings into scope with `@docImport`.
+  ///
+  /// This only affects verification, never the contents of the summary.
+  final bool checkDocReferences;
+
   const ApiSummaryCustomizer({
     this.includeImplicitNonPublicMembers = false,
     this.includeReferencedTypes = false,
     this.allowNonPublicTypes = false,
     this.omitConstantValues = false,
     this.omitDependencyConstraints = false,
+    this.checkDocReferences = false,
   });
 
   /// Called after [ApiSummaryContext.packageName] and

@@ -78,6 +78,9 @@ dart run api_summary
   unexported primary-barrel types, exiting with code `1` on failure.
 * `--allow-non-public-types`: Allow non-public or unexported primary-barrel
   types when running `--check` (opt-out for legacy packages).
+* `--check-doc-references`: Also fail `--check` if doc comments of declarations
+  exported by the primary barrel refer to package-owned declarations that it
+  does not export.
 * `--omit-constant-values`: Omit the values of public constants.
 * `--omit-dependency-constraints`: Omit the `pubspec.yaml` constraints of
   dependencies referenced in the public API.
@@ -193,6 +196,32 @@ non-public `lib/src/` types or package-owned types not exported by the primary
 Types named only by `@internal` or `@visibleForTesting` declarations and
 members are not flagged, and `@experimental` declarations and members of the
 primary barrel may name types exported by another public library.
+
+### Doc comment references
+
+Pass `ApiSummaryCustomizer(checkDocReferences: true)` (or
+`--check --check-doc-references`) to also fail if the doc comments of
+declarations exported by the primary barrel refer to package-owned declarations
+that the barrel does not export. This catches, for example, a documented
+`Throws [FooException]` where callers can't name `FooException` because the
+barrel is missing an `export`.
+
+References to private names are ignored. If a reference to another library of
+the package is intentional, bring the name into scope with `@docImport`:
+
+```dart
+/// @docImport 'package:my_pkg/my_pkg_io.dart';
+library;
+
+/// Handles a request. See [serve] in `my_pkg_io.dart`.
+typedef Handler = void Function(Request request);
+```
+
+With `analyzer` 14.8.0 or later, the check also covers nested type arguments
+such as `FooException` in `[List<FooException>]`. Earlier versions do not
+expose these arguments to the check.
+
+This is only a check. Doc comments never affect the golden file.
 
 ### Publishing the golden file
 
