@@ -97,6 +97,27 @@ void main() {
     expect(credentials.refreshToken, equals('new refresh token'));
   });
 
+  test('keeps the custom delimiter and getParameters across refreshes',
+      () async {
+    var credentials = oauth2.Credentials('access token',
+        refreshToken: 'refresh token',
+        tokenEndpoint: tokenEndpoint,
+        scopes: ['scope1', 'scope2'],
+        delimiter: ',',
+        getParameters: (_, body) => Uri.splitQueryString(body));
+
+    // The server only sends a new refresh token the first time.
+    for (var newToken in ['&refresh_token=new', '', '']) {
+      httpClient.expectRequest((request) async {
+        expect(request.bodyFields['scope'], equals('scope1,scope2'));
+        return http.Response('access_token=new&token_type=bearer$newToken', 200,
+            headers: {'content-type': 'application/x-www-form-urlencoded'});
+      });
+      credentials = await credentials.refresh(
+          identifier: 'idëntīfier', httpClient: httpClient);
+    }
+  });
+
   test('sets proper scope string when using custom delimiter', () async {
     var credentials = oauth2.Credentials('access token',
         refreshToken: 'refresh token',
