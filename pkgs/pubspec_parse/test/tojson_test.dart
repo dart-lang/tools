@@ -337,5 +337,47 @@ void main() {
         newValue.dependencies['versioned_local']?.toJson(),
       );
     });
+
+    test('hosted dependency without url', () async {
+      final value = await parse({
+        ...defaultPubspec,
+        'dependencies': {
+          'foo': {
+            'hosted': {'name': 'foo'},
+            'version': '^1.0.0',
+          },
+        },
+      }, skipTryPub: true);
+
+      final dep = value.dependencies['foo'] as HostedDependency;
+      expect(dep.toJson(), {
+        'version': '^1.0.0',
+        'hosted': {'name': 'foo'},
+      });
+
+      final newValue = Pubspec.fromJson(value.toJson());
+      expect(newValue.dependencies['foo'], dep);
+    });
+
+    test('hosted dependency with url', () async {
+      final value = await parse({
+        ...defaultPubspec,
+        'dependencies': {
+          'foo': {
+            'hosted': {'name': 'foo', 'url': 'https://pub.dev'},
+            'version': '^1.0.0',
+          },
+        },
+      }, skipTryPub: true);
+
+      final dep = value.dependencies['foo'] as HostedDependency;
+      expect(dep.toJson(), {
+        'version': '^1.0.0',
+        'hosted': {'name': 'foo', 'url': 'https://pub.dev'},
+      });
+
+      final newValue = Pubspec.fromJson(value.toJson());
+      expect(newValue.dependencies['foo'], dep);
+    });
   });
 }

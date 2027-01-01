@@ -382,7 +382,7 @@ class HostedDetails {
   /// Creates a JSON representation of the data of this object.
   Map<String, dynamic> toJson() => {
     if (declaredName != null) 'name': declaredName,
-    'url': url.toString(),
+    if (url != null) 'url': url.toString(),
   };
 }
 
