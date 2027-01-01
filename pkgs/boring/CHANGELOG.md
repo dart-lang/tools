@@ -1,5 +1,12 @@
 ## 0.6.1-wip
 
+- Validate the `localPath` user-define in `BuildOptions.fromDefines` with
+  `BuildError` for non-string, empty, malformed, or non-`file:` values.
+- Percent-encode segments in `releaseAssetUrl` instead of interpolating raw
+  strings into `Uri.parse`.
+- Deduplicate recorded symbols in `hook/link.dart` when an application uses
+  both a bound function and its `addresses.*` getter.
+
 ## 0.6.0
 
 - **Breaking**: Update BoringSSL to

@@ -26,12 +26,48 @@ class BuildOptions {
 
   /// Throws a [BuildError] if `buildMode` is not one of [BuildModeEnum], so a
   /// typo doesn't silently download prebuilt binaries instead of building from
-  /// source.
+  /// source, or if `localPath` is not a valid local file path.
   factory BuildOptions.fromDefines(HookInputUserDefines defines) =>
       BuildOptions(
         buildMode: parseBuildMode(defines['buildMode']),
-        localPath: defines.path('localPath'),
+        localPath: parseLocalPath(defines),
       );
+
+  /// Parses the `localPath` user-define, returning `null` if it is omitted.
+  ///
+  /// Throws a [BuildError] if `localPath` is not a non-empty string or does not
+  /// resolve to a local `file:` URI.
+  static Uri? parseLocalPath(HookInputUserDefines defines) {
+    final raw = defines['localPath'];
+    if (raw == null) return null;
+    if (raw is! String || raw.trim().isEmpty) {
+      throw BuildError(
+        message:
+            'Invalid boring `localPath` ${_describe(raw)} under '
+            '`hooks.user_defines.boring` in pubspec.yaml. '
+            'Expected a non-empty file path string.',
+      );
+    }
+    final Uri? resolved;
+    try {
+      resolved = defines.path('localPath');
+    } on FormatException catch (e) {
+      throw BuildError(
+        message:
+            'Invalid boring `localPath` ${_describe(raw)} under '
+            '`hooks.user_defines.boring` in pubspec.yaml: $e',
+      );
+    }
+    if (resolved == null || resolved.scheme != 'file') {
+      throw BuildError(
+        message:
+            'Invalid boring `localPath` ${_describe(raw)} under '
+            '`hooks.user_defines.boring` in pubspec.yaml. '
+            'Expected a local file path, not a `${resolved?.scheme}` URI.',
+      );
+    }
+    return resolved;
+  }
 
   /// Parses the `buildMode` user-define [value], defaulting to
   /// [BuildModeEnum.fetch] if it is `null`.
