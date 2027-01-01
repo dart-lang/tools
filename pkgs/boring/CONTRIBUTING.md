@@ -52,10 +52,12 @@ produce the same BoringSSL.
 
 Run `./tool/bump-boringssl-revision.sh [revision]` to update the vendored
 BoringSSL under `third_party/boringssl/`, record the commit in `tool/REVISION`,
-and regenerate the FFI bindings (`tool/ffigen.dart`). The `generated` job in
-[`boring.yaml`](../../.github/workflows/boring.yaml) runs on `ubuntu-24.04` and
-verifies that all generated files and [`hashes.dart`](lib/src/hook_helpers/hashes.dart)
-are up to date.
+and regenerate the FFI bindings (`tool/ffigen.dart`). `tool/REVISION` is left
+unchanged when neither the vendored sources nor the bindings change, so no-op
+upstream commits do not open a refresh pull request or trigger a binary rebuild.
+The `generated` job in [`boring.yaml`](../../.github/workflows/boring.yaml) runs
+on `ubuntu-24.04` and verifies that all generated files and
+[`hashes.dart`](lib/src/hook_helpers/hashes.dart) are up to date.
 
 The `refresh` job in the same workflow runs the script weekly against the
 latest BoringSSL revision and opens a pull request with the result.

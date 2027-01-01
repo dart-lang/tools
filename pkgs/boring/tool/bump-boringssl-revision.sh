@@ -435,8 +435,6 @@ main() {
     section "Updating BoringSSL sources"
     update_boringssl_sources "$TARGET_REVISION"
 
-    update_revision "$TARGET_REVISION"
-
     section "Getting Dart dependencies"
     log_info "Running 'dart pub get'..."
     cd "$ROOT"
@@ -446,7 +444,17 @@ main() {
     log_info "Running tool/ffigen.dart..."
     dart run "$DIR/ffigen.dart"
 
+    if [[ "$current_revision" != "$TARGET_REVISION" ]]; then
+        if [[ -z "$(git -C "$ROOT" status --porcelain -- third_party/boringssl lib/src/bindings)" ]]; then
+            log_info "No vendored BoringSSL sources or FFI bindings changed; keeping tool/REVISION at $current_revision"
+            return 0
+        fi
+        update_revision "$TARGET_REVISION"
+    fi
+
     if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+        echo "previous_revision=$current_revision" >> "$GITHUB_OUTPUT"
+        echo "previous_short_revision=${current_revision:0:8}" >> "$GITHUB_OUTPUT"
         echo "revision=$TARGET_REVISION" >> "$GITHUB_OUTPUT"
         echo "short_revision=${TARGET_REVISION:0:8}" >> "$GITHUB_OUTPUT"
     fi
