@@ -51,6 +51,33 @@ void main() {
     expect((doc.nodes[0] as Element).namespaceUri, null);
   });
 
+  group('MathML and SVG elements are not taken for table elements:', () {
+    // Regression tests for https://github.com/dart-lang/tools/issues/1078
+    const inputs = {
+      '<table><th><math><th><mi><th><mi><select><th>':
+          '<table><tbody><tr><th><math><th><mi></mi></th></math></th>'
+              '<th><mi><select></select></mi></th><th></th></tr></tbody></table>',
+      '<table><th><svg><th><desc><th><desc><select><th>':
+          '<table><tbody><tr><th><svg><th><desc></desc></th></svg></th>'
+              '<th><desc><select></select></desc></th><th></th></tr></tbody></table>',
+      '<table><th><math><td><mi><th>':
+          '<table><tbody><tr><th><math><td><mi></mi></td></math></th>'
+              '<th></th></tr></tbody></table>',
+      '<table><tr><math><tr><mi><td>': '<math><tr><mi></mi></tr></math>'
+          '<table><tbody><tr><td></td></tr></tbody></table>',
+      '<table><caption><math><caption><mi><td>':
+          '<table><caption><math><caption><mi></mi></caption></math></caption>'
+              '<tbody><tr><td></td></tr></tbody></table>',
+      '<table><svg><html><desc><tr>': '<svg><html><desc></desc></html></svg>'
+          '<table><tbody><tr></tr></tbody></table>',
+      '<table><thead><svg><tfoot></table>': '<svg><tfoot></tfoot></svg>'
+          '<table><thead></thead></table>',
+    };
+    inputs.forEach((input, expected) {
+      test(input, () => expect(parse(input).body!.innerHtml, expected));
+    });
+  });
+
   test('parse error spans - full', () {
     final parser = HtmlParser('''
 <!DOCTYPE html>

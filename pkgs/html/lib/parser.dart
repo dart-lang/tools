@@ -642,7 +642,7 @@ class Phase {
   void popOpenElementsUntil(EndTagToken token) {
     final name = token.name;
     var node = tree.openElements.removeLast();
-    while (node.localName != name) {
+    while (getElementNameTuple(node) != (Namespaces.html, name)) {
       node = tree.openElements.removeLast();
     }
     node.endSourceSpan = token.span;
@@ -2365,8 +2365,8 @@ class InTablePhase extends Phase {
   // helper methods
   void clearStackToTableContext() {
     // 'clear the stack back to a table context'
-    while (tree.openElements.last.localName != 'table' &&
-        tree.openElements.last.localName != 'html') {
+    while (!const {(Namespaces.html, 'table'), (Namespaces.html, 'html')}
+        .contains(getElementNameTuple(tree.openElements.last))) {
       //parser.parseError(token.span, "unexpected-implied-end-tag-in-table",
       //  {"name":  tree.openElements.last.name})
       tree.openElements.removeLast();
@@ -2682,7 +2682,8 @@ class InCaptionPhase extends Phase {
           'expectedName': tree.openElements.last.localName
         });
       }
-      while (tree.openElements.last.localName != 'caption') {
+      while (getElementNameTuple(tree.openElements.last) !=
+          (Namespaces.html, 'caption')) {
         tree.openElements.removeLast();
       }
       final node = tree.openElements.removeLast();
@@ -2857,8 +2858,13 @@ class InTableBodyPhase extends Phase {
 
   // helper methods
   void clearStackToTableBodyContext() {
-    final tableTags = const ['tbody', 'tfoot', 'thead', 'html'];
-    while (!tableTags.contains(tree.openElements.last.localName)) {
+    final tableTags = const {
+      (Namespaces.html, 'tbody'),
+      (Namespaces.html, 'tfoot'),
+      (Namespaces.html, 'thead'),
+      (Namespaces.html, 'html')
+    };
+    while (!tableTags.contains(getElementNameTuple(tree.openElements.last))) {
       //XXX parser.parseError(token.span, "unexpected-implied-end-tag-in-table",
       //  {"name": tree.openElements.last.name})
       tree.openElements.removeLast();
@@ -2998,7 +3004,10 @@ class InRowPhase extends Phase {
   void clearStackToTableRowContext() {
     while (true) {
       final last = tree.openElements.last;
-      if (last.localName == 'tr' || last.localName == 'html') break;
+      if (const {(Namespaces.html, 'tr'), (Namespaces.html, 'html')}
+          .contains(getElementNameTuple(last))) {
+        break;
+      }
 
       parser.parseError(
           last.sourceSpan,

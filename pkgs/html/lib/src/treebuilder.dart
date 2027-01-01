@@ -103,7 +103,9 @@ class TreeBuilder {
     }
 
     for (var node in openElements.reversed) {
-      if (!exactNode && node.localName == target ||
+      if (!exactNode &&
+              node.localName == target &&
+              getElementNameTuple(node).$1 == Namespaces.html ||
           exactNode && node == target) {
         return true;
       } else if (invert !=
