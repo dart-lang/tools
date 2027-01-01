@@ -1,5 +1,8 @@
 ## 2.1.1-wip
 
+* Accept a multipart message that ends right after the close-delimiter
+  (`--boundary--`), without a trailing CRLF or epilogue.
+
 * Forward mid-stream multipart parse errors and invalid UTF-8 header bytes to
   the output stream as `MimeMultipartException` instead of throwing uncaught
   synchronous errors or raw `FormatException`s.

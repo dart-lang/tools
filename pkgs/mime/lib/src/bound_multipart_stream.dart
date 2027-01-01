@@ -152,7 +152,10 @@ class BoundMultipartStream {
             _fail(error, stackTrace);
           }
         }, onDone: () {
-          if (_state != _doneCode) {
+          // The CRLF and epilogue after the close-delimiter are optional,
+          // so ending right after `--boundary--` (plus any transport
+          // padding) is a complete message.
+          if (_state != _doneCode && _state != _lastBoundaryEndingCode) {
             _fail(const MimeMultipartException('Bad multipart ending'));
             return;
           }
