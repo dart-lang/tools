@@ -49,6 +49,9 @@ enum AnsiCodeType {
 /// [Source](https://en.wikipedia.org/wiki/ANSI_escape_code#Colors)
 final class AnsiCode {
   /// The numeric value associated with this code.
+  ///
+  /// `-1` if this code is a composite code with multiple integer values. Use
+  /// [escape], [escapeForScript], or [toString] to format escape sequences.
   final int code;
 
   /// The [AnsiCode] that resets this value, if one exists.
@@ -62,11 +65,68 @@ final class AnsiCode {
   /// The type of code that is represented.
   final AnsiCodeType type;
 
+  final String _codes;
+
+  final int _sortKey;
+
   const AnsiCode._(this.name, this.type, this.code, this.reset)
-      : assert(identical(type, AnsiCodeType.reset) == (reset == null),
+      : _codes = '$code',
+        _sortKey = code,
+        assert(identical(type, AnsiCodeType.reset) == (reset == null),
             'Reset codes cannot have a reset, non-reset codes must.');
 
-  String get _codes => '$code';
+  const AnsiCode._composite(
+    this.name,
+    this.type,
+    this._codes,
+    this._sortKey,
+    this.reset,
+  )   : code = -1,
+        assert(identical(type, AnsiCodeType.reset) == (reset == null),
+            'Reset codes cannot have a reset, non-reset codes must.');
+
+  /// Creates an [AnsiCode] for a 24-bit RGB foreground color.
+  ///
+  /// The [red], [green], and [blue] values must be in the range `0..255`.
+  /// Throws a [RangeError] if any channel is outside that range.
+  ///
+  /// Note that 24-bit RGB color is not supported by all terminals, and
+  /// [ansiOutputEnabled] does not detect truecolor support.
+  ///
+  /// See [ANSI 24-bit colors](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit).
+  factory AnsiCode.rgb(int red, int green, int blue) =>
+      AnsiCode._rgb(red, green, blue, AnsiCodeType.foreground, 38);
+
+  /// Creates an [AnsiCode] for a 24-bit RGB background color.
+  ///
+  /// The [red], [green], and [blue] values must be in the range `0..255`.
+  /// Throws a [RangeError] if any channel is outside that range.
+  ///
+  /// Note that 24-bit RGB color is not supported by all terminals, and
+  /// [ansiOutputEnabled] does not detect truecolor support.
+  ///
+  /// See [ANSI 24-bit colors](https://en.wikipedia.org/wiki/ANSI_escape_code#24-bit).
+  factory AnsiCode.backgroundRgb(int red, int green, int blue) =>
+      AnsiCode._rgb(red, green, blue, AnsiCodeType.background, 48);
+
+  factory AnsiCode._rgb(
+    int red,
+    int green,
+    int blue,
+    AnsiCodeType type,
+    int prefix,
+  ) {
+    RangeError.checkValueInInterval(red, 0, 255, 'red');
+    RangeError.checkValueInInterval(green, 0, 255, 'green');
+    RangeError.checkValueInInterval(blue, 0, 255, 'blue');
+    return AnsiCode._composite(
+      'rgb($red,$green,$blue)',
+      type,
+      '$prefix;2;$red;$green;$blue',
+      prefix,
+      resetAll,
+    );
+  }
 
   /// Represents the value escaped for use in terminal output.
   String get escape => '$_ansiEscapeLiteral[${_codes}m';
@@ -125,8 +185,13 @@ final class AnsiCode {
 String? wrapWith(String? value, Iterable<AnsiCode> codes,
     {bool forScript = false}) {
   if (value == null || value.isEmpty) return value;
-  // Eliminate duplicates
-  final myCodes = codes.toSet();
+  // Eliminate duplicates by value so repeated composite codes deduplicate
+  // without overriding `AnsiCode.==` (which would break primitive equality).
+  final seen = <(String, String)>{};
+  final myCodes = [
+    for (var code in codes)
+      if (seen.add((code._codes, code.name))) code,
+  ];
 
   if (myCodes.isEmpty || _isNoop(forScript)) {
     return value;
@@ -145,7 +210,7 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
         background++;
         if (background > 1) {
           throw ArgumentError.value(codes, 'codes',
-              'Cannot contain more than one foreground color code.');
+              'Cannot contain more than one background color code.');
         }
       case AnsiCodeType.reset:
         throw ArgumentError.value(
@@ -154,11 +219,9 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
       // Ignore.
     }
   }
-
-  final sortedCodes = myCodes.toList()
-    ..sort((a, b) => a.code.compareTo(b.code));
+  myCodes.sort((a, b) => a._sortKey.compareTo(b._sortKey));
   final resets = <AnsiCode>{}; // Include each reset only once.
-  for (var code in sortedCodes.reversed) {
+  for (var code in myCodes.reversed) {
     final resetCode = code.reset!;
     if (!identical(resetCode, resetAll)) {
       resets.add(resetCode);
@@ -174,7 +237,7 @@ String? wrapWith(String? value, Iterable<AnsiCode> codes,
   buffer
     ..write(escapeValue)
     ..write('[')
-    ..writeAll(sortedCodes.map((c) => c._codes), ';')
+    ..writeAll(myCodes.map((c) => c._codes), ';')
     ..write('m')
     ..write(value)
     ..write(escapeValue)
@@ -300,7 +363,8 @@ const List<AnsiCode> styles = [
   styleCrossedOut
 ];
 
-/// All of the [AnsiCode] values that represent [AnsiCodeType.foreground].
+/// All of the predefined [AnsiCode] constants that represent
+/// [AnsiCodeType.foreground].
 const List<AnsiCode> foregroundColors = [
   black,
   red,
@@ -321,7 +385,8 @@ const List<AnsiCode> foregroundColors = [
   white
 ];
 
-/// All of the [AnsiCode] values that represent [AnsiCodeType.background].
+/// All of the predefined [AnsiCode] constants that represent
+/// [AnsiCodeType.background].
 const List<AnsiCode> backgroundColors = [
   backgroundBlack,
   backgroundRed,
