@@ -1,7 +1,16 @@
 # Changelog
 
-## 0.2.6-wip
+## 0.3.0-wip
 
+- **Breaking**: Make `TransparencyLogEntry.integratedTime` nullable (`DateTime?`)
+  and treat missing or non-positive timestamps as `null` so Rekor v2 bundles
+  (which omit `integratedTime` and rely on RFC 3161 timestamps) parse without
+  dropping the log index.
+- Add `TransparencyLogEntry.logId` and `rekorV1LogId` to distinguish entries
+  recorded on public-good Rekor v1 from Rekor v2 logs.
+- Add `SigstoreVerificationResult.verifiedTimestampMillis()` to expose the
+  authenticated signing timestamp verified by `sigstore-rust` (from an RFC 3161
+  timestamp authority or a Rekor v1 signed entry timestamp).
 - Add `BuildProvenance.runnerEnvironment` and `githubHostedRunnerEnvironment`,
   and require `github-hosted` runners by default in `checkProvenancePolicy`
   (`requireGitHubHostedRunner`).

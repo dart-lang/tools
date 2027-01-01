@@ -11,6 +11,14 @@ const githubActionsOidcIssuer = 'https://token.actions.githubusercontent.com';
 /// runners (`internalParameters.github.runner_environment`).
 const githubHostedRunnerEnvironment = 'github-hosted';
 
+/// The base64-encoded log ID (`logId.keyId`) of the public-good Rekor v1
+/// transparency log (`https://rekor.sigstore.dev`).
+///
+/// Only entries logged to this instance can be linked on
+/// `https://search.sigstore.dev/?logIndex=...`; Rekor v2 instances use
+/// distinct log IDs and independent log indices.
+const rekorV1LogId = 'wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=';
+
 const _inTotoStatementType = 'https://in-toto.io/Statement/v1';
 const _inTotoPayloadType = 'application/vnd.in-toto+json';
 const _slsaProvenancePredicateType = 'https://slsa.dev/provenance/v1';
@@ -425,11 +433,26 @@ final class TransparencyLogEntry {
   /// The index of the entry in the log.
   final int logIndex;
 
-  /// The time the log integrated the entry.
-  final DateTime integratedTime;
+  /// The base64-encoded log ID (`logId.keyId`) identifying which transparency
+  /// log instance recorded this entry, or `null` if not recorded.
+  ///
+  /// Compare against [rekorV1LogId] before assuming [logIndex] belongs to the
+  /// public-good Rekor v1 log.
+  final String? logId;
+
+  /// The time the log integrated the entry, or `null` when not recorded.
+  ///
+  /// Rekor v1 records an authenticated integration timestamp, whereas Rekor v2
+  /// omits `integratedTime` (or encodes it as `0`) and relies on RFC 3161
+  /// timestamp authorities instead.
+  final DateTime? integratedTime;
 
   /// Creates a log entry from its parts.
-  TransparencyLogEntry({required this.logIndex, required this.integratedTime});
+  TransparencyLogEntry({
+    required this.logIndex,
+    this.integratedTime,
+    this.logId,
+  });
 
   /// Extracts the first transparency log entry from the Sigstore bundle in
   /// [bundleJson], or returns `null` if the bundle has none (or is not a
@@ -451,17 +474,24 @@ final class TransparencyLogEntry {
     if (entries is! List || entries.isEmpty) return null;
     final entry = entries.first;
     if (entry is! Map) return null;
-    // Both are int64 values, encoded as strings in the JSON form of the
-    // bundle protobuf.
+    // `logIndex` and `integratedTime` are int64 values, encoded as strings
+    // in the JSON form of the bundle protobuf.
     final logIndex = int.tryParse('${entry['logIndex']}');
-    final integratedTime = int.tryParse('${entry['integratedTime']}');
-    if (logIndex == null || integratedTime == null) return null;
+    if (logIndex == null || logIndex < 0) return null;
+    final rawIntegratedTime = int.tryParse('${entry['integratedTime']}');
+    final integratedTime = rawIntegratedTime != null && rawIntegratedTime > 0
+        ? DateTime.fromMillisecondsSinceEpoch(
+            rawIntegratedTime * 1000,
+            isUtc: true,
+          )
+        : null;
+    final logIdMap = entry['logId'];
+    final rawKeyId = logIdMap is Map ? logIdMap['keyId'] : null;
+    final logId = rawKeyId is String && rawKeyId.isNotEmpty ? rawKeyId : null;
     return TransparencyLogEntry(
       logIndex: logIndex,
-      integratedTime: DateTime.fromMillisecondsSinceEpoch(
-        integratedTime * 1000,
-        isUtc: true,
-      ),
+      logId: logId,
+      integratedTime: integratedTime,
     );
   }
 }

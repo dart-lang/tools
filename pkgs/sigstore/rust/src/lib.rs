@@ -235,6 +235,7 @@ pub mod ffi {
         pub is_valid: bool,
         pub identity: String,
         pub issuer: String,
+        pub verified_timestamp_millis: Option<i64>,
     }
 
     /// Policy configuration specifying expected signing identity, issuer, trusted root, and network options for verification.
@@ -430,6 +431,13 @@ pub mod ffi {
             }
             .map_err(|_| SigstoreError::VerificationFailed)?;
 
+            let verified_timestamp_millis = res
+                .verified_timestamps()
+                .first()
+                .copied()
+                .or_else(|| res.integrated_time())
+                .map(|t| t.as_millisecond());
+
             Ok(Box::new(SigstoreVerificationResult {
                 is_valid: true,
                 identity: res
@@ -437,6 +445,7 @@ pub mod ffi {
                     .map(|s| s.as_str().to_string())
                     .unwrap_or_default(),
                 issuer: res.issuer().unwrap_or_default().to_string(),
+                verified_timestamp_millis,
             }))
         }
     }
@@ -618,6 +627,13 @@ pub mod ffi {
         pub fn verified_issuer(&self, write: &mut DiplomatWrite) -> Result<(), SigstoreError> {
             write!(write, "{}", self.issuer).map_err(|_| SigstoreError::InternalError)?;
             Ok(())
+        }
+
+        /// Returns an authenticated signing timestamp in milliseconds since the Unix
+        /// epoch (from an RFC 3161 timestamp authority or a Rekor v1 signed entry
+        /// timestamp), if one was verified.
+        pub fn verified_timestamp_millis(&self) -> Option<i64> {
+            self.verified_timestamp_millis
         }
     }
 }

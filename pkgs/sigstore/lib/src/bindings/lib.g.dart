@@ -100,6 +100,33 @@ class _FinalizedArena {
   }
 }
 
+final class _ResultInt64VoidUnion extends ffi.Union {
+  @ffi.Int64()
+  external int ok;
+
+}
+
+final class _ResultInt64Void extends ffi.Struct {
+  external _ResultInt64VoidUnion union;
+
+  @ffi.Bool()
+  external bool isOk;
+
+  // ignore: unused_element
+  factory _ResultInt64Void.ok(int val) {
+    final struct = ffi.Struct.create<_ResultInt64Void>();
+    struct.isOk = true;
+    struct.union.ok = val;
+    return struct;
+  }
+  // ignore: unused_element
+  factory _ResultInt64Void.err() {
+    final struct = ffi.Struct.create<_ResultInt64Void>();
+    struct.isOk = false;
+    return struct;
+  }
+}
+
 final class _ResultOpaqueInt32Union extends ffi.Union {
   external ffi.Pointer<ffi.Opaque> ok;
 
