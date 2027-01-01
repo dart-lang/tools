@@ -11,21 +11,21 @@
 const releaseRepository = 'dart-lang/tools';
 
 /// The tag of the release with the prebuilt libraries.
-const releaseTag = 'sigstore-binaries-20261207-7225fb0bbc1b';
+const releaseTag = 'sigstore-binaries-20270101-985021629252';
 
 /// The commit of this repository that the libraries were built from, or empty
 /// if they were built elsewhere. The `analyze` job of
 /// .github/workflows/sigstore.yaml checks that the native sources haven't
 /// changed since.
-const sourceCommit = '7225fb0bbc1b9c8aa30f976feba945a5bf84a8d3';
+const sourceCommit = '9850216292525c7bc0b99a27b9bdb1dd415b7352';
 
 const fileHashes = <(String, String), String>{
   ('x86_64-unknown-linux-gnu', 'dynamic'):
-      '42e13c7016df07a4794ec9323812e95510dcf7528a6efe66f8fdf362ca35ac31',
+      'fd39831edf650f7fce2446c2896f41f6793afc1a434976a86f76972f603dc0f9',
   ('x86_64-unknown-linux-gnu', 'static'):
       'bb09e2a8cdd1ae8fd950e4699cc7884d97fd409e548e7489c70801ed5756b339',
   ('aarch64-unknown-linux-gnu', 'dynamic'):
-      '0fa4981c145d00a8e1e9eeebe4e4a82646285f9ad97ab49d41e76ce444d56be8',
+      '1a97e79ea6b4a7cc55154e56cce93e05b0c20479172c0a3cbf74d48d5c00ed56',
   ('aarch64-unknown-linux-gnu', 'static'):
       '4499a1829a2cbc289398963dd954b9c1fa51d05eebfeaede275fa15a6c842973',
   ('aarch64-apple-darwin', 'dynamic'):
@@ -37,7 +37,7 @@ const fileHashes = <(String, String), String>{
   ('x86_64-apple-darwin', 'static'):
       '865363d9b2c8b1da6acefb819554be30cef41c8fe0153c7e628cc25f5a75a7cd',
   ('x86_64-pc-windows-msvc', 'dynamic'):
-      '70ad2b76fc417d5f917b25c06e810d730eda7a7a29e7cf0f243e011d6fc91cd7',
+      'f6b8a1356b21f88b6e806db9844f897ada0d891ce8da5e8483b7bce8615b8f9a',
   ('x86_64-pc-windows-msvc', 'static'):
       'bce5093c5f9e90d6543aa76efda26cab0a444765e1042fc0d492ba8aa06093dd',
 };
