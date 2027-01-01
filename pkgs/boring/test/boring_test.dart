@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:boring/boring.dart';
@@ -29,6 +30,57 @@ void main() {
       } finally {
         ssl.BN_free(bn);
       }
+    });
+
+    test('ptrdiff_t, ossl_ssize_t, and time_t match platform ABI', () {
+      expect(ptrdiff_t, equals(ffi.IntPtr));
+      expect(ossl_ssize_t, equals(ffi.IntPtr));
+      expect(time_t, isNot(equals(ffi.Long)));
+      if (Platform.isWindows || ffi.sizeOf<ffi.IntPtr>() == 8) {
+        expect(ffi.sizeOf<time_t>(), equals(8));
+      }
+
+      BoringArena.using((arena) {
+        final input = utf8.encode('hello');
+        final bio = arena.register(
+          ssl.BIO_new_mem_buf(arena.copyBytes<ffi.Void>(input), input.length),
+          ssl.BIO_free,
+        );
+        expect(bio, isNot(equals(ffi.nullptr)));
+        expect(ssl.BIO_pending(bio), equals(input.length));
+
+        // Passing -1 exercises signed 64-bit `ossl_ssize_t` on Windows x64
+        // (where a 32-bit `ffi.Long` zero-extends to 0xffffffff).
+        final nulTerminated = arena.copyBytes<ffi.Void>([...input, 0]);
+        final nulBio = arena.register(
+          ssl.BIO_new_mem_buf(nulTerminated, -1),
+          ssl.BIO_free,
+        );
+        expect(nulBio, isNot(equals(ffi.nullptr)));
+        expect(ssl.BIO_pending(nulBio), equals(input.length));
+
+        final asn1Str = arena.register(
+          ssl.ASN1_STRING_new(),
+          ssl.ASN1_STRING_free,
+        );
+        expect(ssl.ASN1_STRING_set(asn1Str, nulTerminated, -1), equals(1));
+        expect(ssl.ASN1_STRING_length(asn1Str), equals(input.length));
+
+        // Round-trip a post-2038 timestamp through ASN1_TIME_set /
+        // ASN1_TIME_to_time_t to exercise 64-bit time_t on 64-bit platforms
+        // (including Windows x64, where `long` is 32-bit).
+        final asn1Time = arena.register(
+          ssl.ASN1_TIME_new(),
+          ssl.ASN1_TIME_free,
+        );
+        final expected = ffi.sizeOf<time_t>() == 8
+            ? 2524608000 // 2050-01-01T00:00:00Z
+            : 1767225600; // 2026-01-01T00:00:00Z
+        expect(ssl.ASN1_TIME_set(asn1Time, expected), isNot(ffi.nullptr));
+        final out = arena<time_t>();
+        expect(ssl.ASN1_TIME_to_time_t(asn1Time, out), equals(1));
+        expect(out.value, equals(expected));
+      });
     });
 
     test('opensslAllocator allocates, frees, and exposes nativeFree', () {
