@@ -336,6 +336,32 @@ void main() {
     });
   });
 
+  test('refreshes with the custom delimiter and getParameters after login',
+      () async {
+    var grant = oauth2.AuthorizationCodeGrant(
+        'identifier',
+        Uri.parse('https://example.com/authorization'),
+        Uri.parse('https://example.com/token'),
+        secret: 'secret',
+        httpClient: client,
+        delimiter: ',',
+        getParameters: (_, body) => Uri.splitQueryString(body));
+    grant.getAuthorizationUrl(redirectUrl, scopes: ['scope1', 'scope2']);
+    client.expectRequest((request) async => http.Response(
+        'access_token=token&token_type=bearer&refresh_token=refresh', 200,
+        headers: {'content-type': 'application/x-www-form-urlencoded'}));
+    var oauth2Client = await grant.handleAuthorizationCode('auth code');
+
+    client.expectRequest((request) async {
+      expect(request.bodyFields['scope'], equals('scope1,scope2'));
+      return http.Response('access_token=new&token_type=bearer', 200,
+          headers: {'content-type': 'application/x-www-form-urlencoded'});
+    });
+    await oauth2Client.refreshCredentials();
+
+    expect(oauth2Client.credentials.accessToken, equals('new'));
+  });
+
   group('onCredentialsRefreshed', () {
     test('is correctly propagated', () async {
       var isCallbackInvoked = false;

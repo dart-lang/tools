@@ -262,6 +262,8 @@ class Credentials {
         idToken: credentials.idToken,
         tokenEndpoint: credentials.tokenEndpoint,
         scopes: credentials.scopes,
-        expiration: credentials.expiration);
+        expiration: credentials.expiration,
+        delimiter: _delimiter,
+        getParameters: _getParameters);
   }
 }

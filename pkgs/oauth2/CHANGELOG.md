@@ -2,6 +2,8 @@
 
 * Fix `Credentials.fromJson` throwing a `TypeError` when `scopes` is missing or
   `null`.
+* Keep the custom `delimiter` and `getParameters` on credentials returned by a
+  token request or refresh, so that later refreshes still use them.
 
 ## 2.0.5
 
