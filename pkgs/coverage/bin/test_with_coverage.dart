@@ -261,12 +261,13 @@ Future<int> _runVmTestsAndCollectCoverage(Flags flags, String outJson) async {
       onProcessStarted: _allProcesses.add,
     );
 
+    final diagnostic = result.diagnostic;
+    if (diagnostic != null) {
+      stderr.writeln(diagnostic);
+    }
+
     final coverage = result.coverage;
     if (coverage == null) {
-      final diagnostic = result.diagnostic;
-      if (diagnostic != null) {
-        stderr.writeln(diagnostic);
-      }
       await stderr.flush();
       exit(result.exitCode);
     }

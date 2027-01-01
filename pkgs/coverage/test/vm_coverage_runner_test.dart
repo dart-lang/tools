@@ -468,11 +468,14 @@ Future<void> main(List<String> args) async {
         branchCoverage: false,
         functionCoverage: false,
         onProcessStarted: (p) => started = p,
-      ).timeout(const Duration(seconds: 20));
+      ).timeout(const Duration(seconds: 30));
 
       expect(started, isNotNull);
-      expect(result.exitCode, 0);
-      expect(result.diagnostic, isNull);
+      expect(result.exitCode, 1);
+      expect(
+        result.diagnostic,
+        contains('did not exit within 10s after coverage was collected'),
+      );
       expect(result.coverage, isNotNull);
       final entries = coverageDataFromJson(result.coverage!);
       expect(
