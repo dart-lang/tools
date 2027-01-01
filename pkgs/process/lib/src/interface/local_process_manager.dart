@@ -38,9 +38,10 @@ class LocalProcessManager implements ProcessManager {
     bool runInShell = false,
     ProcessStartMode mode = ProcessStartMode.normal,
   }) {
+    final executable = _getExecutable(command, workingDirectory, runInShell);
     try {
       return Process.start(
-        _getExecutable(command, workingDirectory, runInShell),
+        executable,
         _getArguments(command),
         workingDirectory: workingDirectory,
         environment: environment,
@@ -66,9 +67,10 @@ class LocalProcessManager implements ProcessManager {
     Encoding? stdoutEncoding = systemEncoding,
     Encoding? stderrEncoding = systemEncoding,
   }) {
+    final executable = _getExecutable(command, workingDirectory, runInShell);
     try {
       return Process.run(
-        _getExecutable(command, workingDirectory, runInShell),
+        executable,
         _getArguments(command),
         workingDirectory: workingDirectory,
         environment: environment,
@@ -95,9 +97,10 @@ class LocalProcessManager implements ProcessManager {
     Encoding? stdoutEncoding = systemEncoding,
     Encoding? stderrEncoding = systemEncoding,
   }) {
+    final executable = _getExecutable(command, workingDirectory, runInShell);
     try {
       return Process.runSync(
-        _getExecutable(command, workingDirectory, runInShell),
+        executable,
         _getArguments(command),
         workingDirectory: workingDirectory,
         environment: environment,
