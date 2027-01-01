@@ -324,6 +324,10 @@ int ec_point_set_affine_coordinates(const EC_GROUP *group, EC_AFFINE *out,
 int ec_point_set_compressed_coordinates(const EC_GROUP *group, EC_AFFINE *out,
                                         const EC_FELEM *x, crypto_word_t y_bit);
 
+// ec_point_add sets `r` to `a` + `b`.
+void ec_point_add(const EC_GROUP *group, EC_JACOBIAN *r, const EC_JACOBIAN *a,
+                  const EC_JACOBIAN *b);
+
 // ec_point_mul_no_self_test does the same as `EC_POINT_mul`, but doesn't try to
 // run the self-test first. This is for use in the self tests themselves, to
 // prevent an infinite loop.
@@ -714,6 +718,9 @@ const EC_METHOD *EC_GFp_nistp256_method();
 // EC_GFp_nistz256_method is a GFp method using montgomery multiplication, with
 // x86-64 optimized P256. See http://eprint.iacr.org/2013/816.
 const EC_METHOD *EC_GFp_nistz256_method();
+
+// A clone of EC_GFp_nistz256_method for P384.
+const EC_METHOD *EC_GFp_nistz384_method();
 
 // An EC_WRAPPED_SCALAR is an `EC_SCALAR` with a parallel `BIGNUM`
 // representation. It exists to support the `EC_KEY_get0_private_key` API.
