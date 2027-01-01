@@ -9,13 +9,13 @@
 const releaseRepository = 'dart-lang/tools';
 
 /// The tag of the release with the prebuilt libraries.
-const releaseTag = 'boring-binaries-20261207-9b4c7d98b082';
+const releaseTag = 'boring-binaries-20270101-985021629252';
 
 /// The commit of this repository that the libraries were built from, or empty
 /// if they were built elsewhere. The `analyze` job of
 /// .github/workflows/boring.yaml checks that the native sources haven't
 /// changed since.
-const sourceCommit = '9b4c7d98b082cc1d61cb7f0d0d33c3715d21b1fc';
+const sourceCommit = '9850216292525c7bc0b99a27b9bdb1dd415b7352';
 
 /// Mapping from release asset name (see `releaseAssetName`) to
 /// SHA-256 hash.
@@ -45,13 +45,13 @@ const fileHashes = <String, String>{
   'boring-ios-x64-iphonesimulator-libbssl_dart_static.a':
       '301b888c46c9ac7b658a2f02985aabde44f9ceeeb1e5dfe1295ce331afe7c2a2',
   'boring-linux-arm64-libbssl_dart.so':
-      '7ebba6b8b395bfb1f74f0ba8eb3122634b60523148310880c4f8c50588d361cd',
+      'b6dadbccf382e85906ad6dc0088fbf1e8f109e75e396af2543c665361e6f3d2e',
   'boring-linux-arm64-libbssl_dart_static.a':
-      '8a8504fe0f31cd07c494ca22ba53db3c98a2e8d1b8b0c56ef5ef347187124904',
+      '7125a6034ca8cac9d6487b90827f2a41056bdd42a5c66d32461399e3e7788abc',
   'boring-linux-x64-libbssl_dart.so':
-      '8ffb74d0246ea3fa6b3b51e02396b1ea9e5a76949aa458a1f9e12e80a5d8e590',
+      '8db92c7744f27e02d1254560009fe7c4183cf2f66fa5cae60c8f3e177dcb981a',
   'boring-linux-x64-libbssl_dart_static.a':
-      'aac239fa786b196a16a6a624387fc34108e452f95be652a79a48f77e0d32b56a',
+      '1adbfc36ff941a9fbe28af9e9c2d0fefba05258187d3bd2d9fc84002043e7ab8',
   'boring-macos-arm64-libbssl_dart.dylib':
       '1db1becd9d84ae61c70aaf271250af70f6b114dcf81a05bf4739e5ac8345836f',
   'boring-macos-arm64-libbssl_dart_static.a':
@@ -61,7 +61,7 @@ const fileHashes = <String, String>{
   'boring-macos-x64-libbssl_dart_static.a':
       'c1769de5cbf3f4bd9aa8a760fd2945d738839b71c0e9595641b5788cce8f6a52',
   'boring-windows-x64-bssl_dart.dll':
-      'cf8e85dcec2dd8e771167c338bc4b66de5e98c9c8a55c6fe23234eede2fb1407',
+      '50ab53065f66545157d355659acdd65543557c0f910d2dd8301a9f2dc0d822ad',
   'boring-windows-x64-bssl_dart_static.lib':
-      '7b8cd0f7eaf5bdbf36b115499a20654556f34062977635e5c4e514e11e0e8877',
+      'a5b4d29b48d38f34b3bd709acc957bd44f198e7eef138cd6421f877ba24ec76c',
 };
