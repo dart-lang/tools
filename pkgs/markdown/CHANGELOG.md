@@ -1,5 +1,11 @@
 ## 7.4.1-wip
 
+* `AutolinkExtensionSyntax` no longer autolinks URLs while a `[` or `![` is
+  open, matching GitHub (cmark-gfm). A URL in the text of a link or image no
+  longer takes the `](...)` after it, which kept the link or image from forming
+  (#1338, #1274). After an unclosed `[`, URLs are not autolinked up to the end
+  of the block. Email autolinks are unchanged.
+
 ## 7.4.0
 
 * Split a fenced code block info string at the first space or tab, so a
