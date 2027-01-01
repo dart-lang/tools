@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:oauth2/oauth2.dart' as oauth2;
 import 'package:test/test.dart';
@@ -254,6 +255,26 @@ void main() {
           await grant.handleAuthorizationCode('auth code'),
           isA<oauth2.Client>().having((c) => c.credentials.accessToken,
               'credentials.accessToken', 'access token'));
+    });
+
+    test('computes expiration using package:clock', () async {
+      var now = DateTime.utc(2024, 1, 1, 12);
+      grant.getAuthorizationUrl(redirectUrl);
+      client.expectRequest((request) {
+        return Future.value(http.Response(
+            jsonEncode({
+              'access_token': 'access token',
+              'token_type': 'bearer',
+              'expires_in': 3600,
+            }),
+            200,
+            headers: {'content-type': 'application/json'}));
+      });
+
+      var oauth2Client = await withClock(
+          Clock.fixed(now), () => grant.handleAuthorizationCode('auth code'));
+      expect(oauth2Client.credentials.expiration,
+          equals(now.add(const Duration(seconds: 3590))));
     });
   });
 

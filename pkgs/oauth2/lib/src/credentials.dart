@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
@@ -82,7 +83,7 @@ class Credentials {
   /// earlier than the server's, there should be enough leeway to rely on this.
   bool get isExpired {
     var expiration = this.expiration;
-    return expiration != null && DateTime.now().isAfter(expiration);
+    return expiration != null && clock.now().isAfter(expiration);
   }
 
   /// Whether it's possible to refresh these credentials.
@@ -226,7 +227,7 @@ class Credentials {
       throw ArgumentError('secret may not be passed without identifier.');
     }
 
-    var startTime = DateTime.now();
+    var startTime = clock.now();
     var tokenEndpoint = this.tokenEndpoint;
     if (refreshToken == null) {
       throw StateError("Can't refresh credentials without a refresh "

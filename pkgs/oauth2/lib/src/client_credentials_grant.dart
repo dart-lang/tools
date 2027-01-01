@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
@@ -48,7 +49,7 @@ Future<Client> clientCredentialsGrant(
     Map<String, dynamic> Function(MediaType? contentType, String body)?
         getParameters}) async {
   delimiter ??= ' ';
-  var startTime = DateTime.now();
+  var startTime = clock.now();
 
   var body = {'grant_type': 'client_credentials'};
 
