@@ -35,16 +35,20 @@ void main() {
 
   test('HTML comment ends at the first -->', () {
     final errors = <Message>[];
-    final tree =
-        parse('<!-- header ---> .entry { color: red; }', errors: errors);
+    final tree = parse(
+      '<!-- header ---> .entry { color: red; }',
+      errors: errors,
+    );
     expect(errors, isEmpty);
     expect(tree.topLevels, hasLength(1));
   });
 
   test('NUL character does not end a comment', () {
     final errors = <Message>[];
-    final tree =
-        parse('/* a \u0000 b */ .entry { color: red; }', errors: errors);
+    final tree = parse(
+      '/* a \u0000 b */ .entry { color: red; }',
+      errors: errors,
+    );
     expect(errors, isEmpty);
     expect(tree.topLevels, hasLength(1));
   });
@@ -52,8 +56,33 @@ void main() {
   test('unicode range does not continue after whitespace or comments', () {
     for (final input in [' 10', '/**/10']) {
       final tokenizer = Tokenizer(SourceFile.fromString(input), input, true);
-      expect(tokenizer.next(unicodeRange: true).kind, TokenKind.INTEGER,
-          reason: input);
+      expect(
+        tokenizer.next(unicodeRange: true).kind,
+        TokenKind.INTEGER,
+        reason: input,
+      );
+    }
+  });
+
+  test('thousands of CDATA markers inside strings or calc cannot overflow', () {
+    for (final marker in [']]>', '<![CDATA[']) {
+      final repeated = List.filled(20000, marker).join();
+
+      final stringErrors = <Message>[];
+      final stringTree = parse(
+        '.x { content: "$repeated"; }',
+        errors: stringErrors,
+      );
+      expect(stringErrors, isEmpty, reason: 'string with $marker');
+      expect(stringTree.topLevels, hasLength(1), reason: 'string with $marker');
+
+      final calcErrors = <Message>[];
+      final calcTree = parse(
+        '.x { width: calc($repeated 1px); }',
+        errors: calcErrors,
+      );
+      expect(calcErrors, isEmpty, reason: 'calc with $marker');
+      expect(calcTree.topLevels, hasLength(1), reason: 'calc with $marker');
     }
   });
 }
