@@ -1,5 +1,8 @@
 ## 7.4.1-wip
 
+* Escape ampersands in link and image destinations when encoding HTML so
+  browsers preserve URLs containing text such as `&copy;`.
+
 ## 7.4.0
 
 * Split a fenced code block info string at the first space or tab, so a
