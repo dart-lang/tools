@@ -1,5 +1,5 @@
 name: timing
-version: 1.0.2
+version: 1.0.3-wip
 description: >-
   A simple package for tracking the performance of synchronous and asynchronous
   actions.

@@ -1,3 +1,7 @@
+## 1.0.3-wip
+
+- Document `TimeTracker` and `TimeTracker.track`.
+
 ## 1.0.2
 
 - Require Dart `3.4`.
