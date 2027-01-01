@@ -1,5 +1,17 @@
 ## 1.17.0-wip
 
+- **Coverage percentages may drop.** `format_coverage` and
+  `test_with_coverage` now report Dart files under `lib/src` that were never
+  loaded, and so were missing from coverage reports. Every line of such a file
+  is reported as uncovered. Use `--include-uncovered` to choose other files,
+  `--include-uncovered=` to turn this off, or a `// coverage:ignore-file`
+  comment to leave a file out. From code, pass the result of the new
+  `findUncoveredFiles` to `formatLcov` or `prettyPrint` as `uncovered`.
+- Add a `--scope-output` option to `format_coverage`, which limits the report to
+  the given packages like it does for `collect_coverage` and
+  `test_with_coverage`. It defaults to `scope_output` in the options file.
+- Fix `format_coverage --report-on` leaving out every file when the path goes
+  through a symbolic link.
 - Add an experimental `coverage:agentic_coverage` script
   (`dart run coverage:agentic_coverage`) to run tests with line coverage and
   emit a compact JSON coverage report with per-file uncovered line ranges.

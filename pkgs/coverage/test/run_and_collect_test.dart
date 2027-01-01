@@ -76,6 +76,9 @@ class ThrowingResolver implements Resolver {
 
   @override
   String? get sdkRoot => throw UnimplementedError();
+
+  @override
+  bool get supportsUncoveredFiles => throw UnimplementedError();
 }
 
 void checkIgnoredLinesInFilesCache(

@@ -8,6 +8,8 @@ import 'package:args/args.dart';
 import 'package:coverage/coverage.dart';
 import 'package:coverage/src/coverage_options.dart';
 import 'package:coverage/src/coverage_percentage.dart';
+import 'package:coverage/src/resolver.dart';
+import 'package:coverage/src/uncovered.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
@@ -28,6 +30,8 @@ class Environment {
     required this.prettyPrintBranch,
     required this.reportOn,
     required this.ignoreFiles,
+    required this.includeUncovered,
+    required this.scopeOutput,
     required this.sdkRoot,
     required this.verbose,
     required this.workers,
@@ -48,6 +52,8 @@ class Environment {
   bool prettyPrintBranch;
   List<String>? reportOn;
   List<String>? ignoreFiles;
+  List<String> includeUncovered;
+  Set<String> scopeOutput;
   String? sdkRoot;
   bool verbose;
   int workers;
@@ -77,6 +83,7 @@ Future<void> main(List<String> arguments) async {
     // ignore: deprecated_member_use_from_same_package
     packagesPath: env.packagesPath,
     packagePath: env.packagePath,
+    scopeOutput: env.scopeOutput,
   );
 
   // All workers are done. Process the data.
@@ -94,6 +101,24 @@ Future<void> main(List<String> arguments) async {
           packagePath: env.packagePath,
           sdkRoot: env.sdkRoot,
         );
+  // Relative patterns are relative to the package, not the current directory.
+  final globContext = p.Context(current: resolver.realPath(env.packagePath));
+  final uncoveredGlobs = [
+    for (final pattern in env.includeUncovered)
+      if (pattern.isNotEmpty) Glob(pattern, context: globContext),
+  ];
+  final uncovered = uncoveredGlobs.isEmpty
+      ? const <String, HitMap>{}
+      : findUncoveredFiles(
+          hitmap,
+          resolver,
+          include: (path) => uncoveredGlobs.any((g) => g.matches(path)),
+          reportOn: env.reportOn,
+          ignoreGlobs: ignoreGlobs,
+          scopeOutput: env.scopeOutput,
+          checkIgnoredLines: env.checkIgnore,
+        );
+
   final loader = Loader();
   if (env.prettyPrint) {
     output = await hitmap.prettyPrint(
@@ -103,6 +128,7 @@ Future<void> main(List<String> arguments) async {
       ignoreGlobs: ignoreGlobs,
       reportFuncs: env.prettyPrintFunc,
       reportBranches: env.prettyPrintBranch,
+      uncovered: uncovered,
     );
   } else {
     assert(env.lcov);
@@ -111,6 +137,7 @@ Future<void> main(List<String> arguments) async {
       reportOn: env.reportOn,
       ignoreGlobs: ignoreGlobs,
       basePath: env.baseDirectory,
+      uncovered: uncovered,
     );
   }
 
@@ -144,7 +171,7 @@ Future<void> main(List<String> arguments) async {
   final failUnder = env.failUnder;
   if (failUnder != null) {
     // Calculate the overall coverage percentage using the utility function.
-    final result = calculateCoveragePercentage(hitmap);
+    final result = calculateCoveragePercentage({...hitmap, ...uncovered});
 
     if (env.verbose) {
       print(
@@ -249,6 +276,25 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
       defaultsTo: [],
       help: 'Ignore files by glob patterns',
     )
+    ..addMultiOption(
+      'include-uncovered',
+      defaultsTo: [defaultIncludeUncovered],
+      // Globs can contain commas, as in `{a,b}`.
+      splitCommas: false,
+      help:
+          'Report Dart files that were never loaded, and so are missing from '
+          'the coverage data, if they match these glob patterns. Searches '
+          '--report-on, or else --package. Pass an empty value '
+          '(--include-uncovered=) to turn this off. Not supported with '
+          '--bazel.',
+    )
+    ..addMultiOption(
+      'scope-output',
+      defaultsTo: defaultOptions.scopeOutput,
+      help:
+          'Restrict the report to scripts and never loaded files (see '
+          '--include-uncovered) from the provided packages.',
+    )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'show this help');
 
   final args = parser.parse(arguments);
@@ -330,6 +376,11 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
   if (bazelWorkspace.isNotEmpty && !bazel) {
     stderr.writeln('warning: ignoring --bazel-workspace: --bazel not set');
   }
+  if (bazel && args.wasParsed('include-uncovered')) {
+    stderr.writeln(
+      'warning: ignoring --include-uncovered: not supported with --bazel',
+    );
+  }
 
   String? baseDirectory;
   if (args['base-directory'] != null) {
@@ -391,6 +442,8 @@ Environment parseArgs(List<String> arguments, CoverageOptions defaultOptions) {
     prettyPrintBranch: prettyPrintBranch,
     reportOn: reportOn,
     ignoreFiles: ignoredGlobs,
+    includeUncovered: args['include-uncovered'] as List<String>,
+    scopeOutput: (args['scope-output'] as List<String>).toSet(),
     sdkRoot: sdkRoot,
     verbose: verbose,
     workers: workers,

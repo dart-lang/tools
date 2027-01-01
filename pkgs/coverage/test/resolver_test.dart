@@ -259,6 +259,30 @@ void main() {
     });
   });
 
+  group('realPath', () {
+    test('resolves symbolic links', () async {
+      await d.dir('target').create();
+      final link = p.join(d.sandbox, 'link');
+      Link(link).createSync(p.join(d.sandbox, 'target'));
+
+      final resolver = await Resolver.create();
+
+      expect(
+        resolver.realPath(link),
+        Directory(p.join(d.sandbox, 'target')).resolveSymbolicLinksSync(),
+      );
+    });
+
+    test('falls back to a normalized absolute path', () async {
+      final resolver = await Resolver.create();
+
+      expect(
+        resolver.realPath(p.join('missing', '..', 'not_there')),
+        p.join(p.current, 'not_there'),
+      );
+    });
+  });
+
   group('Bazel resolver', () {
     const workspace = 'foo';
     final resolver = BazelResolver(workspacePath: workspace);
