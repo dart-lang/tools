@@ -4,7 +4,9 @@
 
 import '../ast.dart';
 import '../charcode.dart';
+import '../inline_parser.dart';
 import '../util.dart';
+import 'delimiter_syntax.dart';
 import 'link_syntax.dart';
 
 /// Matches images like `![alternate text](url "optional title")` and
@@ -12,6 +14,33 @@ import 'link_syntax.dart';
 class ImageSyntax extends LinkSyntax {
   ImageSyntax({super.linkResolver, super.linkBuilder})
     : super(pattern: r'!\[', startCharacter: $exclamation);
+
+  @override
+  Iterable<Node>? close(
+    InlineParser parser,
+    covariant SimpleDelimiter opener,
+    Delimiter? closer, {
+    String? tag,
+    required List<Node> Function() getChildren,
+  }) {
+    final nodes = super.close(
+      parser,
+      opener,
+      closer,
+      tag: tag,
+      getChildren: getChildren,
+    );
+    // The alt text is escaped for an attribute only when the document encodes
+    // HTML, so `encodeHtml: false` keeps it as plain text.
+    if (nodes != null && parser.encodeHtml) {
+      for (final node in nodes) {
+        if (node case Element(tag: 'img', attributes: {'alt': final alt})) {
+          node.attributes['alt'] = escapeAttributeCharactersValue(alt);
+        }
+      }
+    }
+    return nodes;
+  }
 
   @override
   Element createNode(
@@ -31,7 +60,7 @@ class ImageSyntax extends LinkSyntax {
         .map(
           (node) => switch (node) {
             Element(tag: 'img', attributes: {'alt': final alt}) => alt,
-            _ => escapeAttributeCharactersValue(node.textContent),
+            _ => node.textContent,
           },
         )
         .join();
