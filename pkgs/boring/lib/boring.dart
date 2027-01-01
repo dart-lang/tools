@@ -44,10 +44,38 @@ final class OpenSslAllocator implements ffi.Allocator {
     int byteCount, {
     int? alignment,
   }) {
+    RangeError.checkNotNegative(byteCount, 'byteCount');
+    if (alignment != null) {
+      if (alignment <= 0 || (alignment & (alignment - 1)) != 0) {
+        throw ArgumentError.value(
+          alignment,
+          'alignment',
+          'must be a positive power of two',
+        );
+      }
+      // BoringSSL's `OPENSSL_malloc` prepends an 8-byte size prefix, so it
+      // cannot guarantee alignment greater than 8 bytes while keeping pointers
+      // directly freeable with `OPENSSL_free`.
+      if (alignment > 8) {
+        throw ArgumentError.value(
+          alignment,
+          'alignment',
+          'OPENSSL_malloc supports alignment up to 8 bytes',
+        );
+      }
+    }
     final ptr = bssl.OPENSSL_malloc(byteCount);
     if (ptr == ffi.nullptr) {
       bssl.ERR_clear_error();
       throw const OutOfMemoryError();
+    }
+    if (alignment != null && ptr.address % alignment != 0) {
+      bssl.OPENSSL_free(ptr);
+      throw ArgumentError.value(
+        alignment,
+        'alignment',
+        'OPENSSL_malloc could not satisfy $alignment-byte alignment',
+      );
     }
     return ptr.cast<T>();
   }
@@ -84,22 +112,33 @@ final class NativeHandle<T extends ffi.NativeType> implements ffi.Finalizable {
     this._ptr,
     ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<T>)>> freeFn, {
     int externalSize = 4096,
-  }) : _rawFree = freeFn
-           .cast<ffi.NativeFinalizerFunction>()
-           .asFunction<void Function(ffi.Pointer<ffi.Void>)>(),
+  }) : _rawFree = _validateAndBindFree(_ptr, freeFn),
        _finalizer = _finalizers.putIfAbsent(
          freeFn.address,
          () => ffi.NativeFinalizer(freeFn.cast()),
        ) {
-    if (_ptr == ffi.nullptr) {
-      throw StateError('Cannot wrap nullptr in NativeHandle<$T>');
-    }
     _finalizer.attach(
       this,
       _ptr.cast(),
       detach: this,
       externalSize: externalSize,
     );
+  }
+
+  static void Function(ffi.Pointer<ffi.Void>)
+  _validateAndBindFree<T extends ffi.NativeType>(
+    ffi.Pointer<T> ptr,
+    ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<T>)>> freeFn,
+  ) {
+    if (ptr == ffi.nullptr) {
+      throw StateError('Cannot wrap nullptr in NativeHandle<$T>');
+    }
+    if (freeFn == ffi.nullptr) {
+      throw ArgumentError.value(freeFn, 'freeFn', 'must not be nullptr');
+    }
+    return freeFn
+        .cast<ffi.NativeFinalizerFunction>()
+        .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
   }
 
   /// Whether [dispose] has been called on this handle.

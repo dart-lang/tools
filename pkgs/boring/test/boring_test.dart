@@ -2,6 +2,7 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:typed_data';
@@ -43,6 +44,56 @@ void main() {
       expect(ssl.RAND_bytes(raw, 16), equals(1));
       final view = raw.asTypedList(16, finalizer: opensslAllocator.nativeFree);
       expect(view.length, equals(16));
+    });
+
+    test('opensslAllocator validates byteCount and alignment', () {
+      for (final alignment in [1, 2, 4, 8]) {
+        final ptr = opensslAllocator.allocate<ffi.Uint8>(
+          16,
+          alignment: alignment,
+        );
+        try {
+          expect(ptr.address % alignment, equals(0));
+        } finally {
+          opensslAllocator.free(ptr);
+        }
+      }
+
+      for (final badAlignment in [0, -1, 3, 6, 16, 64]) {
+        expect(
+          () => opensslAllocator.allocate<ffi.Uint8>(
+            16,
+            alignment: badAlignment,
+          ),
+          throwsArgumentError,
+        );
+      }
+
+      expect(
+        () => opensslAllocator.allocate<ffi.Uint8>(-1),
+        throwsArgumentError,
+      );
+    });
+
+    test('NativeHandle rejects nullptr pointers and free functions', () {
+      expect(
+        () => NativeHandle<ssl.EVP_PKEY>(
+          ffi.nullptr,
+          ssl.addresses.EVP_PKEY_free,
+        ),
+        throwsStateError,
+      );
+
+      final pkey = ssl.EVP_PKEY_new();
+      expect(pkey, isNot(equals(ffi.nullptr)));
+      try {
+        expect(
+          () => NativeHandle<ssl.EVP_PKEY>(pkey, ffi.nullptr),
+          throwsArgumentError,
+        );
+      } finally {
+        ssl.EVP_PKEY_free(pkey);
+      }
     });
 
     test(
@@ -295,5 +346,84 @@ void main() {
         expect(ssl.EVP_PKEY_id(pkey), equals(ssl.EVP_PKEY_EC));
       });
     });
+
+    test('cbb rejects negative initialCapacity', () {
+      BoringArena.using((arena) {
+        expect(() => arena.cbb(-1), throwsRangeError);
+      });
+    });
+
+    test('using releases when Future.whenComplete throws or cast fails', () {
+      var releasedWhenComplete = false;
+      expect(
+        () => BoringArena.using<Future<int>>((arena) {
+          arena.onReleaseAll(() => releasedWhenComplete = true);
+          return _ThrowingWhenCompleteFuture<int>();
+        }),
+        throwsStateError,
+      );
+      expect(releasedWhenComplete, isTrue);
+
+      var releasedCast = false;
+      final completer = Completer<int>();
+      expect(
+        () => BoringArena.using<_CustomFuture<int>>((arena) {
+          arena.onReleaseAll(() => releasedCast = true);
+          return _CustomFuture<int>(completer.future);
+        }),
+        throwsA(isA<TypeError>()),
+      );
+      expect(releasedCast, isTrue);
+    });
   });
+}
+
+final class _CustomFuture<T> implements Future<T> {
+  final Future<T> _inner;
+
+  _CustomFuture(this._inner);
+
+  @override
+  Stream<T> asStream() => _inner.asStream();
+
+  @override
+  Future<T> catchError(Function onError, {bool Function(Object error)? test}) =>
+      _inner.catchError(onError, test: test);
+
+  @override
+  Future<R> then<R>(
+    FutureOr<R> Function(T value) onValue, {
+    Function? onError,
+  }) => _inner.then(onValue, onError: onError);
+
+  @override
+  Future<T> timeout(Duration timeLimit, {FutureOr<T> Function()? onTimeout}) =>
+      _inner.timeout(timeLimit, onTimeout: onTimeout);
+
+  @override
+  Future<T> whenComplete(FutureOr<void> Function() action) =>
+      _inner.whenComplete(action);
+}
+
+final class _ThrowingWhenCompleteFuture<T> implements Future<T> {
+  @override
+  Stream<T> asStream() => throw UnimplementedError();
+
+  @override
+  Future<T> catchError(Function onError, {bool Function(Object error)? test}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<R> then<R>(
+    FutureOr<R> Function(T value) onValue, {
+    Function? onError,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<T> timeout(Duration timeLimit, {FutureOr<T> Function()? onTimeout}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<T> whenComplete(FutureOr<void> Function() action) =>
+      throw StateError('whenComplete failed');
 }
