@@ -1,5 +1,7 @@
 ## 2.2.5-wip
 
+- Add `wrapAsCustomStyledYamlNode` for custom recursive YAML node styling.
+- Fix encoding non-empty flow collections inside block maps.
 - Fix `YamlEditor.appendToList` and map updates when adding to flow collections with a trailing comma.
 
 ## 2.2.4
