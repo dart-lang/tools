@@ -52,7 +52,10 @@ Expression literalNum(num value) => LiteralExpression._('$value');
 /// future release.
 Expression literalString(String value, {bool raw = false}) {
   if (raw) return LiteralExpression._(_escapeString(value, preferRaw: raw));
-  final escaped = value.replaceAll('\'', '\\\'').replaceAll('\n', '\\n');
+  final escaped = value
+      .replaceAll('\'', '\\\'')
+      .replaceAll('\n', '\\n')
+      .replaceAll('\r', '\\r');
   return LiteralExpression._("'$escaped'");
 }
 
