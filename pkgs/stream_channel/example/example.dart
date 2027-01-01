@@ -68,8 +68,8 @@ Future<void> main() async {
   await multiChannel.sink.close();
 
   // The client/peer should also create its own MultiChannel<T>, connected to
-  // the underlying transport, use the corresponding ID's to handle events in
-  // their respective channels. It is up to you how to communicate channel ID's
+  // the underlying transport, use the corresponding IDs to handle events in
+  // their respective channels. It is up to you how to communicate channel IDs
   // across different endpoints.
   var dummyCtrl2 = StreamChannelController<Object>();
   var multiChannel2 = MultiChannel<String>(dummyCtrl2.foreign);
@@ -99,12 +99,12 @@ Future<void> main() async {
   await disconnector.disconnect();
 
   // Additionally:
-  //   * The `DelegatingStreamController<T>` class can be extended to build a
+  //   * The `DelegatingStreamChannel<T>` class can be extended to build a
   //     basis for wrapping other `StreamChannel<T>` objects.
   //   * The `jsonDocument` transformer converts events to/from JSON, using
   //     the `json` codec from `dart:convert`.
   //   * `package:json_rpc_2` directly builds on top of
   //     `package:stream_channel`, so any compatible transport can be used to
-  //      create interactive client/server or peer-to-peer applications (i.e.
-  //      language servers, microservices, etc.
+  //     create interactive client/server or peer-to-peer applications (e.g.
+  //     language servers, microservices, etc.).
 }
