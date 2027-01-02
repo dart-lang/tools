@@ -18,6 +18,19 @@ void main() {
       expect(parent.nodes.remove(child), isFalse);
     });
 
+    test('children.remove only detaches the matching element', () {
+      final parent = parseFragment('<b></b>text<!--comment--><b></b>');
+      final first = parent.children.first;
+      final last = parent.children.last;
+      expect(parent.children.remove(parent.nodes[1]), isFalse);
+      expect(parent.children.remove(Element.tag('b')), isFalse);
+      expect(parent.children.remove(last), isTrue);
+      expect(last.parentNode, isNull);
+      expect(parent.children.remove(last), isFalse);
+      expect(parent.children.single, same(first));
+      expect(parent.outerHtml, '<b></b>text<!--comment-->');
+    });
+
     test('replacing with an earlier sibling adjusts the index', () {
       final parent = Element.tag('div');
       final a = Element.tag('a');
