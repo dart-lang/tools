@@ -1409,6 +1409,11 @@ void main() {
          2nd non-empty 
         \t3rd non-empty''');
     });
+
+    test('plain scalar folding keeps consecutive blank lines', () {
+      expect(loadYaml('a\n\n\nb'), 'a\n\nb');
+      expect(loadYaml('a\n\n\n\nb'), 'a\n\n\nb');
+    });
   });
 
   group('7.4: Flow Collection Styles', () {

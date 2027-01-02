@@ -1534,7 +1534,7 @@ class Scanner {
             leadingBreak = _readLine();
             whitespace.clear();
           } else {
-            trailingBreaks = _readLine();
+            trailingBreaks += _readLine();
           }
         }
       }
