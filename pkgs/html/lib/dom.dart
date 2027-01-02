@@ -1162,10 +1162,9 @@ class FilteredElementList extends IterableBase<Element>
   @override
   bool remove(Object? element) {
     if (element is! Element) return false;
-    for (var i = 0; i < length; i++) {
-      final indexElement = this[i];
-      if (identical(indexElement, element)) {
-        indexElement.remove();
+    for (final node in _childNodes) {
+      if (identical(node, element)) {
+        node.remove();
         return true;
       }
     }
